@@ -4,8 +4,11 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import id.ridhozahrann.nextdns.core.errors.NextDnsException
+import id.ridhozahrann.nextdns.core.i18n.AppStrings
+import id.ridhozahrann.nextdns.core.i18n.stringsFor
 import id.ridhozahrann.nextdns.core.storage.AndroidKeystoreApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.ApiKeyStore
+import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.core.storage.PreferencesStore
 import id.ridhozahrann.nextdns.core.storage.SharedPreferencesStore
@@ -83,6 +86,7 @@ data class AppUiState(
     val isAdvancedMode: Boolean = false,
     val showBetaFeatures: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val syncStatus: SyncStatus = SyncStatus.Idle,
     val hasLoadedProfileData: Boolean = false,
     val isLoadingConfig: Boolean = false,
@@ -103,6 +107,8 @@ data class AppUiState(
     val logStatusFilter: LogStatusFilter = LogStatusFilter.ALL,
     val logSearchQuery: String = "",
     val analytics: AnalyticsStatusSummary = AnalyticsStatusSummary.EMPTY,
+    val recentBlockedLogs: List<DnsLogEntry> = emptyList(),
+    val isLoadingRecentBlocked: Boolean = false,
     val catalog: FeatureCatalog = FeatureCatalog.EMPTY,
     val yokoffingGuide: YokoffingGuideData = YokoffingGuideData.EMPTY,
     val selectedYokoffingTier: YokoffingTier = YokoffingTier.SET_AND_FORGET,
@@ -135,6 +141,7 @@ class MainViewModel(
             isAdvancedMode = prefsStore.isAdvancedMode,
             showBetaFeatures = prefsStore.showBetaFeatures,
             themeMode = prefsStore.themeMode,
+            appLanguage = prefsStore.appLanguage,
             catalog = catalog,
             yokoffingGuide = guideRepository.loadInitialGuide(),
             selectedYokoffingTier = YokoffingTier.fromId(prefsStore.selectedYokoffingTierId),
@@ -164,7 +171,11 @@ class MainViewModel(
     fun loginWithApiKey(rawKey: String) {
         val trimmed = rawKey.trim()
         if (trimmed.isEmpty()) {
-            _uiState.update { it.copy(authError = "Masukkan X-Api-Key terlebih dahulu.") }
+            _uiState.update {
+                it.copy(
+                    authError = if (isEn()) "Enter your X-Api-Key first." else "Masukkan X-Api-Key terlebih dahulu.",
+                )
+            }
             return
         }
         scope.launch {
@@ -172,6 +183,9 @@ class MainViewModel(
             authenticateAndLoad(trimmed, persistKey = true)
         }
     }
+
+    private fun isEn(): Boolean = _uiState.value.appLanguage.isEnglish()
+    private fun s(): AppStrings = stringsFor(_uiState.value.appLanguage)
 
     private suspend fun authenticateAndLoad(apiKey: String, persistKey: Boolean) {
         try {
@@ -181,7 +195,11 @@ class MainViewModel(
                     it.copy(
                         authStage = AuthStage.UNAUTHENTICATED,
                         isAuthenticating = false,
-                        authError = "Akun ini belum memiliki profil NextDNS.",
+                        authError = if (isEn()) {
+                            "This account has no NextDNS profiles yet."
+                        } else {
+                            "Akun ini belum memiliki profil NextDNS."
+                        },
                     )
                 }
                 return
@@ -216,7 +234,7 @@ class MainViewModel(
                 it.copy(
                     authStage = AuthStage.UNAUTHENTICATED,
                     isAuthenticating = false,
-                    authError = e.userMessage,
+                    authError = e.localizedMessage(isEn()),
                 )
             }
         } catch (_: Exception) {
@@ -224,7 +242,11 @@ class MainViewModel(
                 it.copy(
                     authStage = AuthStage.UNAUTHENTICATED,
                     isAuthenticating = false,
-                    authError = "Gagal memverifikasi API Key. Periksa koneksi Anda.",
+                    authError = if (isEn()) {
+                        "Could not verify API key. Check your internet connection."
+                    } else {
+                        "Gagal memverifikasi API Key. Periksa koneksi Anda."
+                    },
                 )
             }
         }
@@ -253,6 +275,7 @@ class MainViewModel(
                 logs = emptyList(),
                 nextCursor = null,
                 analytics = AnalyticsStatusSummary.EMPTY,
+                recentBlockedLogs = emptyList(),
             )
         }
         loadAllForActiveProfile()
@@ -273,6 +296,7 @@ class MainViewModel(
                     isAdvancedMode = it.isAdvancedMode,
                     showBetaFeatures = it.showBetaFeatures,
                     themeMode = it.themeMode,
+                    appLanguage = it.appLanguage,
                     catalog = it.catalog,
                     yokoffingGuide = it.yokoffingGuide,
                     selectedYokoffingTier = it.selectedYokoffingTier,
@@ -294,6 +318,11 @@ class MainViewModel(
     fun setThemeMode(mode: AppThemeMode) {
         prefsStore.themeMode = mode
         _uiState.update { it.copy(themeMode = mode) }
+    }
+
+    fun setAppLanguage(language: AppLanguage) {
+        prefsStore.appLanguage = language
+        _uiState.update { it.copy(appLanguage = language) }
     }
 
     fun setActiveListType(type: DomainListType) {
@@ -394,7 +423,7 @@ class MainViewModel(
                         isLoadingConfig = false,
                         isLoadingLists = false,
                         isLoadingLogs = false,
-                        configError = e.userMessage,
+                        configError = e.localizedMessage(isEn()),
                     )
                 }
             } catch (_: Exception) {
@@ -404,7 +433,11 @@ class MainViewModel(
                         isLoadingConfig = false,
                         isLoadingLists = false,
                         isLoadingLogs = false,
-                        configError = "Gagal memuat konfigurasi profil. Tarik untuk mencoba lagi.",
+                        configError = if (isEn()) {
+                            "Could not load profile configuration. Pull down to retry."
+                        } else {
+                            "Gagal memuat konfigurasi profil. Tarik untuk mencoba lagi."
+                        },
                     )
                 }
             }
@@ -446,11 +479,15 @@ class MainViewModel(
                 if (!isCurrentProfile(profileId)) return@run
                 markSaved()
                 if (!fromUndo && displayTitle != null) {
-                    val statusWord = if (newValue) "diaktifkan" else "dimatikan"
+                    val statusWord = if (isEn()) {
+                        if (newValue) "enabled" else "disabled"
+                    } else {
+                        if (newValue) "diaktifkan" else "dimatikan"
+                    }
                     _events.tryEmit(
                         UiEvent.ShowSnackbar(
                             message = "$displayTitle $statusWord",
-                            actionLabel = "Urungkan",
+                            actionLabel = s().undo,
                             onAction = {
                                 toggleSectionBoolean(
                                     section = section,
@@ -470,13 +507,19 @@ class MainViewModel(
                 applySectionBoolInMemory(section, key, baseline)
                 markError()
                 _events.tryEmit(
-                    UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah (${e.userMessage})"),
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Failed to save — setting unchanged (${e.localizedMessage(true)})"
+                        } else {
+                            "Gagal disimpan — setelan tidak berubah (${e.userMessage})"
+                        },
+                    ),
                 )
             } catch (_: Exception) {
                 if (!isCurrentProfile(profileId)) return@run
                 applySectionBoolInMemory(section, key, baseline)
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah"))
+                _events.tryEmit(UiEvent.ShowSnackbar(s().saveFailedUnchanged))
             }
         }
     }
@@ -510,8 +553,12 @@ class MainViewModel(
                 if (!fromUndo) {
                     _events.tryEmit(
                         UiEvent.ShowSnackbar(
-                            message = "$title ${if (enabled) "diaktifkan" else "dinonaktifkan"}",
-                            actionLabel = "Urungkan",
+                            message = if (isEn()) {
+                                "$title ${if (enabled) "enabled" else "disabled"}"
+                            } else {
+                                "$title ${if (enabled) "diaktifkan" else "dinonaktifkan"}"
+                            },
+                            actionLabel = s().undo,
                             onAction = { toggleBlocklist(blocklistId, baseline, title, fromUndo = true) },
                         ),
                     )
@@ -522,7 +569,7 @@ class MainViewModel(
                 if (!isCurrentProfile(profileId)) return@run
                 applyBlocklistInMemory(blocklistId, baseline)
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah"))
+                _events.tryEmit(UiEvent.ShowSnackbar(s().saveFailedUnchanged))
             }
         }
     }
@@ -556,8 +603,12 @@ class MainViewModel(
                 if (!fromUndo) {
                     _events.tryEmit(
                         UiEvent.ShowSnackbar(
-                            message = "Proteksi $title ${if (enabled) "aktif" else "nonaktif"}",
-                            actionLabel = "Urungkan",
+                            message = if (isEn()) {
+                                "$title protection ${if (enabled) "enabled" else "disabled"}"
+                            } else {
+                                "Proteksi $title ${if (enabled) "aktif" else "nonaktif"}"
+                            },
+                            actionLabel = s().undo,
                             onAction = { toggleNativeTracker(nativeId, baseline, title, fromUndo = true) },
                         ),
                     )
@@ -568,7 +619,7 @@ class MainViewModel(
                 if (!isCurrentProfile(profileId)) return@run
                 applyNativeInMemory(nativeId, baseline)
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah"))
+                _events.tryEmit(UiEvent.ShowSnackbar(s().saveFailedUnchanged))
             }
         }
     }
@@ -602,8 +653,12 @@ class MainViewModel(
                 if (!fromUndo) {
                     _events.tryEmit(
                         UiEvent.ShowSnackbar(
-                            message = "Kategori $title ${if (active) "diblokir" else "dibuka"}",
-                            actionLabel = "Urungkan",
+                            message = if (isEn()) {
+                                "$title category ${if (active) "blocked" else "allowed"}"
+                            } else {
+                                "Kategori $title ${if (active) "diblokir" else "dibuka"}"
+                            },
+                            actionLabel = s().undo,
                             onAction = { toggleParentalCategory(categoryId, baseline, title, fromUndo = true) },
                         ),
                     )
@@ -614,7 +669,7 @@ class MainViewModel(
                 if (!isCurrentProfile(profileId)) return@run
                 applyParentalCategoryInMemory(categoryId, baseline)
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah"))
+                _events.tryEmit(UiEvent.ShowSnackbar(s().saveFailedUnchanged))
             }
         }
     }
@@ -648,8 +703,12 @@ class MainViewModel(
                 if (!fromUndo) {
                     _events.tryEmit(
                         UiEvent.ShowSnackbar(
-                            message = "Layanan $title ${if (active) "diblokir" else "diizinkan"}",
-                            actionLabel = "Urungkan",
+                            message = if (isEn()) {
+                                "$title ${if (active) "blocked" else "allowed"}"
+                            } else {
+                                "Layanan $title ${if (active) "diblokir" else "diizinkan"}"
+                            },
+                            actionLabel = s().undo,
                             onAction = { toggleParentalService(serviceId, baseline, title, fromUndo = true) },
                         ),
                     )
@@ -660,7 +719,7 @@ class MainViewModel(
                 if (!isCurrentProfile(profileId)) return@run
                 applyParentalServiceInMemory(serviceId, baseline)
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah"))
+                _events.tryEmit(UiEvent.ShowSnackbar(s().saveFailedUnchanged))
             }
         }
     }
@@ -686,7 +745,11 @@ class MainViewModel(
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(parentalControl = it.parentalControl.copy(recreation = prevRec)) }
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menyimpan jadwal rekreasi"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to save recreation schedule" else "Gagal menyimpan jadwal rekreasi",
+                    ),
+                )
             }
         }
     }
@@ -709,7 +772,11 @@ class MainViewModel(
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(settings = it.settings.copy(logRetention = prev)) }
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menyimpan retensi log"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to save log retention" else "Gagal menyimpan retensi log",
+                    ),
+                )
             }
         }
     }
@@ -732,96 +799,81 @@ class MainViewModel(
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(settings = it.settings.copy(logLocation = prev)) }
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menyimpan lokasi penyimpanan log"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to save log storage location" else "Gagal menyimpan lokasi penyimpanan log",
+                    ),
+                )
             }
         }
     }
 
     /**
-     * Applies balanced Safe Preset values across Security, Privacy, Parental Control, and Settings.
+     * Unified safe recovery preset: applies Yokoffing's Set & Forget tier
+     * (HaGeZi Multi NORMAL + OISD, NRD off, Block Page off, Block Bypass off, nextdns.io allowed).
      */
     fun applySafePreset() {
+        setYokoffingTier(YokoffingTier.SET_AND_FORGET)
+        applyFullYokoffingGuide(
+            tier = YokoffingTier.SET_AND_FORGET,
+            includeTlds = false,
+            includeEssentialAllowlist = true,
+        )
+    }
+
+    fun loadRecentBlockedForTroubleshooter() {
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
-        val prevSec = _uiState.value.security
-        val prevPriv = _uiState.value.privacy
-        val prevPar = _uiState.value.parentalControl
-        val prevSet = _uiState.value.settings
-
-        val securityUpdates = linkedMapOf<String, Boolean>()
-        val privacyUpdates = linkedMapOf<String, Boolean>()
-        val parentalUpdates = linkedMapOf<String, Boolean>()
-        val settingsUpdates = linkedMapOf<String, Boolean>()
-
-        for (feat in _uiState.value.catalog.features) {
-            val preset = feat.safePresetValue ?: continue
-            when (feat.section) {
-                "security" -> securityUpdates[feat.key] = preset
-                "privacy" -> privacyUpdates[feat.key] = preset
-                "parentalControl" -> parentalUpdates[feat.key] = preset
-                "settings" -> settingsUpdates[feat.key] = preset
-            }
-        }
-
-        _uiState.update {
-            it.copy(
-                security = it.security.copy(boolToggles = it.security.boolToggles + securityUpdates),
-                privacy = it.privacy.copy(boolToggles = it.privacy.boolToggles + privacyUpdates),
-                parentalControl = it.parentalControl.copy(
-                    boolToggles = it.parentalControl.boolToggles + parentalUpdates,
-                ),
-                settings = it.settings.copy(boolToggles = it.settings.boolToggles + settingsUpdates),
-            )
-        }
-        markSaving()
-
         scope.launch {
+            _uiState.update { it.copy(isLoadingRecentBlocked = true) }
             try {
-                if (securityUpdates.isNotEmpty()) {
-                    repository.patchSecurity(apiKey, profileId, securityUpdates)
-                }
-                if (privacyUpdates.isNotEmpty()) {
-                    repository.patchPrivacy(apiKey, profileId, privacyUpdates)
-                }
-                if (parentalUpdates.isNotEmpty()) {
-                    repository.patchParentalControl(apiKey, profileId, parentalUpdates)
-                }
-                for ((key, value) in settingsUpdates) {
-                    repository.patchSettingsKey(apiKey, profileId, key, value)
-                }
+                val page = repository.getLogs(
+                    apiKey = apiKey,
+                    profileId = profileId,
+                    status = "blocked",
+                    limit = 25,
+                )
                 if (!isCurrentProfile(profileId)) return@launch
-                markSaved("Setelan Aman diterapkan")
-                _events.tryEmit(UiEvent.ShowSnackbar("Setelan Aman Bawaan berhasil diterapkan"))
+                val unique = page.entries
+                    .filter { it.domain.isNotBlank() && it.domain != "-" }
+                    .distinctBy { it.domain.lowercase() }
+                    .take(12)
+                _uiState.update {
+                    it.copy(
+                        isLoadingRecentBlocked = false,
+                        recentBlockedLogs = unique,
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: NextDnsException) {
-                if (!isCurrentProfile(profileId)) return@launch
-                _uiState.update {
-                    it.copy(
-                        security = prevSec,
-                        privacy = prevPriv,
-                        parentalControl = prevPar,
-                        settings = prevSet,
-                    )
-                }
-                markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menerapkan Setelan Aman (${e.userMessage})"))
-                loadAllForActiveProfile()
             } catch (_: Exception) {
                 if (!isCurrentProfile(profileId)) return@launch
-                _uiState.update {
-                    it.copy(
-                        security = prevSec,
-                        privacy = prevPriv,
-                        parentalControl = prevPar,
-                        settings = prevSet,
-                    )
-                }
-                markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menerapkan Setelan Aman"))
-                loadAllForActiveProfile()
+                _uiState.update { it.copy(isLoadingRecentBlocked = false) }
             }
         }
+    }
+
+    fun allowDomainQuick(domain: String) {
+        val normalized = normalizeDomainInput(domain)
+        if (validateDomain(normalized, isEn()) != null) return
+        val existing = _uiState.value.allowlist.firstOrNull { it.id.equals(normalized, ignoreCase = true) }
+        if (existing != null) {
+            if (!existing.active) {
+                toggleDomainActive(DomainListType.ALLOWLIST, existing.id, true)
+            } else {
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "$normalized is already allowed" else "$normalized sudah ada di Allowlist",
+                    ),
+                )
+            }
+            return
+        }
+        addDomainInternal(
+            type = DomainListType.ALLOWLIST,
+            domain = normalized,
+            active = true,
+        )
     }
 
     fun setYokoffingTier(tier: YokoffingTier) {
@@ -850,7 +902,13 @@ class MainViewModel(
                         }
                         if (force) {
                             _events.tryEmit(
-                                UiEvent.ShowSnackbar("Panduan Yokoffing berhasil diperbarui dari GitHub"),
+                                UiEvent.ShowSnackbar(
+                                    if (isEn()) {
+                                        "Yokoffing guide updated from GitHub"
+                                    } else {
+                                        "Panduan Yokoffing berhasil diperbarui dari GitHub"
+                                    },
+                                ),
                             )
                         }
                     }
@@ -863,7 +921,13 @@ class MainViewModel(
                         }
                         if (force) {
                             _events.tryEmit(
-                                UiEvent.ShowSnackbar("Panduan Yokoffing sudah versi terbaru"),
+                                UiEvent.ShowSnackbar(
+                                    if (isEn()) {
+                                        "Yokoffing guide is already up to date"
+                                    } else {
+                                        "Panduan Yokoffing sudah versi terbaru"
+                                    },
+                                ),
                             )
                         }
                     }
@@ -875,7 +939,15 @@ class MainViewModel(
                             )
                         }
                         if (force) {
-                            _events.tryEmit(UiEvent.ShowSnackbar(result.message))
+                            _events.tryEmit(
+                                UiEvent.ShowSnackbar(
+                                    if (isEn()) {
+                                        "Could not sync guide from GitHub. Showing saved guide."
+                                    } else {
+                                        result.message
+                                    },
+                                ),
+                            )
                         }
                     }
                 }
@@ -884,7 +956,15 @@ class MainViewModel(
             } catch (_: Exception) {
                 _uiState.update { it.copy(isSyncingGuide = false) }
                 if (force) {
-                    _events.tryEmit(UiEvent.ShowSnackbar("Gagal memeriksa pembaruan dari GitHub"))
+                    _events.tryEmit(
+                        UiEvent.ShowSnackbar(
+                            if (isEn()) {
+                                "Failed to check GitHub for updates"
+                            } else {
+                                "Gagal memeriksa pembaruan dari GitHub"
+                            },
+                        ),
+                    )
                 }
             }
         }
@@ -921,8 +1001,12 @@ class MainViewModel(
                 if (!fromUndo) {
                     _events.tryEmit(
                         UiEvent.ShowSnackbar(
-                            message = "TLD .$normalized ${if (blocked) "diblokir" else "dibuka"}",
-                            actionLabel = "Urungkan",
+                            message = if (isEn()) {
+                                "TLD .$normalized ${if (blocked) "blocked" else "unblocked"}"
+                            } else {
+                                "TLD .$normalized ${if (blocked) "diblokir" else "dibuka"}"
+                            },
+                            actionLabel = s().undo,
                             onAction = { toggleTld(normalized, baseline, fromUndo = true) },
                         ),
                     )
@@ -933,7 +1017,15 @@ class MainViewModel(
                 if (!isCurrentProfile(profileId)) return@run
                 _uiState.update { it.copy(security = it.security.copyWithTld(normalized, baseline)) }
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal mengubah blokir TLD .$normalized"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Failed to update block for TLD .$normalized"
+                        } else {
+                            "Gagal mengubah blokir TLD .$normalized"
+                        },
+                    ),
+                )
             }
         }
     }
@@ -961,7 +1053,11 @@ class MainViewModel(
         if (toChange.isEmpty()) {
             _events.tryEmit(
                 UiEvent.ShowSnackbar(
-                    if (blockAll) "Semua TLD rekomendasi sudah aktif" else "Semua TLD rekomendasi sudah nonaktif",
+                    if (isEn()) {
+                        if (blockAll) "All recommended TLDs are already blocked" else "All recommended TLDs are already unblocked"
+                    } else {
+                        if (blockAll) "Semua TLD rekomendasi sudah aktif" else "Semua TLD rekomendasi sudah nonaktif"
+                    },
                 ),
             )
             return
@@ -981,16 +1077,30 @@ class MainViewModel(
                 }
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isApplyingGuidePreset = false) }
-                markSaved(if (blockAll) "${toChange.size} TLD diblokir" else "${toChange.size} TLD dibuka")
+                markSaved(
+                    if (isEn()) {
+                        if (blockAll) "${toChange.size} TLDs blocked" else "${toChange.size} TLDs unblocked"
+                    } else {
+                        if (blockAll) "${toChange.size} TLD diblokir" else "${toChange.size} TLD dibuka"
+                    },
+                )
                 if (!fromUndo) {
                     _events.tryEmit(
                         UiEvent.ShowSnackbar(
-                            message = if (blockAll) {
-                                "${toChange.size} TLD rekomendasi Yokoffing diblokir"
+                            message = if (isEn()) {
+                                if (blockAll) {
+                                    "${toChange.size} Yokoffing recommended TLDs blocked"
+                                } else {
+                                    "${toChange.size} Yokoffing recommended TLDs unblocked"
+                                }
                             } else {
-                                "${toChange.size} TLD rekomendasi Yokoffing dibuka"
+                                if (blockAll) {
+                                    "${toChange.size} TLD rekomendasi Yokoffing diblokir"
+                                } else {
+                                    "${toChange.size} TLD rekomendasi Yokoffing dibuka"
+                                }
                             },
-                            actionLabel = "Urungkan",
+                            actionLabel = s().undo,
                             onAction = { applyTldPack(toChange, !blockAll, fromUndo = true) },
                         ),
                     )
@@ -1001,7 +1111,11 @@ class MainViewModel(
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(security = prevSec, isApplyingGuidePreset = false) }
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal memperbarui paket TLD"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to update TLD pack" else "Gagal memperbarui paket TLD",
+                    ),
+                )
                 loadAllForActiveProfile()
             }
         }
@@ -1058,10 +1172,16 @@ class MainViewModel(
                 if (!isCurrentProfile(profileId)) return@launch
                 markSaved()
                 if (!fromUndo) {
+                    val packTitle = pack.localizedTitle(isEn())
+                    val listLabel = pack.listType.localizedLabel(isEn())
                     _events.tryEmit(
                         UiEvent.ShowSnackbar(
-                            message = "Paket ${pack.title} ${if (enable) "diaktifkan" else "dinonaktifkan"} di ${pack.listType.label}",
-                            actionLabel = "Urungkan",
+                            message = if (isEn()) {
+                                "$packTitle ${if (enable) "enabled" else "disabled"} in $listLabel"
+                            } else {
+                                "Paket $packTitle ${if (enable) "diaktifkan" else "dinonaktifkan"} di $listLabel"
+                            },
+                            actionLabel = s().undo,
                             onAction = {
                                 undoDomainPackChanges(
                                     listType = pack.listType,
@@ -1079,13 +1199,27 @@ class MainViewModel(
                 if (!isCurrentProfile(profileId)) return@launch
                 setDomainListFor(pack.listType, prevList)
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal memperbarui paket ${pack.title}: ${e.userMessage}"))
+                val packTitle = pack.localizedTitle(isEn())
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Failed to update $packTitle: ${e.localizedMessage(true)}"
+                        } else {
+                            "Gagal memperbarui paket $packTitle: ${e.userMessage}"
+                        },
+                    ),
+                )
                 loadAllForActiveProfile()
             } catch (_: Exception) {
                 if (!isCurrentProfile(profileId)) return@launch
                 setDomainListFor(pack.listType, prevList)
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal memperbarui paket ${pack.title}"))
+                val packTitle = pack.localizedTitle(isEn())
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to update $packTitle" else "Gagal memperbarui paket $packTitle",
+                    ),
+                )
                 loadAllForActiveProfile()
             }
         }
@@ -1113,7 +1247,7 @@ class MainViewModel(
                     repository.patchDomainActive(apiKey, profileId, listType, domain, !newActive)
                 }
                 if (!isCurrentProfile(profileId)) return@launch
-                markSaved("Perubahan dibatalkan")
+                markSaved(if (isEn()) "Changes undone" else "Perubahan dibatalkan")
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -1142,7 +1276,16 @@ class MainViewModel(
         }
 
         if (toEnable.isEmpty() && toDisable.isEmpty()) {
-            _events.tryEmit(UiEvent.ShowSnackbar("Blocklist sudah sesuai tier ${tier.label}"))
+            val tierLabel = tier.localizedLabel(isEn())
+            _events.tryEmit(
+                UiEvent.ShowSnackbar(
+                    if (isEn()) {
+                        "Blocklists already match $tierLabel tier"
+                    } else {
+                        "Blocklist sudah sesuai tier $tierLabel"
+                    },
+                ),
+            )
             return
         }
 
@@ -1165,11 +1308,17 @@ class MainViewModel(
                 }
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isApplyingGuidePreset = false) }
-                markSaved("Blocklist ${tier.shortLabel} diterapkan")
+                val tierShort = tier.localizedShortLabel(isEn())
+                val tierLabel = tier.localizedLabel(isEn())
+                markSaved(if (isEn()) "$tierShort blocklists applied" else "Blocklist $tierShort diterapkan")
                 _events.tryEmit(
                     UiEvent.ShowSnackbar(
-                        message = "Blocklist disesuaikan ke tier ${tier.label}",
-                        actionLabel = "Urungkan",
+                        message = if (isEn()) {
+                            "Blocklists updated to $tierLabel tier"
+                        } else {
+                            "Blocklist disesuaikan ke tier $tierLabel"
+                        },
+                        actionLabel = s().undo,
                         onAction = { restoreBlocklists(prevPriv.activeBlocklistIds) },
                     ),
                 )
@@ -1179,7 +1328,11 @@ class MainViewModel(
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(privacy = prevPriv, isApplyingGuidePreset = false) }
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menyesuaikan blocklist Yokoffing"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to update Yokoffing blocklists" else "Gagal menyesuaikan blocklist Yokoffing",
+                    ),
+                )
                 loadAllForActiveProfile()
             }
         }
@@ -1201,7 +1354,7 @@ class MainViewModel(
                 for (id in toEnable) repository.setBlocklistEnabled(apiKey, profileId, id, true)
                 for (id in toDisable) repository.setBlocklistEnabled(apiKey, profileId, id, false)
                 if (!isCurrentProfile(profileId)) return@launch
-                markSaved("Blocklist dikembalikan")
+                markSaved(if (isEn()) "Blocklists restored" else "Blocklist dikembalikan")
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -1311,7 +1464,16 @@ class MainViewModel(
             allowToAdd.size + allowToActivate.size
 
         if (totalChanges == 0) {
-            _events.tryEmit(UiEvent.ShowSnackbar("Profil Anda sudah sesuai panduan Yokoffing (${tier.label})"))
+            val tierLabel = tier.localizedLabel(isEn())
+            _events.tryEmit(
+                UiEvent.ShowSnackbar(
+                    if (isEn()) {
+                        "Your profile already matches the Yokoffing ($tierLabel) guide"
+                    } else {
+                        "Profil Anda sudah sesuai panduan Yokoffing ($tierLabel)"
+                    },
+                ),
+            )
             return
         }
 
@@ -1381,11 +1543,16 @@ class MainViewModel(
 
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isApplyingGuidePreset = false) }
-                markSaved("Panduan Yokoffing diterapkan")
+                val tierLabel = tier.localizedLabel(isEn())
+                markSaved(if (isEn()) "Yokoffing guide applied" else "Panduan Yokoffing diterapkan")
                 _events.tryEmit(
                     UiEvent.ShowSnackbar(
-                        message = "Panduan Yokoffing (${tier.label}) diterapkan ($totalChanges perubahan)",
-                        actionLabel = "Urungkan",
+                        message = if (isEn()) {
+                            "Yokoffing ($tierLabel) applied ($totalChanges changes)"
+                        } else {
+                            "Panduan Yokoffing ($tierLabel) diterapkan ($totalChanges perubahan)"
+                        },
+                        actionLabel = s().undo,
                         onAction = {
                             restoreYokoffingSnapshot(
                                 prevSec = prevSec,
@@ -1420,7 +1587,15 @@ class MainViewModel(
                     )
                 }
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menerapkan panduan Yokoffing (${e.userMessage})"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Failed to apply Yokoffing guide (${e.localizedMessage(true)})"
+                        } else {
+                            "Gagal menerapkan panduan Yokoffing (${e.userMessage})"
+                        },
+                    ),
+                )
                 loadAllForActiveProfile()
             } catch (_: Exception) {
                 if (!isCurrentProfile(profileId)) return@launch
@@ -1435,7 +1610,11 @@ class MainViewModel(
                     )
                 }
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menerapkan panduan Yokoffing"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to apply Yokoffing guide" else "Gagal menerapkan panduan Yokoffing",
+                    ),
+                )
                 loadAllForActiveProfile()
             }
         }
@@ -1500,8 +1679,16 @@ class MainViewModel(
 
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isApplyingGuidePreset = false) }
-                markSaved("Perubahan dibatalkan")
-                _events.tryEmit(UiEvent.ShowSnackbar("Konfigurasi dikembalikan ke posisi sebelumnya"))
+                markSaved(if (isEn()) "Changes undone" else "Perubahan dibatalkan")
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Configuration restored to previous state"
+                        } else {
+                            "Konfigurasi dikembalikan ke posisi sebelumnya"
+                        },
+                    ),
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -1514,7 +1701,7 @@ class MainViewModel(
     }
 
     fun addDomain(type: DomainListType, rawDomain: String, onValidationError: (String) -> Unit = {}) {
-        val error = validateDomain(rawDomain)
+        val error = validateDomain(rawDomain, isEn())
         if (error != null) {
             onValidationError(error)
             return
@@ -1534,7 +1721,10 @@ class MainViewModel(
 
         val existing = domainListFor(type)
         if (existing.any { it.id.equals(domain, ignoreCase = true) }) {
-            onDuplicateError("$domain sudah ada di ${type.label}.")
+            val label = type.localizedLabel(isEn())
+            onDuplicateError(
+                if (isEn()) "$domain is already in $label." else "$domain sudah ada di $label.",
+            )
             return
         }
 
@@ -1550,19 +1740,31 @@ class MainViewModel(
                 }
                 if (!isCurrentProfile(profileId)) return@launch
                 markSaved()
-                _events.tryEmit(UiEvent.ShowSnackbar("$domain ditambahkan ke ${type.label}"))
+                val label = type.localizedLabel(isEn())
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Added $domain to $label" else "$domain ditambahkan ke $label",
+                    ),
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NextDnsException) {
                 if (!isCurrentProfile(profileId)) return@launch
                 setDomainListFor(type, domainListFor(type).filterNot { it.id.equals(domain, ignoreCase = true) })
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menambah domain: ${e.userMessage}"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to add domain: ${e.localizedMessage(true)}"
+                        else "Gagal menambah domain: ${e.userMessage}",
+                    ),
+                )
             } catch (_: Exception) {
                 if (!isCurrentProfile(profileId)) return@launch
                 setDomainListFor(type, domainListFor(type).filterNot { it.id.equals(domain, ignoreCase = true) })
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menambah domain"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(if (isEn()) "Failed to add domain" else "Gagal menambah domain"),
+                )
             }
         }
     }
@@ -1594,7 +1796,11 @@ class MainViewModel(
                 if (!isCurrentProfile(profileId)) return@run
                 applyDomainActiveInMemory(type, domain, baseline)
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal mengubah status $domain"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to update status for $domain" else "Gagal mengubah status $domain",
+                    ),
+                )
             }
         }
     }
@@ -1614,10 +1820,15 @@ class MainViewModel(
                 repository.deleteDomain(apiKey, profileId, type, domain)
                 if (!isCurrentProfile(profileId)) return@launch
                 markSaved()
+                val label = type.localizedLabel(isEn())
                 _events.tryEmit(
                     UiEvent.ShowSnackbar(
-                        message = "$domain dihapus dari ${type.label}",
-                        actionLabel = "Urungkan",
+                        message = if (isEn()) {
+                            "Removed $domain from $label"
+                        } else {
+                            "$domain dihapus dari $label"
+                        },
+                        actionLabel = s().undo,
                         onAction = {
                             addDomainInternal(
                                 type = type,
@@ -1639,7 +1850,11 @@ class MainViewModel(
                     setDomainListFor(type, restored)
                 }
                 markError()
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menghapus $domain"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to delete $domain" else "Gagal menghapus $domain",
+                    ),
+                )
             }
         }
     }
@@ -1689,11 +1904,19 @@ class MainViewModel(
             } catch (e: NextDnsException) {
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isLoadingLogs = false) }
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal memuat log: ${e.userMessage}"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to load logs: ${e.localizedMessage(true)}" else "Gagal memuat log: ${e.userMessage}",
+                    ),
+                )
             } catch (_: Exception) {
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isLoadingLogs = false) }
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal memuat log kueri DNS"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to load DNS query logs" else "Gagal memuat log kueri DNS",
+                    ),
+                )
             }
         }
     }
@@ -1728,7 +1951,15 @@ class MainViewModel(
             } catch (e: NextDnsException) {
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isLoadingMoreLogs = false) }
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal memuat halaman log berikutnya: ${e.userMessage}"))
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Failed to load next page: ${e.localizedMessage(true)}"
+                        } else {
+                            "Gagal memuat halaman log berikutnya: ${e.userMessage}"
+                        },
+                    ),
+                )
             } catch (_: Exception) {
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isLoadingMoreLogs = false) }
@@ -1837,9 +2068,10 @@ class MainViewModel(
         }
     }
 
-    private fun markSaved(label: String = "Tersimpan") {
+    private fun markSaved(label: String? = null) {
         syncClearJob?.cancel()
-        _uiState.update { it.copy(syncStatus = SyncStatus.Saved(label)) }
+        val resolved = label ?: s().savedDefault
+        _uiState.update { it.copy(syncStatus = SyncStatus.Saved(resolved)) }
         syncClearJob = scope.launch {
             delay(2500L)
             _uiState.update {
@@ -1851,7 +2083,7 @@ class MainViewModel(
     private fun markError() {
         syncClearJob?.cancel()
         _uiState.update {
-            it.copy(syncStatus = SyncStatus.Error("Gagal disimpan — setelan tidak berubah"))
+            it.copy(syncStatus = SyncStatus.Error(s().saveFailedUnchanged))
         }
         syncClearJob = scope.launch {
             delay(4000L)

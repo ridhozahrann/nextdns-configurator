@@ -20,10 +20,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.ui.state.SyncStatus
 
 @Composable
 fun SyncStatusBanner(syncStatus: SyncStatus) {
+    val strings = LocalStrings.current
+
     AnimatedVisibility(
         visible = syncStatus !is SyncStatus.Idle,
         enter = expandVertically(),
@@ -33,7 +36,7 @@ fun SyncStatusBanner(syncStatus: SyncStatus) {
             is SyncStatus.Saving -> Triple(
                 MaterialTheme.colorScheme.secondaryContainer,
                 MaterialTheme.colorScheme.onSecondaryContainer,
-                "Menyimpan perubahan ke NextDNS...",
+                strings.savingChanges,
             )
             is SyncStatus.Saved -> Triple(
                 MaterialTheme.colorScheme.primaryContainer,

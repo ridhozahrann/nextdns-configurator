@@ -37,7 +37,13 @@ class CatalogIntegrityTest {
         assertNull(catalog.findFeature("settings", "logs.enabled")?.safePresetValue)
         assertNull(catalog.findFeature("settings", "logs.drop.ip")?.safePresetValue)
         assertNull(catalog.findFeature("settings", "logs.drop.domain")?.safePresetValue)
-        assertNull(catalog.findFeature("settings", "blockPage.enabled")?.safePresetValue)
+        assertEquals(false, catalog.findFeature("settings", "blockPage.enabled")?.safePresetValue)
         assertEquals(true, catalog.findFeature("settings", "performance.cacheBoost")?.safePresetValue)
+
+        // Ensure English translations exist for every feature
+        for (feature in catalog.features) {
+            assertTrue("Missing titleEn for ${feature.key}", !feature.titleEn.isNullOrBlank())
+            assertTrue("Missing descriptionEn for ${feature.key}", !feature.descriptionEn.isNullOrBlank())
+        }
     }
 }

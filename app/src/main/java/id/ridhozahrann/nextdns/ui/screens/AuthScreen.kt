@@ -23,10 +23,10 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -43,13 +43,19 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.core.i18n.LocalStrings
+import id.ridhozahrann.nextdns.core.storage.AppLanguage
+import id.ridhozahrann.nextdns.ui.components.TonalGroup
 
 @Composable
 fun AuthScreen(
     isLoading: Boolean,
     errorMessage: String?,
+    appLanguage: AppLanguage = AppLanguage.SYSTEM,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
     onSubmitApiKey: (String) -> Unit,
 ) {
+    val strings = LocalStrings.current
     var apiKeyInput by rememberSaveable { mutableStateOf("") }
     var showKey by rememberSaveable { mutableStateOf(false) }
 
@@ -67,44 +73,63 @@ fun AuthScreen(
                 modifier = Modifier.widthIn(max = 460.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(64.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shield,
-                        contentDescription = null,
-                        modifier = Modifier.padding(14.dp),
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(60.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Shield,
+                            contentDescription = null,
+                            modifier = Modifier.padding(14.dp),
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = strings.isEnglish && appLanguage != AppLanguage.ID,
+                            onClick = { onSelectLanguage(AppLanguage.EN) },
+                            label = { Text("EN") },
+                        )
+                        FilterChip(
+                            selected = !strings.isEnglish,
+                            onClick = { onSelectLanguage(AppLanguage.ID) },
+                            label = { Text("ID") },
+                        )
+                    }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "NextDNS Configurator",
+                        text = strings.appTitle,
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Kelola profil keamanan, privasi, kontrol orang tua, dan log DNS Anda dengan penjelasan yang jelas dan aman.",
+                        text = strings.authSubtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
 
-                OutlinedCard(shape = RoundedCornerShape(16.dp)) {
+                TonalGroup {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = "Masuk dengan X-Api-Key",
+                            text = strings.authCardTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Buka my.nextdns.io/account di browser, gulir ke bagian API, lalu salin kunci API akun Anda.",
+                            text = strings.authCardHint,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -112,9 +137,14 @@ fun AuthScreen(
                         OutlinedTextField(
                             value = apiKeyInput,
                             onValueChange = { apiKeyInput = it },
-                            label = { Text("X-Api-Key NextDNS") },
-                            placeholder = { Text("Contoh: a8f4e42e896ff37f...") },
-                            leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null) },
+                            label = { Text(strings.apiKeyLabel) },
+                            placeholder = { Text(strings.apiKeyPlaceholder) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Key,
+                                    contentDescription = null,
+                                )
+                            },
                             trailingIcon = {
                                 IconButton(onClick = { showKey = !showKey }) {
                                     Icon(
@@ -123,7 +153,11 @@ fun AuthScreen(
                                         } else {
                                             Icons.Rounded.Visibility
                                         },
-                                        contentDescription = if (showKey) "Sembunyikan" else "Tampilkan",
+                                        contentDescription = if (showKey) {
+                                            strings.hideKeyDesc
+                                        } else {
+                                            strings.showKeyDesc
+                                        },
                                     )
                                 }
                             },
@@ -137,9 +171,12 @@ fun AuthScreen(
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(
                                 onDone = {
-                                    if (!isLoading) onSubmitApiKey(apiKeyInput)
+                                    if (apiKeyInput.isNotBlank() && !isLoading) {
+                                        onSubmitApiKey(apiKeyInput)
+                                    }
                                 },
                             ),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
 
@@ -160,48 +197,43 @@ fun AuthScreen(
 
                         Button(
                             onClick = { onSubmitApiKey(apiKeyInput) },
-                            enabled = !isLoading,
+                            enabled = apiKeyInput.isNotBlank() && !isLoading,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp),
+                                .height(48.dp),
                         ) {
                             if (isLoading) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp,
                                     color = MaterialTheme.colorScheme.onPrimary,
                                 )
                                 Spacer(modifier = Modifier.size(10.dp))
-                                Text("Memverifikasi...")
+                                Text(strings.connecting)
                             } else {
-                                Text("Hubungkan Akun NextDNS")
+                                Text(strings.connectAccount)
                             }
                         }
                     }
                 }
 
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = "API Key disimpan terenkripsi menggunakan Android Keystore (AES-256-GCM) hanya di perangkat ini.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = strings.keystoreNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }

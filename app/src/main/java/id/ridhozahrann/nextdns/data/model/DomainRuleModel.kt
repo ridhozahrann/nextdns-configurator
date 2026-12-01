@@ -4,9 +4,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
-enum class DomainListType(val endpointSegment: String, val label: String) {
-    DENYLIST("denylist", "Denylist (Blokir)"),
-    ALLOWLIST("allowlist", "Allowlist (Izinkan)"),
+enum class DomainListType(val endpointSegment: String, val label: String, val labelEn: String) {
+    DENYLIST("denylist", "Denylist (Blokir)", "Denylist (Block)"),
+    ALLOWLIST("allowlist", "Allowlist (Izinkan)", "Allowlist (Allow)");
+
+    fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else label
 }
 
 data class DomainRule(

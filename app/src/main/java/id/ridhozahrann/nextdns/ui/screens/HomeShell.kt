@@ -1,52 +1,55 @@
 package id.ridhozahrann.nextdns.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.FactCheck
-import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.core.i18n.LocalStrings
+import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.ui.components.ProfileSwitcherSheet
 import id.ridhozahrann.nextdns.ui.components.SyncStatusBanner
 import id.ridhozahrann.nextdns.ui.state.AppUiState
@@ -54,18 +57,12 @@ import id.ridhozahrann.nextdns.ui.state.MainViewModel
 import id.ridhozahrann.nextdns.ui.state.UiEvent
 import kotlinx.coroutines.launch
 
-private data class NavDestination(
-    val label: String,
-    val icon: ImageVector,
-)
-
-private val destinations = listOf(
-    NavDestination("Perlindungan", Icons.Rounded.Shield),
-    NavDestination("Panduan", Icons.AutoMirrored.Rounded.FactCheck),
-    NavDestination("Daftar", Icons.AutoMirrored.Rounded.Rule),
-    NavDestination("Log", Icons.Rounded.History),
-    NavDestination("Setelan", Icons.Rounded.Settings),
-)
+private enum class HomeTab(val icon: ImageVector) {
+    HOME(Icons.Rounded.Home),
+    LOGS(Icons.Rounded.History),
+    LISTS(Icons.Rounded.Checklist),
+    SETTINGS(Icons.Rounded.Settings),
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,10 +70,13 @@ fun HomeShell(
     state: AppUiState,
     viewModel: MainViewModel,
 ) {
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var showProfileSheet by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val strings = LocalStrings.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    val coroutineScope = rememberCoroutineScope()
+
+    var selectedTab by remember { mutableStateOf(HomeTab.HOME) }
+    var showProfileSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -86,6 +86,7 @@ fun HomeShell(
                     val result = snackbarHostState.showSnackbar(
                         message = event.message,
                         actionLabel = event.actionLabel,
+                        withDismissAction = event.actionLabel != null,
                         duration = if (event.actionLabel != null) {
                             SnackbarDuration.Long
                         } else {
@@ -100,201 +101,197 @@ fun HomeShell(
         }
     }
 
+    fun copyToClipboard(text: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("nextdns", text))
+        coroutineScope.launch {
+            snackbarHostState.showSnackbar("${strings.copiedPrefix} $text")
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    val activeProfile = state.activeProfile
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.clickable(enabled = state.profiles.isNotEmpty()) {
+                            showProfileSheet = true
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Column {
+                                Text(
+                                    text = activeProfile?.name ?: strings.defaultProfileName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (activeProfile != null) {
+                                    Text(
+                                        text = activeProfile.id,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (state.profiles.isNotEmpty()) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ArrowDropDown,
+                                    contentDescription = strings.switchProfileDesc,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = { viewModel.refreshProfileData() },
+                        enabled = !state.isLoadingConfig,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = strings.refresh,
+                        )
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                HomeTab.entries.forEach { tab ->
+                    val label = when (tab) {
+                        HomeTab.HOME -> strings.navHome
+                        HomeTab.LOGS -> strings.navLogs
+                        HomeTab.LISTS -> strings.navLists
+                        HomeTab.SETTINGS -> strings.navSettings
+                    }
+                    NavigationBarItem(
+                        selected = selectedTab == tab,
+                        onClick = { selectedTab = tab },
+                        icon = { Icon(imageVector = tab.icon, contentDescription = label) },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            SyncStatusBanner(syncStatus = state.syncStatus)
+
+            Box(modifier = Modifier.weight(1f)) {
+                when (selectedTab) {
+                    HomeTab.HOME -> HomeScreen(
+                        state = state,
+                        onRefresh = viewModel::refreshProfileData,
+                        onSelectTier = viewModel::setYokoffingTier,
+                        onApplyFullGuide = viewModel::applyFullYokoffingGuide,
+                        onSyncGuide = { viewModel.syncYokoffingGuide(force = true) },
+                        onToggleSectionBoolean = { section, key, nextVal, title ->
+                            viewModel.toggleSectionBoolean(section, key, nextVal, title)
+                        },
+                        onApplyBlocklistTier = viewModel::applyYokoffingBlocklistTier,
+                        onUpdateLogLocation = viewModel::updateLogLocation,
+                        onApplyTldPack = { tlds, blockAll ->
+                            viewModel.applyTldPack(tlds, blockAll)
+                        },
+                        onToggleTld = { tld, blocked ->
+                            viewModel.toggleTld(tld, blocked)
+                        },
+                        onApplyDomainPack = { pack, enable ->
+                            viewModel.applyDomainPack(pack, enable)
+                        },
+                        onOpenTroubleshooter = viewModel::loadRecentBlockedForTroubleshooter,
+                        onAllowDomainQuick = viewModel::allowDomainQuick,
+                        onResetToSetAndForget = viewModel::applySafePreset,
+                    )
+
+                    HomeTab.LOGS -> LogsScreen(
+                        state = state,
+                        onSearchChange = viewModel::updateLogSearchQuery,
+                        onSelectStatus = viewModel::setLogStatusFilter,
+                        onRefresh = viewModel::reloadLogs,
+                        onLoadMore = viewModel::loadMoreLogs,
+                        onQuickAddDomain = { listType, domain ->
+                            if (listType == DomainListType.ALLOWLIST) {
+                                viewModel.allowDomainQuick(domain)
+                            } else {
+                                viewModel.addDomain(listType, domain)
+                            }
+                        },
+                        onCopyDomain = ::copyToClipboard,
+                    )
+
+                    HomeTab.LISTS -> ListsScreen(
+                        state = state,
+                        onSelectListType = viewModel::setActiveListType,
+                        onSearchChange = viewModel::updateListSearch,
+                        onRefresh = viewModel::refreshProfileData,
+                        onAddDomain = { type, domain, onErr ->
+                            viewModel.addDomain(type, domain, onErr)
+                        },
+                        onToggleDomain = viewModel::toggleDomainActive,
+                        onDeleteDomain = viewModel::deleteDomain,
+                        onApplyDomainPack = { pack, enable ->
+                            viewModel.applyDomainPack(pack, enable)
+                        },
+                    )
+
+                    HomeTab.SETTINGS -> SettingsScreen(
+                        state = state,
+                        onSelectLanguage = viewModel::setAppLanguage,
+                        onSetThemeMode = viewModel::setThemeMode,
+                        onSetShowBeta = viewModel::setShowBetaFeatures,
+                        onCopyHostname = ::copyToClipboard,
+                        onToggleSectionBoolean = { section, key, nextVal, title ->
+                            viewModel.toggleSectionBoolean(section, key, nextVal, title)
+                        },
+                        onToggleBlocklist = { id, enabled, title ->
+                            viewModel.toggleBlocklist(id, enabled, title)
+                        },
+                        onToggleNative = { id, enabled, title ->
+                            viewModel.toggleNativeTracker(id, enabled, title)
+                        },
+                        onToggleTld = { tld, blocked ->
+                            viewModel.toggleTld(tld, blocked)
+                        },
+                        onToggleParentalCategory = { id, active, title ->
+                            viewModel.toggleParentalCategory(id, active, title)
+                        },
+                        onToggleParentalService = { id, active, title ->
+                            viewModel.toggleParentalService(id, active, title)
+                        },
+                        onUpdateRecreationSchedule = viewModel::updateRecreationSchedule,
+                        onUpdateLogRetention = viewModel::updateLogRetention,
+                        onUpdateLogLocation = viewModel::updateLogLocation,
+                        onLogout = viewModel::logout,
+                    )
+                }
+            }
+        }
+    }
+
     if (showProfileSheet) {
         ProfileSwitcherSheet(
             profiles = state.profiles,
             activeProfile = state.activeProfile,
-            onSelect = viewModel::selectProfile,
-            onCopyHostname = { host ->
-                scope.launch {
-                    snackbarHostState.showSnackbar("Disalin: $host")
-                }
-            },
+            onSelectProfile = viewModel::selectProfile,
+            onCopyHostname = ::copyToClipboard,
             onDismiss = { showProfileSheet = false },
         )
-    }
-
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavRail = maxWidth >= 600.dp
-
-        Scaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            topBar = {
-                TopAppBar(
-                    title = {
-                        TextButton(onClick = { showProfileSheet = true }) {
-                            Column(horizontalAlignment = Alignment.Start) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = state.activeProfile?.name ?: "Profil NextDNS",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = "Ganti profil")
-                                }
-                                state.activeProfile?.let { prof ->
-                                    Text(
-                                        text = prof.privateDnsHostname,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    actions = {
-                        FilterChip(
-                            selected = state.isAdvancedMode,
-                            onClick = { viewModel.setAdvancedMode(!state.isAdvancedMode) },
-                            label = {
-                                Text(if (state.isAdvancedMode) "Lanjutan" else "Sederhana")
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = null,
-                                    modifier = Modifier.padding(start = 2.dp),
-                                )
-                            },
-                            modifier = Modifier.padding(end = 12.dp),
-                        )
-                    },
-                )
-            },
-            bottomBar = {
-                if (!useNavRail) {
-                    NavigationBar {
-                        destinations.forEachIndexed { idx, dest ->
-                            NavigationBarItem(
-                                selected = selectedTab == idx,
-                                onClick = { selectedTab = idx },
-                                icon = { Icon(dest.icon, contentDescription = dest.label) },
-                                label = {
-                                    Text(
-                                        text = dest.label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-            },
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                if (useNavRail) {
-                    NavigationRail(modifier = Modifier.fillMaxHeight()) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(top = 8.dp),
-                        ) {
-                            destinations.forEachIndexed { idx, dest ->
-                                NavigationRailItem(
-                                    selected = selectedTab == idx,
-                                    onClick = { selectedTab = idx },
-                                    icon = { Icon(dest.icon, contentDescription = dest.label) },
-                                    label = {
-                                        Text(
-                                            text = dest.label,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Column(modifier = Modifier.fillMaxSize()) {
-                    SyncStatusBanner(syncStatus = state.syncStatus)
-                    Box(modifier = Modifier.weight(1f)) {
-                        when (selectedTab) {
-                            0 -> ProtectionScreen(
-                                state = state,
-                                onRefresh = viewModel::refreshProfileData,
-                                onEnableAdvancedMode = { viewModel.setAdvancedMode(true) },
-                                onToggleSectionBool = { sec, k, v, t ->
-                                    viewModel.toggleSectionBoolean(sec, k, v, t)
-                                },
-                                onToggleBlocklist = viewModel::toggleBlocklist,
-                                onToggleNative = viewModel::toggleNativeTracker,
-                                onToggleCategory = viewModel::toggleParentalCategory,
-                                onToggleService = viewModel::toggleParentalService,
-                                onUpdateRecreation = viewModel::updateRecreationSchedule,
-                                onApplySafePreset = viewModel::applySafePreset,
-                            )
-                            1 -> GuideScreen(
-                                state = state,
-                                onRefreshProfile = viewModel::refreshProfileData,
-                                onAutoSyncGuideIfStale = viewModel::syncYokoffingGuideIfStale,
-                                onSyncGuideFromGitHub = { viewModel.syncYokoffingGuide(force = true) },
-                                onSelectTier = viewModel::setYokoffingTier,
-                                onToggleSectionBool = { sec, k, v, t ->
-                                    viewModel.toggleSectionBoolean(sec, k, v, t)
-                                },
-                                onToggleBlocklist = viewModel::toggleBlocklist,
-                                onToggleNative = viewModel::toggleNativeTracker,
-                                onUpdateLogLocation = viewModel::updateLogLocation,
-                                onToggleTld = { tld, blocked -> viewModel.toggleTld(tld, blocked) },
-                                onApplyTldPack = viewModel::applyTldPack,
-                                onApplyDomainPack = viewModel::applyDomainPack,
-                                onApplyBlocklistTier = viewModel::applyYokoffingBlocklistTier,
-                                onApplyFullGuide = viewModel::applyFullYokoffingGuide,
-                            )
-                            2 -> ListsScreen(
-                                state = state,
-                                onSelectListType = viewModel::setActiveListType,
-                                onSearchChange = viewModel::updateListSearch,
-                                onRefresh = viewModel::refreshProfileData,
-                                onAddDomain = viewModel::addDomain,
-                                onToggleDomain = viewModel::toggleDomainActive,
-                                onDeleteDomain = viewModel::deleteDomain,
-                            )
-                            3 -> LogsScreen(
-                                state = state,
-                                onSelectStatusFilter = viewModel::setLogStatusFilter,
-                                onSearchChange = viewModel::updateLogSearchQuery,
-                                onRefresh = viewModel::reloadLogs,
-                                onLoadMore = viewModel::loadMoreLogs,
-                                onQuickAddDomain = { type, domain ->
-                                    viewModel.addDomain(type, domain) { msg ->
-                                        scope.launch { snackbarHostState.showSnackbar(msg) }
-                                    }
-                                },
-                            )
-                            4 -> SettingsScreen(
-                                state = state,
-                                onRefresh = viewModel::refreshProfileData,
-                                onToggleSectionBool = { sec, k, v, t ->
-                                    viewModel.toggleSectionBoolean(sec, k, v, t)
-                                },
-                                onUpdateRetention = viewModel::updateLogRetention,
-                                onUpdateLocation = viewModel::updateLogLocation,
-                                onSetAdvancedMode = viewModel::setAdvancedMode,
-                                onSetShowBeta = viewModel::setShowBetaFeatures,
-                                onSetThemeMode = viewModel::setThemeMode,
-                                onApplySafePreset = viewModel::applySafePreset,
-                                onCopyHostname = { host ->
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("Disalin: $host")
-                                    }
-                                },
-                                onLogout = viewModel::logout,
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }

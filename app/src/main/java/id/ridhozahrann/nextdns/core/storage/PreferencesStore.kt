@@ -1,14 +1,36 @@
 package id.ridhozahrann.nextdns.core.storage
 
 import android.content.Context
+import java.util.Locale
 
-enum class AppThemeMode(val label: String) {
-    SYSTEM("Sistem"),
-    LIGHT("Terang"),
-    DARK("Gelap");
+enum class AppThemeMode(val labelId: String, val labelEn: String) {
+    SYSTEM("Sistem", "System"),
+    LIGHT("Terang", "Light"),
+    DARK("Gelap", "Dark");
+
+    fun label(isEnglish: Boolean): String = if (isEnglish) labelEn else labelId
 
     companion object {
         fun fromString(raw: String?): AppThemeMode =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SYSTEM
+    }
+}
+
+enum class AppLanguage(val labelEn: String, val labelId: String) {
+    SYSTEM("System", "Sistem"),
+    EN("English", "English"),
+    ID("Indonesia", "Indonesia");
+
+    fun isEnglish(systemLanguage: String = Locale.getDefault().language): Boolean = when (this) {
+        EN -> true
+        ID -> false
+        SYSTEM -> systemLanguage.lowercase(Locale.ROOT) !in setOf("id", "in")
+    }
+
+    fun label(isEnglish: Boolean): String = if (isEnglish) labelEn else labelId
+
+    companion object {
+        fun fromString(raw: String?): AppLanguage =
             entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SYSTEM
     }
 }
@@ -17,6 +39,7 @@ interface PreferencesStore {
     var isAdvancedMode: Boolean
     var showBetaFeatures: Boolean
     var themeMode: AppThemeMode
+    var appLanguage: AppLanguage
     var activeProfileId: String?
     var selectedYokoffingTierId: String?
     var yokoffingGuideEtag: String?
@@ -38,6 +61,10 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
     override var themeMode: AppThemeMode
         get() = AppThemeMode.fromString(prefs.getString("theme_mode", null))
         set(value) = prefs.edit().putString("theme_mode", value.name).apply()
+
+    override var appLanguage: AppLanguage
+        get() = AppLanguage.fromString(prefs.getString("app_language", null))
+        set(value) = prefs.edit().putString("app_language", value.name).apply()
 
     override var activeProfileId: String?
         get() = prefs.getString("active_profile_id", null)
@@ -88,6 +115,7 @@ class InMemoryPreferencesStore(
     override var isAdvancedMode: Boolean = false,
     override var showBetaFeatures: Boolean = true,
     override var themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    override var appLanguage: AppLanguage = AppLanguage.SYSTEM,
     override var activeProfileId: String? = null,
     override var selectedYokoffingTierId: String? = null,
     override var yokoffingGuideEtag: String? = null,

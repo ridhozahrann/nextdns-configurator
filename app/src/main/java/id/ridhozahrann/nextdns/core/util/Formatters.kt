@@ -10,7 +10,8 @@ private val acronymBoundaryRegex = Regex("([A-Z]+)([A-Z][a-z])")
 private val whitespaceRegex = Regex("\\s+")
 private val labelRegex = Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 private val digitsOnlyRegex = Regex("^\\d+$")
-private val logTimeFormatter = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss", Locale("id", "ID"))
+private val logTimeFormatterId = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss", Locale.forLanguageTag("id-ID"))
+private val logTimeFormatterEn = DateTimeFormatter.ofPattern("MMM dd HH:mm:ss", Locale.ENGLISH)
 
 /**
  * Formats unknown API keys (camelCase, snake_case, dotted) into readable titles.
@@ -18,7 +19,7 @@ private val logTimeFormatter = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss", Lo
  */
 fun formatUnknownApiKey(rawKey: String): String {
     val trimmed = rawKey.trim()
-    if (trimmed.isEmpty()) return "Fitur Baru"
+    if (trimmed.isEmpty()) return "New Feature"
 
     val normalized = trimmed
         .replace('.', ' ')
@@ -65,82 +66,107 @@ fun normalizeDomainInput(input: String): String {
 
 /**
  * Validates domain format for Denylist / Allowlist.
- * Returns an Indonesian error message if invalid, or `null` when valid.
+ * Returns a localized error message if invalid, or `null` when valid.
  */
-fun validateDomain(input: String): String? {
+fun validateDomain(input: String, isEnglish: Boolean = false): String? {
     val domain = normalizeDomainInput(input)
     if (domain.isEmpty()) {
-        return "Nama domain tidak boleh kosong."
+        return if (isEnglish) "Domain name cannot be empty." else "Nama domain tidak boleh kosong."
     }
     if (domain.length > 253) {
-        return "Nama domain terlalu panjang (maksimal 253 karakter)."
+        return if (isEnglish) {
+            "Domain name is too long (maximum 253 characters)."
+        } else {
+            "Nama domain terlalu panjang (maksimal 253 karakter)."
+        }
     }
     if (domain.contains(' ')) {
-        return "Nama domain tidak boleh mengandung spasi."
+        return if (isEnglish) {
+            "Domain name cannot contain spaces."
+        } else {
+            "Nama domain tidak boleh mengandung spasi."
+        }
     }
     val checkTarget = if (domain.startsWith("*.")) domain.removePrefix("*.") else domain
     if (!checkTarget.contains('.')) {
-        return "Masukkan domain lengkap, misalnya example.com."
+        return if (isEnglish) {
+            "Enter a full domain, for example example.com."
+        } else {
+            "Masukkan domain lengkap, misalnya example.com."
+        }
     }
     val labels = checkTarget.split('.')
     for (label in labels) {
         if (label.isEmpty() || !labelRegex.matches(label)) {
-            return "Format domain tidak valid (contoh valid: ads.example.com)."
+            return if (isEnglish) {
+                "Invalid domain format (example: ads.example.com)."
+            } else {
+                "Format domain tidak valid (contoh valid: ads.example.com)."
+            }
         }
     }
     val tld = labels.last()
     if (tld.length < 2 || digitsOnlyRegex.matches(tld)) {
-        return "Akhiran domain (TLD) tidak valid."
+        return if (isEnglish) "Invalid domain extension (TLD)." else "Akhiran domain (TLD) tidak valid."
     }
     return null
 }
 
-fun formatRetentionLabel(seconds: Int?): String = when (seconds) {
-    3600 -> "1 Jam"
-    21600 -> "6 Jam"
-    86400 -> "1 Hari (24 Jam)"
-    604800 -> "7 Hari"
-    2592000 -> "30 Hari"
-    7776000 -> "90 Hari (3 Bulan)"
-    31536000 -> "1 Tahun"
-    63072000 -> "2 Tahun"
-    null -> "Bawaan"
-    else -> "${(seconds / 86400.0).toInt().coerceAtLeast(1)} Hari"
+fun formatRetentionLabel(seconds: Int?, isEnglish: Boolean = false): String = when (seconds) {
+    3600 -> if (isEnglish) "1 Hour" else "1 Jam"
+    21600 -> if (isEnglish) "6 Hours" else "6 Jam"
+    86400 -> if (isEnglish) "1 Day (24 Hours)" else "1 Hari (24 Jam)"
+    604800 -> if (isEnglish) "7 Days" else "7 Hari"
+    2592000 -> if (isEnglish) "30 Days" else "30 Hari"
+    7776000 -> if (isEnglish) "90 Days (3 Months)" else "90 Hari (3 Bulan)"
+    31536000 -> if (isEnglish) "1 Year" else "1 Tahun"
+    63072000 -> if (isEnglish) "2 Years" else "2 Tahun"
+    null -> if (isEnglish) "Default" else "Bawaan"
+    else -> {
+        val days = (seconds / 86400.0).toInt().coerceAtLeast(1)
+        if (isEnglish) "$days Days" else "$days Hari"
+    }
 }
 
-fun formatLocationLabel(location: String?): String = when (location?.lowercase(Locale.ROOT)) {
-    "ch" -> "Swiss (CH)"
-    "eu" -> "Eropa (EU)"
-    "gb" -> "Inggris (GB)"
-    "us" -> "Amerika Serikat (US)"
-    null, "" -> "Bawaan (Global/AS)"
-    else -> location.uppercase(Locale.ROOT)
-}
+fun formatLocationLabel(location: String?, isEnglish: Boolean = false): String =
+    when (location?.lowercase(Locale.ROOT)) {
+        "ch" -> if (isEnglish) "Switzerland (CH)" else "Swiss (CH)"
+        "eu" -> if (isEnglish) "European Union (EU)" else "Eropa (EU)"
+        "gb" -> if (isEnglish) "United Kingdom (GB)" else "Inggris (GB)"
+        "us" -> if (isEnglish) "United States (US)" else "Amerika Serikat (US)"
+        null, "" -> if (isEnglish) "Default (US/Global)" else "Bawaan (Global/AS)"
+        else -> location.uppercase(Locale.ROOT)
+    }
 
-fun formatLogTimestamp(isoTimestamp: String?): String {
+fun formatLogTimestamp(isoTimestamp: String?, isEnglish: Boolean = false): String {
     if (isoTimestamp.isNullOrBlank()) return "-"
     return runCatching {
         val instant = Instant.parse(isoTimestamp)
-        logTimeFormatter.format(instant.atZone(ZoneId.systemDefault()))
+        val fmt = if (isEnglish) logTimeFormatterEn else logTimeFormatterId
+        fmt.format(instant.atZone(ZoneId.systemDefault()))
     }.getOrDefault(isoTimestamp)
 }
 
 fun formatRelativeSyncTime(
     epochMillis: Long?,
     nowMillis: Long = System.currentTimeMillis(),
+    isEnglish: Boolean = false,
 ): String {
-    if (epochMillis == null || epochMillis <= 0L) return "Belum pernah sinkron"
+    if (epochMillis == null || epochMillis <= 0L) {
+        return if (isEnglish) "Not synced yet" else "Belum pernah sinkron"
+    }
     val diffSec = ((nowMillis - epochMillis) / 1000L).coerceAtLeast(0L)
     return when {
-        diffSec < 60L -> "Baru saja"
-        diffSec < 3600L -> "${diffSec / 60L} mnt lalu"
-        diffSec < 86_400L -> "${diffSec / 3600L} jam lalu"
+        diffSec < 60L -> if (isEnglish) "Just now" else "Baru saja"
+        diffSec < 3600L -> if (isEnglish) "${diffSec / 60L}m ago" else "${diffSec / 60L} mnt lalu"
+        diffSec < 86_400L -> if (isEnglish) "${diffSec / 3600L}h ago" else "${diffSec / 3600L} jam lalu"
         else -> {
             runCatching {
                 val instant = Instant.ofEpochMilli(epochMillis)
-                DateTimeFormatter.ofPattern("dd MMM HH:mm", Locale("id", "ID"))
+                val locale = if (isEnglish) Locale.ENGLISH else Locale.forLanguageTag("id-ID")
+                DateTimeFormatter.ofPattern("dd MMM HH:mm", locale)
                     .format(instant.atZone(ZoneId.systemDefault()))
-            }.getOrDefault("${diffSec / 86_400L} hari lalu")
+            }.getOrDefault(if (isEnglish) "${diffSec / 86_400L}d ago" else "${diffSec / 86_400L} hari lalu")
         }
     }
 }

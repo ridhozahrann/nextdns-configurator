@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -42,10 +41,7 @@ fun SkeletonList(count: Int = 4) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         repeat(count) {
-            OutlinedCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-            ) {
+            TonalGroup {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -53,7 +49,7 @@ fun SkeletonList(count: Int = 4) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.55f)
-                            .height(20.dp)
+                            .height(18.dp)
                             .clip(RoundedCornerShape(6.dp))
                             .background(shimmerColor),
                     )
@@ -67,7 +63,7 @@ fun SkeletonList(count: Int = 4) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.75f)
-                            .height(34.dp)
+                            .height(28.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(shimmerColor),
                     )

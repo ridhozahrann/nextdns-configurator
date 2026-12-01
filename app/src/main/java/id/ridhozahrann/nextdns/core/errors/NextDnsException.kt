@@ -10,6 +10,7 @@ class NextDnsException(
     val errorCode: String? = null,
     val detail: String? = null,
     val userMessage: String,
+    val userMessageEn: String = userMessage,
     cause: Throwable? = null,
 ) : Exception(userMessage, cause) {
 
@@ -21,6 +22,8 @@ class NextDnsException(
 
     val isRetryable: Boolean
         get() = statusCode == 429 || statusCode == 502 || statusCode == 503 || statusCode == 504
+
+    fun localizedMessage(isEnglish: Boolean): String = if (isEnglish) userMessageEn else userMessage
 
     override fun toString(): String =
         "NextDnsException(statusCode=$statusCode, errorCode=$errorCode, userMessage=$userMessage)"
@@ -58,7 +61,8 @@ class NextDnsException(
                 statusCode = statusCode,
                 errorCode = code,
                 detail = detail,
-                userMessage = mapStatusMessage(statusCode, code, detail),
+                userMessage = mapStatusMessage(statusCode, code, detail, isEnglish = false),
+                userMessageEn = mapStatusMessage(statusCode, code, detail, isEnglish = true),
             )
         }
 
@@ -66,22 +70,53 @@ class NextDnsException(
             statusCode: Int,
             code: String?,
             detail: String?,
+            isEnglish: Boolean,
         ): String {
             if (code == "listLimitExceeded") {
-                return "Batas maksimum 5.000 domain pada daftar telah tercapai."
+                return if (isEnglish) {
+                    "Maximum limit of 5,000 domains in this list has been reached."
+                } else {
+                    "Batas maksimum 5.000 domain pada daftar telah tercapai."
+                }
             }
             return when (statusCode) {
                 400 -> if (!detail.isNullOrBlank()) {
-                    "Permintaan tidak valid ($detail). Periksa input Anda."
+                    if (isEnglish) "Invalid request ($detail). Check your input."
+                    else "Permintaan tidak valid ($detail). Periksa input Anda."
                 } else {
-                    "Data yang dikirim tidak valid. Periksa kembali format isian."
+                    if (isEnglish) "Invalid request payload. Check your input."
+                    else "Data yang dikirim tidak valid. Periksa kembali format isian."
                 }
-                401 -> "API Key tidak valid atau sudah dicabut. Silakan periksa X-Api-Key Anda."
-                403 -> "Akses ditolak. Pastikan API Key memiliki izin ke profil ini."
-                404 -> "Profil atau setelan tidak ditemukan di NextDNS."
-                429 -> "Terlalu banyak permintaan dalam waktu singkat. Tunggu beberapa detik lalu coba lagi."
-                in 500..599 -> "Server NextDNS sedang mengalami gangguan sementara ($statusCode). Coba lagi sebentar."
-                else -> "Gagal berkomunikasi dengan NextDNS (kode $statusCode)."
+                401 -> if (isEnglish) {
+                    "Invalid or revoked API key. Please check your X-Api-Key."
+                } else {
+                    "API Key tidak valid atau sudah dicabut. Silakan periksa X-Api-Key Anda."
+                }
+                403 -> if (isEnglish) {
+                    "Access denied. Make sure this API key can access the profile."
+                } else {
+                    "Akses ditolak. Pastikan API Key memiliki izin ke profil ini."
+                }
+                404 -> if (isEnglish) {
+                    "Profile or setting was not found on NextDNS."
+                } else {
+                    "Profil atau setelan tidak ditemukan di NextDNS."
+                }
+                429 -> if (isEnglish) {
+                    "Too many requests. Wait a few seconds and try again."
+                } else {
+                    "Terlalu banyak permintaan dalam waktu singkat. Tunggu beberapa detik lalu coba lagi."
+                }
+                in 500..599 -> if (isEnglish) {
+                    "NextDNS servers are temporarily unavailable ($statusCode). Try again shortly."
+                } else {
+                    "Server NextDNS sedang mengalami gangguan sementara ($statusCode). Coba lagi sebentar."
+                }
+                else -> if (isEnglish) {
+                    "Failed to communicate with NextDNS (HTTP $statusCode)."
+                } else {
+                    "Gagal berkomunikasi dengan NextDNS (kode $statusCode)."
+                }
             }
         }
     }

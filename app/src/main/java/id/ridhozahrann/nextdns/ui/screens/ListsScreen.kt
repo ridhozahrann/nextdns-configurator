@@ -1,34 +1,32 @@
 package id.ridhozahrann.nextdns.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -42,15 +40,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.core.i18n.AppStrings
+import id.ridhozahrann.nextdns.core.i18n.LocalStrings
+import id.ridhozahrann.nextdns.core.util.validateDomain
+import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.model.DomainListType
+import id.ridhozahrann.nextdns.data.model.DomainRule
+import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
+import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,212 +65,302 @@ fun ListsScreen(
     onSelectListType: (DomainListType) -> Unit,
     onSearchChange: (String) -> Unit,
     onRefresh: () -> Unit,
-    onAddDomain: (type: DomainListType, domain: String, onError: (String) -> Unit) -> Unit,
-    onToggleDomain: (type: DomainListType, domain: String, active: Boolean) -> Unit,
-    onDeleteDomain: (type: DomainListType, domain: String) -> Unit,
+    onAddDomain: (DomainListType, String, (String) -> Unit) -> Unit,
+    onToggleDomain: (DomainListType, String, Boolean) -> Unit,
+    onDeleteDomain: (DomainListType, String) -> Unit,
+    onApplyDomainPack: (YokoffingDomainPack, Boolean) -> Unit,
 ) {
+    val strings = LocalStrings.current
+    val isEnglish = strings.isEnglish
+
     var showAddDialog by remember { mutableStateOf(false) }
+    var packsExpanded by remember { mutableStateOf(false) }
 
-    if (showAddDialog) {
-        AddDomainDialog(
-            listType = state.activeListType,
-            onDismiss = { showAddDialog = false },
-            onSubmit = { domain, onError ->
-                var hadError = false
-                onAddDomain(state.activeListType, domain) { msg ->
-                    hadError = true
-                    onError(msg)
-                }
-                if (!hadError) {
-                    showAddDialog = false
-                }
-            },
-        )
-    }
-
-    val sourceList = when (state.activeListType) {
-        DomainListType.DENYLIST -> state.denylist
-        DomainListType.ALLOWLIST -> state.allowlist
-    }
-    val filteredList = remember(sourceList, state.listSearchQuery) {
+    val activeType = state.activeListType
+    val allRules = if (activeType == DomainListType.DENYLIST) state.denylist else state.allowlist
+    val filteredRules = remember(allRules, state.listSearchQuery) {
         val q = state.listSearchQuery.trim()
-        if (q.isEmpty()) sourceList
-        else sourceList.filter { it.id.contains(q, ignoreCase = true) }
+        if (q.isEmpty()) allRules else allRules.filter { it.id.contains(q, ignoreCase = true) }
+    }
+    val relevantPacks = remember(state.yokoffingGuide, activeType) {
+        if (activeType == DomainListType.DENYLIST) {
+            state.yokoffingGuide.denylistPacks
+        } else {
+            state.yokoffingGuide.allowlistPacks
+        }
+    }
+    val activeDomainSet = remember(allRules) {
+        allRules.filter { it.active }.map { it.id.lowercase() }.toSet()
     }
 
     Scaffold(
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            FloatingActionButton(
                 onClick = { showAddDialog = true },
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text("Tambah Domain") },
-            )
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Icon(imageVector = Icons.Rounded.Add, contentDescription = strings.addDomainButton)
+            }
         },
     ) { innerPadding ->
-        Column(
+        PullToRefreshBox(
+            isRefreshing = state.isLoadingLists && allRules.isNotEmpty(),
+            onRefresh = onRefresh,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    DomainListType.entries.forEachIndexed { idx, type ->
-                        SegmentedButton(
-                            selected = state.activeListType == type,
-                            onClick = { onSelectListType(type) },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = idx,
-                                count = DomainListType.entries.size,
-                            ),
-                            icon = {
+                item {
+                    val types = DomainListType.entries
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        types.forEachIndexed { idx, type ->
+                            val count = if (type == DomainListType.DENYLIST) {
+                                state.denylist.size
+                            } else {
+                                state.allowlist.size
+                            }
+                            SegmentedButton(
+                                shape = SegmentedButtonDefaults.itemShape(idx, types.size),
+                                selected = activeType == type,
+                                onClick = { onSelectListType(type) },
+                                label = {
+                                    Text(
+                                        text = "${type.localizedLabel(isEnglish)} ($count)",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    OutlinedTextField(
+                        value = state.listSearchQuery,
+                        onValueChange = onSearchChange,
+                        placeholder = {
+                            Text("${strings.searchDomainPlaceholderPrefix} ${activeType.localizedLabel(isEnglish)}...")
+                        },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                        },
+                        trailingIcon = {
+                            if (state.listSearchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchChange("") }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = strings.clearSearchDesc,
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                if (relevantPacks.isNotEmpty()) {
+                    item {
+                        TonalGroup {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { packsExpanded = !packsExpanded }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (activeType == DomainListType.DENYLIST) {
+                                            strings.quickPacksHeader
+                                        } else {
+                                            strings.troubleshootingPacksHeader
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = if (activeType == DomainListType.DENYLIST) {
+                                            strings.quickPacksSubtitle
+                                        } else {
+                                            strings.troubleshootingPacksSubtitle
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                                 Icon(
-                                    imageVector = if (type == DomainListType.DENYLIST) {
-                                        Icons.Rounded.Block
-                                    } else {
-                                        Icons.Rounded.CheckCircleOutline
-                                    },
+                                    imageVector = if (packsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                     contentDescription = null,
                                 )
-                            },
-                        ) {
-                            Text(
-                                text = if (type == DomainListType.DENYLIST) {
-                                    "Denylist (${state.denylist.size})"
-                                } else {
-                                    "Allowlist (${state.allowlist.size})"
-                                },
-                            )
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = state.listSearchQuery,
-                    onValueChange = onSearchChange,
-                    placeholder = { Text("Cari domain di ${state.activeListType.label}...") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (state.listSearchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Bersihkan")
                             }
-                        }
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
 
-            if (state.isLoadingLists && sourceList.isEmpty()) {
-                SkeletonList(count = 4)
-                return@Column
-            }
-
-            PullToRefreshBox(
-                isRefreshing = state.isLoadingLists,
-                onRefresh = onRefresh,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                if (filteredList.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = if (state.listSearchQuery.isBlank()) {
-                                    "Belum ada domain di ${state.activeListType.label}"
-                                } else {
-                                    "Tidak ditemukan domain yang cocok"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = if (state.activeListType == DomainListType.DENYLIST) {
-                                    "Tambahkan domain iklan atau situs yang ingin diblokir khusus."
-                                } else {
-                                    "Tambahkan domain tepercaya agar tidak ikut terblokir oleh filter lain."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            bottom = 88.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(filteredList, key = { "${state.activeListType.name}_${it.id}" }) { rule ->
-                            OutlinedCard(shape = RoundedCornerShape(14.dp)) {
-                                ListItem(
-                                    headlineContent = {
-                                        Text(
-                                            text = rule.id,
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                    },
-                                    supportingContent = {
-                                        Text(
-                                            text = if (rule.active) {
-                                                if (state.activeListType == DomainListType.DENYLIST) {
-                                                    "Aktif diblokir"
-                                                } else {
-                                                    "Aktif diizinkan"
-                                                }
-                                            } else {
-                                                "Dijeda sementara (tidak dihapus)"
-                                            },
-                                            color = if (rule.active) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                        )
-                                    },
-                                    trailingContent = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Switch(
-                                                checked = rule.active,
-                                                onCheckedChange = {
-                                                    onToggleDomain(state.activeListType, rule.id, it)
-                                                },
-                                            )
-                                            IconButton(
-                                                onClick = {
-                                                    onDeleteDomain(state.activeListType, rule.id)
-                                                },
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.DeleteOutline,
-                                                    contentDescription = "Hapus domain",
-                                                    tint = MaterialTheme.colorScheme.error,
+                            AnimatedVisibility(visible = packsExpanded) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    relevantPacks.forEach { pack ->
+                                        GroupDivider()
+                                        val enabled = pack.domains.isNotEmpty() &&
+                                            pack.domains.all { it.lowercase() in activeDomainSet }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = pack.localizedTitle(isEnglish),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                                Text(
+                                                    text = pack.localizedDescription(isEnglish),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                             }
+                                            Switch(
+                                                checked = enabled,
+                                                onCheckedChange = { onApplyDomainPack(pack, it) },
+                                            )
                                         }
-                                    },
-                                )
+                                    }
+                                }
                             }
                         }
                     }
                 }
+
+                when {
+                    state.isLoadingLists && allRules.isEmpty() -> {
+                        item { SkeletonList(count = 4) }
+                    }
+
+                    filteredRules.isEmpty() -> {
+                        item {
+                            TonalGroup {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = "${strings.emptyListTitlePrefix} ${activeType.localizedLabel(isEnglish)}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = when {
+                                            state.listSearchQuery.isNotBlank() -> strings.noDomainMatch
+                                            activeType == DomainListType.DENYLIST -> strings.emptyDenylistHint
+                                            else -> strings.emptyAllowlistHint
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        item {
+                            TonalGroup {
+                                filteredRules.forEachIndexed { idx, rule ->
+                                    DomainRuleRow(
+                                        rule = rule,
+                                        listType = activeType,
+                                        strings = strings,
+                                        onToggleActive = { onToggleDomain(activeType, rule.id, it) },
+                                        onDelete = { onDeleteDomain(activeType, rule.id) },
+                                    )
+                                    if (idx < filteredRules.lastIndex) {
+                                        GroupDivider()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(72.dp))
+                }
             }
+        }
+    }
+
+    if (showAddDialog) {
+        AddDomainDialog(
+            listType = activeType,
+            strings = strings,
+            onDismiss = { showAddDialog = false },
+            onAdd = { rawDomain, onError ->
+                onAddDomain(activeType, rawDomain) { err ->
+                    onError(err)
+                }
+            },
+            onCloseAfterSuccess = { showAddDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun DomainRuleRow(
+    rule: DomainRule,
+    listType: DomainListType,
+    strings: AppStrings,
+    onToggleActive: (Boolean) -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = rule.id,
+                style = MaterialTheme.typography.bodyLarge,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val statusDesc = when {
+                !rule.active -> strings.pausedNotDeleted
+                listType == DomainListType.DENYLIST -> strings.activeBlocked
+                else -> strings.activeAllowed
+            }
+            Text(
+                text = statusDesc,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = rule.active,
+            onCheckedChange = onToggleActive,
+        )
+        IconButton(onClick = onDelete) {
+            Icon(
+                imageVector = Icons.Rounded.DeleteOutline,
+                contentDescription = strings.deleteDomainDesc,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -273,43 +368,41 @@ fun ListsScreen(
 @Composable
 private fun AddDomainDialog(
     listType: DomainListType,
+    strings: AppStrings,
     onDismiss: () -> Unit,
-    onSubmit: (domain: String, onError: (String) -> Unit) -> Unit,
+    onAdd: (rawDomain: String, onError: (String) -> Unit) -> Unit,
+    onCloseAfterSuccess: () -> Unit,
 ) {
-    var domainInput by rememberSaveable { mutableStateOf("") }
-    var validationError by remember { mutableStateOf<String?>(null) }
+    val isEnglish = strings.isEnglish
+    var rawInput by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Tambah ke ${listType.label}") },
+        title = { Text("${strings.addToTitlePrefix} ${listType.localizedLabel(isEnglish)}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = if (listType == DomainListType.DENYLIST) {
-                        "Masukkan nama domain yang ingin selalu diblokir (mendukung wildcard seperti *.ads.example.com)."
+                        strings.addDenylistHint
                     } else {
-                        "Masukkan nama domain yang ingin selalu diizinkan walaupun tercantum di blocklist."
+                        strings.addAllowlistHint
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
-                    value = domainInput,
+                    value = rawInput,
                     onValueChange = {
-                        domainInput = it
-                        validationError = null
+                        rawInput = it
+                        errorMessage = null
                     },
-                    label = { Text("Nama Domain") },
-                    placeholder = { Text("contoh: tracker.example.com") },
-                    isError = validationError != null,
-                    supportingText = validationError?.let { msg -> { Text(msg) } },
+                    label = { Text(strings.domainFieldLabel) },
+                    placeholder = { Text(strings.domainFieldPlaceholder) },
+                    isError = errorMessage != null,
+                    supportingText = errorMessage?.let { msg -> { Text(msg) } },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            onSubmit(domainInput) { err -> validationError = err }
-                        },
-                    ),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -317,15 +410,27 @@ private fun AddDomainDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    onSubmit(domainInput) { err -> validationError = err }
+                    val clientError = validateDomain(rawInput, isEnglish)
+                    if (clientError != null) {
+                        errorMessage = clientError
+                    } else {
+                        var rejected = false
+                        onAdd(rawInput) { serverOrDupError ->
+                            rejected = true
+                            errorMessage = serverOrDupError
+                        }
+                        if (!rejected) {
+                            onCloseAfterSuccess()
+                        }
+                    }
                 },
             ) {
-                Text("Tambahkan")
+                Text(strings.addAction)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal")
+                Text(strings.cancel)
             }
         },
     )

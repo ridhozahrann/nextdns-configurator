@@ -1,10 +1,17 @@
 package id.ridhozahrann.nextdns
 
 import id.ridhozahrann.nextdns.core.errors.NextDnsException
+import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.InMemoryApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.InMemoryPreferencesStore
 import id.ridhozahrann.nextdns.data.api.NextDnsRepository
+import id.ridhozahrann.nextdns.data.guide.GuideSyncResult
+import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
+import id.ridhozahrann.nextdns.data.guide.YokoffingGuideRepository
+import id.ridhozahrann.nextdns.data.guide.YokoffingTier
+import id.ridhozahrann.nextdns.data.guide.YokoffingToggleItem
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
+import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
@@ -140,50 +147,51 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `applySafePreset patches settings cacheBoost alongside security`() = runTest {
+    fun `applySafePreset applies Set and Forget Yokoffing guide toggles and blocklists`() = runTest {
         val repo = FakeRepository()
-        val catalog = FeatureCatalog(
-            version = "1.0.0",
-            features = listOf(
-                FeatureMetadata(
-                    key = "threatIntelligenceFeeds",
+        val guideData = YokoffingGuideData(
+            toggles = listOf(
+                YokoffingToggleItem(
+                    id = "threat-intel",
                     section = "security",
-                    title = "Malware",
-                    description = "",
-                    impact = "",
-                    riskLevel = RiskLevel.SAFE,
-                    isSimple = true,
-                    isBeta = false,
-                    confirmOnEnable = false,
-                    confirmOnDisable = false,
-                    confirmMessage = null,
-                    safePresetValue = true,
+                    apiKey = "threatIntelligenceFeeds",
+                    heading = "Threat Intelligence Feeds",
+                    title = "Threat Intelligence Feeds",
+                    recommended = true,
+                    rationale = "",
                 ),
-                FeatureMetadata(
-                    key = "performance.cacheBoost",
+                YokoffingToggleItem(
+                    id = "nrd",
+                    section = "security",
+                    apiKey = "nrd",
+                    heading = "Block Newly Registered Domains",
+                    title = "Newly Registered Domains",
+                    recommended = true,
+                    setAndForgetOverride = false,
+                    rationale = "",
+                ),
+                YokoffingToggleItem(
+                    id = "cache-boost",
                     section = "settings",
+                    apiKey = "performance.cacheBoost",
+                    heading = "Cache Boost",
                     title = "Cache Boost",
-                    description = "",
-                    impact = "",
-                    riskLevel = RiskLevel.SAFE,
-                    isSimple = true,
-                    isBeta = false,
-                    confirmOnEnable = false,
-                    confirmOnDisable = false,
-                    confirmMessage = null,
-                    safePresetValue = true,
+                    recommended = true,
+                    rationale = "",
                 ),
             ),
-            blocklists = emptyList(),
-            natives = emptyList(),
-            parentalCategories = emptyList(),
-            parentalServices = emptyList(),
         )
+        val guideRepo = object : YokoffingGuideRepository {
+            override fun loadInitialGuide() = guideData
+            override fun isCacheStale(maxAgeMillis: Long) = false
+            override suspend fun syncFromGitHub(force: Boolean) = GuideSyncResult.UpToDate(guideData)
+        }
         val vm = MainViewModel(
             repository = repo,
             keyStore = InMemoryApiKeyStore("valid-key"),
             prefsStore = InMemoryPreferencesStore(),
-            catalog = catalog,
+            catalog = FeatureCatalog.EMPTY,
+            guideRepository = guideRepo,
             debounceMillis = 100L,
             dispatcher = testDispatcher,
         )
@@ -192,9 +200,11 @@ class MainViewModelTest {
         vm.applySafePreset()
         advanceUntilIdle()
 
-        assertEquals(mapOf("threatIntelligenceFeeds" to true), repo.securityPatches.last())
+        assertEquals(YokoffingTier.SET_AND_FORGET, vm.uiState.value.selectedYokoffingTier)
         assertEquals(listOf("performance.cacheBoost" to true), repo.settingsPatches)
         assertTrue(vm.uiState.value.settings.valueFor("performance.cacheBoost"))
+        assertTrue("hagezi-multi-normal" in vm.uiState.value.privacy.activeBlocklistIds)
+        assertTrue("oisd" in vm.uiState.value.privacy.activeBlocklistIds)
         vm.dispose()
     }
 
@@ -389,13 +399,84 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `setAppLanguage persists selection and updates state`() = runTest {
+        val prefs = InMemoryPreferencesStore()
+        val vm = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.setAppLanguage(AppLanguage.EN)
+        assertEquals(AppLanguage.EN, vm.uiState.value.appLanguage)
+        assertEquals(AppLanguage.EN, prefs.appLanguage)
+
+        vm.setAppLanguage(AppLanguage.ID)
+        assertEquals(AppLanguage.ID, vm.uiState.value.appLanguage)
+        assertEquals(AppLanguage.ID, prefs.appLanguage)
+        vm.dispose()
+    }
+
+    @Test
+    fun `troubleshooter loads recent blocked domains and allows quick whitelisting`() = runTest {
+        val repo = FakeRepository().apply {
+            logsEntries = listOf(
+                DnsLogEntry(
+                    domain = "api.whatsapp.net",
+                    status = "blocked",
+                    timestamp = "2026-12-01T10:00:00Z",
+                    reasons = listOf("hagezi-multi-pro"),
+                ),
+            )
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.loadRecentBlockedForTroubleshooter()
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.recentBlockedLogs.size)
+        assertEquals("api.whatsapp.net", vm.uiState.value.recentBlockedLogs.first().domain)
+
+        val events = mutableListOf<UiEvent>()
+        val job = launch { vm.events.collect { events.add(it) } }
+
+        vm.allowDomainQuick("api.whatsapp.net")
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.allowlist.any { it.id == "api.whatsapp.net" && it.active })
+        assertEquals(listOf(DomainListType.ALLOWLIST to "api.whatsapp.net"), repo.addedDomains)
+
+        // Calling allowDomainQuick again for already-allowed domain avoids duplicate API calls
+        vm.allowDomainQuick("api.whatsapp.net")
+        advanceUntilIdle()
+        assertEquals(1, repo.addedDomains.size)
+        assertTrue(events.any { it is UiEvent.ShowSnackbar })
+
+        job.cancel()
+        vm.dispose()
+    }
+
     private class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var initialPrivacy = PrivacyConfig.EMPTY
         var initialSettings = SettingsConfig.EMPTY
+        var logsEntries = emptyList<DnsLogEntry>()
         val securityPatches = mutableListOf<Map<String, Boolean>>()
         val settingsPatches = mutableListOf<Pair<String, Boolean>>()
         val tldUpdates = mutableListOf<Pair<String, Boolean>>()
+        val addedDomains = mutableListOf<Pair<DomainListType, String>>()
         val deletedDomains = mutableListOf<Pair<DomainListType, String>>()
         val securityDelayByProfile = mutableMapOf<String, Long>()
         var tldDelayMs = 0L
@@ -451,7 +532,9 @@ class MainViewModelTest {
         override suspend fun setParentalCategory(apiKey: String, profileId: String, categoryId: String, active: Boolean) = Unit
         override suspend fun patchRecreation(apiKey: String, profileId: String, recreation: RecreationConfig) = Unit
         override suspend fun getDomainList(apiKey: String, profileId: String, type: DomainListType) = emptyList<DomainRule>()
-        override suspend fun addDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) = Unit
+        override suspend fun addDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) {
+            addedDomains.add(type to domain)
+        }
         override suspend fun patchDomainActive(apiKey: String, profileId: String, type: DomainListType, domain: String, active: Boolean) = Unit
         override suspend fun deleteDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) {
             deletedDomains.add(type to domain)
@@ -469,7 +552,10 @@ class MainViewModelTest {
             search: String?,
             cursor: String?,
             limit: Int,
-        ) = LogsPage(emptyList(), null)
+        ) = LogsPage(
+            entries = if (status == "blocked") logsEntries.filter { it.isBlocked } else logsEntries,
+            nextCursor = null,
+        )
 
         override suspend fun getAnalyticsSummary(apiKey: String, profileId: String) = AnalyticsStatusSummary.EMPTY
     }

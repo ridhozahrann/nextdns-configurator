@@ -1,0 +1,811 @@
+package id.ridhozahrann.nextdns.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.core.i18n.AppStrings
+import id.ridhozahrann.nextdns.core.i18n.LocalStrings
+import id.ridhozahrann.nextdns.core.util.formatLocationLabel
+import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
+import id.ridhozahrann.nextdns.data.model.FeatureMetadata
+import id.ridhozahrann.nextdns.data.model.RecreationWindow
+import id.ridhozahrann.nextdns.ui.components.BetaBadge
+import id.ridhozahrann.nextdns.ui.components.ConfirmChangeDialog
+import id.ridhozahrann.nextdns.ui.components.DynamicFallbackSection
+import id.ridhozahrann.nextdns.ui.components.FeatureToggleCard
+import id.ridhozahrann.nextdns.ui.components.GroupDivider
+import id.ridhozahrann.nextdns.ui.components.SectionHeader
+import id.ridhozahrann.nextdns.ui.components.TonalGroup
+import id.ridhozahrann.nextdns.ui.state.AppUiState
+
+enum class ProfileControlCategory {
+    SECURITY,
+    PRIVACY,
+    PARENTAL,
+    NEXTDNS_SETTINGS,
+}
+
+private data class PendingConfirm(
+    val title: String,
+    val message: String,
+    val confirmLabel: String,
+    val isDestructive: Boolean,
+    val onConfirm: () -> Unit,
+)
+
+private data class DayDescriptor(
+    val key: String,
+    val labelEn: String,
+    val labelId: String,
+)
+
+private val WEEK_DAYS = listOf(
+    DayDescriptor("monday", "Monday", "Senin"),
+    DayDescriptor("tuesday", "Tuesday", "Selasa"),
+    DayDescriptor("wednesday", "Wednesday", "Rabu"),
+    DayDescriptor("thursday", "Thursday", "Kamis"),
+    DayDescriptor("friday", "Friday", "Jumat"),
+    DayDescriptor("saturday", "Saturday", "Sabtu"),
+    DayDescriptor("sunday", "Sunday", "Minggu"),
+)
+
+private val RETENTION_OPTIONS = listOf(
+    3600, 21600, 86400, 604800, 2592000, 7776000, 31536000, 63072000,
+)
+
+private val LOCATION_OPTIONS = listOf("", "ch", "eu", "gb", "us")
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun ProfileControlsSheet(
+    category: ProfileControlCategory,
+    state: AppUiState,
+    onToggleSectionBoolean: (section: String, key: String, newValue: Boolean, displayTitle: String?) -> Unit,
+    onToggleBlocklist: (blocklistId: String, enabled: Boolean, title: String) -> Unit,
+    onToggleNative: (nativeId: String, enabled: Boolean, title: String) -> Unit,
+    onToggleTld: (tld: String, blocked: Boolean) -> Unit,
+    onToggleParentalCategory: (categoryId: String, active: Boolean, title: String) -> Unit,
+    onToggleParentalService: (serviceId: String, active: Boolean, title: String) -> Unit,
+    onUpdateRecreationSchedule: (dayKey: String, window: RecreationWindow?) -> Unit,
+    onUpdateLogRetention: (Int) -> Unit,
+    onUpdateLogLocation: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val strings = LocalStrings.current
+    val isEnglish = strings.isEnglish
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var pendingConfirm by remember { mutableStateOf<PendingConfirm?>(null) }
+    var editingDay by remember { mutableStateOf<DayDescriptor?>(null) }
+    var serviceSearch by remember { mutableStateOf("") }
+
+    val sheetTitle = when (category) {
+        ProfileControlCategory.SECURITY -> strings.controlSecurity
+        ProfileControlCategory.PRIVACY -> strings.controlPrivacy
+        ProfileControlCategory.PARENTAL -> strings.controlParental
+        ProfileControlCategory.NEXTDNS_SETTINGS -> strings.controlNextDnsSettings
+    }
+
+    fun requestFeatureToggle(
+        section: String,
+        meta: FeatureMetadata,
+        currentValue: Boolean,
+        newValue: Boolean,
+    ) {
+        val title = meta.localizedTitle(isEnglish)
+        if (meta.needsConfirmation(newValue)) {
+            val actionVerb = if (newValue) strings.confirmEnablePrefix else strings.confirmDisablePrefix
+            pendingConfirm = PendingConfirm(
+                title = "$actionVerb $title?",
+                message = meta.localizedConfirmMessage(isEnglish) ?: strings.confirmDialogFallback,
+                confirmLabel = if (newValue) strings.yesEnable else strings.yesDisable,
+                isDestructive = !newValue && meta.confirmOnDisable,
+                onConfirm = { onToggleSectionBoolean(section, meta.key, newValue, title) },
+            )
+        } else {
+            onToggleSectionBoolean(section, meta.key, newValue, title)
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = sheetTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = strings.close,
+                        )
+                    }
+                }
+            }
+
+            when (category) {
+                ProfileControlCategory.SECURITY -> {
+                    val features = state.catalog.featuresForSection("security")
+                        .filter { state.showBetaFeatures || !it.isBeta }
+                    if (features.isNotEmpty()) {
+                        item {
+                            TonalGroup {
+                                features.forEachIndexed { idx, meta ->
+                                    val checked = state.security.valueFor(meta.key)
+                                    FeatureToggleCard(
+                                        metadata = meta,
+                                        checked = checked,
+                                        isAdvancedMode = true,
+                                        onCheckedChange = { next ->
+                                            requestFeatureToggle("security", meta, checked, next)
+                                        },
+                                        showDivider = idx < features.lastIndex,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val tlds = state.security.tlds
+                    if (tlds.isNotEmpty()) {
+                        item {
+                            SectionHeader(title = "${strings.customTldsHeader} (${tlds.size})")
+                            Spacer(modifier = Modifier.height(6.dp))
+                            TonalGroup {
+                                FlowRow(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    tlds.forEach { tld ->
+                                        InputChip(
+                                            selected = true,
+                                            onClick = { onToggleTld(tld, false) },
+                                            label = {
+                                                Text(
+                                                    text = ".$tld",
+                                                    fontFamily = FontFamily.Monospace,
+                                                )
+                                            },
+                                            trailingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = strings.delete,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val unknown = state.security.unknownBooleanKeys(
+                        state.catalog.knownKeysForSection("security"),
+                    ).associateWith { state.security.valueFor(it) }
+                    if (unknown.isNotEmpty()) {
+                        item {
+                            DynamicFallbackSection(
+                                title = strings.experimentalSectionTitle,
+                                subtitle = strings.experimentalSectionSubtitle,
+                                unknownBooleans = unknown,
+                                onToggleUnknown = { key, next ->
+                                    onToggleSectionBoolean("security", key, next, key)
+                                },
+                            )
+                        }
+                    }
+                }
+
+                ProfileControlCategory.PRIVACY -> {
+                    val features = state.catalog.featuresForSection("privacy")
+                        .filter { state.showBetaFeatures || !it.isBeta }
+                    if (features.isNotEmpty()) {
+                        item {
+                            TonalGroup {
+                                features.forEachIndexed { idx, meta ->
+                                    val checked = state.privacy.valueFor(meta.key)
+                                    FeatureToggleCard(
+                                        metadata = meta,
+                                        checked = checked,
+                                        isAdvancedMode = true,
+                                        onCheckedChange = { next ->
+                                            requestFeatureToggle("privacy", meta, checked, next)
+                                        },
+                                        showDivider = idx < features.lastIndex,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val blocklists = state.catalog.blocklists.filter { state.showBetaFeatures || !it.isBeta }
+                    if (blocklists.isNotEmpty()) {
+                        item {
+                            SectionHeader(
+                                title = strings.blocklistsHeader,
+                                subtitle = strings.blocklistsSubtitle,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            TonalGroup {
+                                blocklists.forEachIndexed { idx, bl ->
+                                    val enabled = bl.id in state.privacy.activeBlocklistIds
+                                    val title = bl.localizedName(isEnglish)
+                                    val impact = bl.localizedImpact(isEnglish)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Text(
+                                                    text = title,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                                if (bl.isBeta) BetaBadge()
+                                            }
+                                            Text(
+                                                text = bl.localizedDescription(isEnglish),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            if (impact.isNotBlank()) {
+                                                Text(
+                                                    text = impact,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                        Switch(
+                                            checked = enabled,
+                                            onCheckedChange = { next ->
+                                                if (next && bl.confirmOnEnable) {
+                                                    pendingConfirm = PendingConfirm(
+                                                        title = "${strings.confirmEnablePrefix} $title?",
+                                                        message = impact.ifBlank { strings.confirmDialogFallback },
+                                                        confirmLabel = strings.yesEnable,
+                                                        isDestructive = false,
+                                                        onConfirm = { onToggleBlocklist(bl.id, true, title) },
+                                                    )
+                                                } else {
+                                                    onToggleBlocklist(bl.id, next, title)
+                                                }
+                                            },
+                                        )
+                                    }
+                                    if (idx < blocklists.lastIndex) GroupDivider()
+                                }
+                            }
+                        }
+                    }
+
+                    val natives = state.catalog.natives
+                    if (natives.isNotEmpty()) {
+                        item {
+                            SectionHeader(title = strings.nativeTrackingEditorTitle)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            TonalGroup {
+                                natives.forEachIndexed { idx, native ->
+                                    val enabled = native.id in state.privacy.activeNativeIds
+                                    val title = native.localizedName(isEnglish)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = title,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                            Text(
+                                                text = native.localizedDescription(isEnglish),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        Switch(
+                                            checked = enabled,
+                                            onCheckedChange = { next ->
+                                                onToggleNative(native.id, next, title)
+                                            },
+                                        )
+                                    }
+                                    if (idx < natives.lastIndex) GroupDivider()
+                                }
+                            }
+                        }
+                    }
+
+                    val unknown = state.privacy.unknownBooleanKeys(
+                        state.catalog.knownKeysForSection("privacy"),
+                    ).associateWith { state.privacy.valueFor(it) }
+                    if (unknown.isNotEmpty()) {
+                        item {
+                            DynamicFallbackSection(
+                                title = strings.experimentalSectionTitle,
+                                subtitle = strings.experimentalSectionSubtitle,
+                                unknownBooleans = unknown,
+                                onToggleUnknown = { key, next ->
+                                    onToggleSectionBoolean("privacy", key, next, key)
+                                },
+                            )
+                        }
+                    }
+                }
+
+                ProfileControlCategory.PARENTAL -> {
+                    val features = state.catalog.featuresForSection("parentalControl")
+                        .filter { state.showBetaFeatures || !it.isBeta }
+                    if (features.isNotEmpty()) {
+                        item {
+                            TonalGroup {
+                                features.forEachIndexed { idx, meta ->
+                                    val checked = state.parentalControl.valueFor(meta.key)
+                                    FeatureToggleCard(
+                                        metadata = meta,
+                                        checked = checked,
+                                        isAdvancedMode = true,
+                                        onCheckedChange = { next ->
+                                            requestFeatureToggle("parentalControl", meta, checked, next)
+                                        },
+                                        showDivider = idx < features.lastIndex,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val categories = state.catalog.parentalCategories
+                    if (categories.isNotEmpty()) {
+                        item {
+                            SectionHeader(title = strings.categoriesHeader)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            TonalGroup {
+                                categories.forEachIndexed { idx, cat ->
+                                    val active = state.parentalControl.categories[cat.id] == true
+                                    val title = cat.localizedName(isEnglish)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = title,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                            Text(
+                                                text = cat.localizedDescription(isEnglish),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        Switch(
+                                            checked = active,
+                                            onCheckedChange = { next ->
+                                                if (next && cat.confirmOnEnable) {
+                                                    pendingConfirm = PendingConfirm(
+                                                        title = "${strings.confirmBlockCategoryPrefix} $title?",
+                                                        message = cat.localizedImpact(isEnglish).ifBlank { strings.confirmDialogFallback },
+                                                        confirmLabel = strings.blockCategoryConfirm,
+                                                        isDestructive = false,
+                                                        onConfirm = { onToggleParentalCategory(cat.id, true, title) },
+                                                    )
+                                                } else {
+                                                    onToggleParentalCategory(cat.id, next, title)
+                                                }
+                                            },
+                                        )
+                                    }
+                                    if (idx < categories.lastIndex) GroupDivider()
+                                }
+                            }
+                        }
+                    }
+
+                    val filteredServices = state.catalog.parentalServices.filter { svc ->
+                        serviceSearch.isBlank() ||
+                            svc.localizedName(isEnglish).contains(serviceSearch, ignoreCase = true) ||
+                            svc.id.contains(serviceSearch, ignoreCase = true)
+                    }
+                    if (state.catalog.parentalServices.isNotEmpty()) {
+                        item {
+                            SectionHeader(title = strings.servicesHeader)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = serviceSearch,
+                                onValueChange = { serviceSearch = it },
+                                placeholder = { Text(strings.searchServicesPlaceholder) },
+                                leadingIcon = {
+                                    Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TonalGroup {
+                                filteredServices.forEachIndexed { idx, svc ->
+                                    val active = state.parentalControl.services[svc.id] == true
+                                    val title = svc.localizedName(isEnglish)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Text(
+                                            text = title,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Switch(
+                                            checked = active,
+                                            onCheckedChange = { next ->
+                                                if (next && svc.confirmOnEnable) {
+                                                    pendingConfirm = PendingConfirm(
+                                                        title = "${strings.confirmBlockServicePrefix} $title?",
+                                                        message = svc.localizedImpact(isEnglish).ifBlank { strings.confirmDialogFallback },
+                                                        confirmLabel = strings.blockServiceConfirm,
+                                                        isDestructive = false,
+                                                        onConfirm = { onToggleParentalService(svc.id, true, title) },
+                                                    )
+                                                } else {
+                                                    onToggleParentalService(svc.id, next, title)
+                                                }
+                                            },
+                                        )
+                                    }
+                                    if (idx < filteredServices.lastIndex) GroupDivider()
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        SectionHeader(
+                            title = "${strings.recreationHeader} (${state.parentalControl.recreation.timezone})",
+                            subtitle = strings.recreationSubtitle,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TonalGroup {
+                            WEEK_DAYS.forEachIndexed { idx, day ->
+                                val window = state.parentalControl.recreation.times[day.key]
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { editingDay = day }
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = if (isEnglish) day.labelEn else day.labelId,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = if (window != null) "${window.start} – ${window.end}" else "—",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = if (window != null) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                                if (idx < WEEK_DAYS.lastIndex) GroupDivider()
+                            }
+                        }
+                    }
+
+                    val unknown = state.parentalControl.unknownBooleanKeys(
+                        state.catalog.knownKeysForSection("parentalControl"),
+                    ).associateWith { state.parentalControl.valueFor(it) }
+                    if (unknown.isNotEmpty()) {
+                        item {
+                            DynamicFallbackSection(
+                                title = strings.experimentalSectionTitle,
+                                subtitle = strings.experimentalSectionSubtitle,
+                                unknownBooleans = unknown,
+                                onToggleUnknown = { key, next ->
+                                    onToggleSectionBoolean("parentalControl", key, next, key)
+                                },
+                            )
+                        }
+                    }
+                }
+
+                ProfileControlCategory.NEXTDNS_SETTINGS -> {
+                    val features = state.catalog.featuresForSection("settings")
+                        .filter { state.showBetaFeatures || !it.isBeta }
+                    if (features.isNotEmpty()) {
+                        item {
+                            TonalGroup {
+                                features.forEachIndexed { idx, meta ->
+                                    val checked = state.settings.valueFor(meta.key)
+                                    FeatureToggleCard(
+                                        metadata = meta,
+                                        checked = checked,
+                                        isAdvancedMode = true,
+                                        onCheckedChange = { next ->
+                                            requestFeatureToggle("settings", meta, checked, next)
+                                        },
+                                        showDivider = idx < features.lastIndex,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        SectionHeader(title = strings.logRetentionTitle)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LogMetadataDropdown(
+                            label = strings.logRetentionTitle,
+                            currentDisplay = formatRetentionLabel(state.settings.logRetention, isEnglish),
+                            options = RETENTION_OPTIONS.map { sec ->
+                                sec to formatRetentionLabel(sec, isEnglish)
+                            },
+                            onSelect = onUpdateLogRetention,
+                        )
+                    }
+
+                    item {
+                        SectionHeader(title = strings.logLocationTitle)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LogMetadataDropdown(
+                            label = strings.logLocationTitle,
+                            currentDisplay = formatLocationLabel(state.settings.logLocation, isEnglish),
+                            options = LOCATION_OPTIONS.map { code ->
+                                code to formatLocationLabel(code.ifBlank { null }, isEnglish)
+                            },
+                            onSelect = onUpdateLogLocation,
+                        )
+                    }
+
+                    val unknown = state.settings.unknownBooleanKeys(
+                        state.catalog.knownKeysForSection("settings"),
+                    ).associateWith { state.settings.valueFor(it) }
+                    if (unknown.isNotEmpty()) {
+                        item {
+                            DynamicFallbackSection(
+                                title = strings.experimentalSectionTitle,
+                                subtitle = strings.experimentalSectionSubtitle,
+                                unknownBooleans = unknown,
+                                onToggleUnknown = { key, next ->
+                                    onToggleSectionBoolean("settings", key, next, key)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pendingConfirm?.let { confirm ->
+        ConfirmChangeDialog(
+            title = confirm.title,
+            message = confirm.message,
+            confirmLabel = confirm.confirmLabel,
+            isDestructive = confirm.isDestructive,
+            onConfirm = {
+                confirm.onConfirm()
+                pendingConfirm = null
+            },
+            onDismiss = { pendingConfirm = null },
+        )
+    }
+
+    editingDay?.let { day ->
+        RecreationTimeDialog(
+            dayLabel = if (isEnglish) day.labelEn else day.labelId,
+            current = state.parentalControl.recreation.times[day.key],
+            strings = strings,
+            onSave = { window ->
+                onUpdateRecreationSchedule(day.key, window)
+                editingDay = null
+            },
+            onDismiss = { editingDay = null },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> LogMetadataDropdown(
+    label: String,
+    currentDisplay: String,
+    options: List<Pair<T, String>>,
+    onSelect: (T) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+    ) {
+        OutlinedTextField(
+            value = currentDisplay,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            options.forEach { (value, display) ->
+                DropdownMenuItem(
+                    text = { Text(display) },
+                    onClick = {
+                        onSelect(value)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecreationTimeDialog(
+    dayLabel: String,
+    current: RecreationWindow?,
+    strings: AppStrings,
+    onSave: (RecreationWindow?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var startHour by remember(current) {
+        mutableIntStateOf(current?.start?.substringBefore(":")?.toIntOrNull() ?: 16)
+    }
+    var endHour by remember(current) {
+        mutableIntStateOf(current?.end?.substringBefore(":")?.toIntOrNull() ?: 20)
+    }
+    val hasError = startHour == endHour
+
+    fun formatHour(h: Int): String = h.toString().padStart(2, '0') + ":00"
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${strings.recreationDialogTitlePrefix} $dayLabel") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("${strings.recreationStartPrefix}: ${formatHour(startHour)}", fontFamily = FontFamily.Monospace)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = { startHour = (startHour + 23) % 24 }) { Text("-1h") }
+                        TextButton(onClick = { startHour = (startHour + 1) % 24 }) { Text("+1h") }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("${strings.recreationEndPrefix}: ${formatHour(endHour)}", fontFamily = FontFamily.Monospace)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = { endHour = (endHour + 23) % 24 }) { Text("-1h") }
+                        TextButton(onClick = { endHour = (endHour + 1) % 24 }) { Text("+1h") }
+                    }
+                }
+                if (hasError) {
+                    Text(
+                        text = strings.recreationSameTimeError,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (current != null) {
+                    TextButton(
+                        onClick = { onSave(null) },
+                        modifier = Modifier.align(Alignment.End),
+                    ) {
+                        Text(strings.delete, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(RecreationWindow(formatHour(startHour), formatHour(endHour))) },
+                enabled = !hasError,
+            ) {
+                Text(strings.save)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancel)
+            }
+        },
+    )
+}

@@ -23,6 +23,7 @@ object YokoffingMarkdownParser {
         val headingAliases: Set<String>,
         val title: String,
         val rationale: String,
+        val rationaleEn: String,
         val defaultSetAndForgetOverride: Boolean? = null,
         val isOptional: Boolean = false,
     )
@@ -36,6 +37,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("threat intelligence feeds"),
             title = "Threat Intelligence Feeds",
             rationale = "Lapisan keamanan dasar untuk memblokir malware dan situs penipuan secara otomatis.",
+            rationaleEn = "Baseline security layer that blocks malware and phishing domains automatically.",
         ),
         KnownToggleSpec(
             id = "sec_ai",
@@ -44,6 +46,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("ai-driven threat detection", "ai threat detection"),
             title = "AI-Driven Threat Detection",
             rationale = "Yokoffing menyarankan nonaktif karena berpotensi memicu salah blokir (false positive).",
+            rationaleEn = "Yokoffing recommends keeping off to avoid unnecessary false positives.",
         ),
         KnownToggleSpec(
             id = "sec_gsb",
@@ -52,6 +55,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("google safe browsing"),
             title = "Google Safe Browsing",
             rationale = "Tidak dirancang untuk pemblokiran tingkat DNS; dapat menandai domain CNAME sah sebagai penipuan dan lama diperbaiki.",
+            rationaleEn = "Not designed for DNS-level blocking; may flag legitimate CNAME domains and take months to clear.",
         ),
         KnownToggleSpec(
             id = "sec_nrd",
@@ -60,6 +64,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("newly registered domains (nrds)", "newly registered domains"),
             title = "Newly Registered Domains (NRD)",
             rationale = "Efektif mencegah phishing baru (<30 hari). Matikan jika ingin konfigurasi benar-benar 'set-and-forget'.",
+            rationaleEn = "Blocks domains under 30 days old to stop new phishing; disable for a true set-and-forget setup.",
             defaultSetAndForgetOverride = false,
             isOptional = true,
         ),
@@ -71,6 +76,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("newly active domains"),
             title = "Newly Active Domains",
             rationale = "Cenderung memblokir situs sah bertrafik rendah (false positive).",
+            rationaleEn = "Tends to block legitimate low-traffic websites (false positives).",
         ),
         KnownToggleSpec(
             id = "sec_free_hosting",
@@ -80,6 +86,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("free hosting domains"),
             title = "Free Hosting Domains",
             rationale = "Dibiarkan nonaktif agar tidak memblokir proyek atau situs sah di layanan hosting gratis.",
+            rationaleEn = "Kept off so legitimate projects hosted on free platforms stay reachable.",
         ),
         KnownToggleSpec(
             id = "sec_ddns",
@@ -88,6 +95,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("dynamic dns hostnames", "dynamic dns"),
             title = "Dynamic DNS (DDNS)",
             rationale = "Memblokir hostname DDNS gratis yang sering disalahgunakan; situs resmi penyedia DDNS tetap dapat diakses.",
+            rationaleEn = "Blocks abused free DDNS hostnames while keeping DDNS provider websites reachable.",
         ),
         KnownToggleSpec(
             id = "sec_tunneling",
@@ -97,6 +105,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("tunneling endpoints"),
             title = "Tunneling Endpoints",
             rationale = "Memblokir endpoint tunnel berisiko. Perhatian: dapat memengaruhi alur kerja developer atau akses server rumah jarak jauh.",
+            rationaleEn = "Blocks risky tunneling endpoints; may affect developer workflows or remote home servers.",
             isOptional = true,
         ),
         KnownToggleSpec(
@@ -107,6 +116,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("residential hosting"),
             title = "Residential Hosting",
             rationale = "Dibiarkan nonaktif secara default menurut panduan Yokoffing.",
+            rationaleEn = "Left disabled by default per Yokoffing's guide.",
         ),
         KnownToggleSpec(
             id = "sec_untrusted_certs",
@@ -116,6 +126,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("untrusted certificates"),
             title = "Untrusted Certificates",
             rationale = "Validasi sertifikat umumnya sudah ditangani langsung oleh browser.",
+            rationaleEn = "Certificate validation is already handled by your browser.",
         ),
         KnownToggleSpec(
             id = "sec_data_drop",
@@ -125,6 +136,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("data drop services"),
             title = "Data Drop Services",
             rationale = "Dibiarkan nonaktif agar layanan berbagi berkas/paste sah tidak ikut terblokir.",
+            rationaleEn = "Left disabled so legitimate file-sharing and paste services remain accessible.",
         ),
         KnownToggleSpec(
             id = "sec_dns_payload",
@@ -134,6 +146,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("dns payload delivery"),
             title = "Disrupt DNS Payload Delivery",
             rationale = "Mengganggu pengiriman muatan berbahaya melalui kueri DNS.",
+            rationaleEn = "Disrupts malicious payload delivery over DNS queries.",
         ),
         KnownToggleSpec(
             id = "sec_rebinding",
@@ -142,6 +155,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("local network addresses", "dns rebinding protection", "dns rebinding"),
             title = "DNS Rebinding / Local Network",
             rationale = "Mencegah situs luar mengakses perangkat jaringan lokal (router, NAS, printer) lewat DNS.",
+            rationaleEn = "Prevents external sites from accessing local network devices (router, NAS, printer) via DNS.",
         ),
         KnownToggleSpec(
             id = "sec_cryptojacking",
@@ -150,6 +164,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("cryptocurrency mining", "cryptojacking protection", "cryptojacking"),
             title = "Cryptojacking Protection",
             rationale = "Nonaktif jika sudah memakai blocklist HaGeZi (sudah tercakup). Biarkan aktif jika memakai blocklist lain.",
+            rationaleEn = "Keep off when using HaGeZi (already included); enable if using other blocklists.",
             isOptional = true,
         ),
         KnownToggleSpec(
@@ -160,6 +175,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("decentralized web gateways"),
             title = "Decentralized Web Gateways",
             rationale = "Memblokir gateway web terdesentralisasi (seperti IPFS publik) yang sering dimanfaatkan untuk phishing.",
+            rationaleEn = "Blocks decentralized web gateways often abused for phishing.",
         ),
         KnownToggleSpec(
             id = "sec_parking",
@@ -168,6 +184,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("parked domains"),
             title = "Parked Domains",
             rationale = "Memblokir domain kosong yang hanya menampilkan halaman iklan dan pelacak.",
+            rationaleEn = "Blocks inactive parked domains that only display ads and trackers.",
         ),
         KnownToggleSpec(
             id = "sec_high_risk_tlds",
@@ -177,6 +194,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("high-risk tlds"),
             title = "High-Risk TLDs",
             rationale = "Dibiarkan nonaktif untuk set-and-forget agar tidak memblokir domain sah secara berlebihan.",
+            rationaleEn = "Kept off for set-and-forget setups to prevent overblocking legitimate domains.",
             isOptional = true,
         ),
         KnownToggleSpec(
@@ -186,14 +204,16 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("domain generation algorithms", "domain generation algorithms (dga)"),
             title = "Domain Generation Algorithms (DGA)",
             rationale = "Memblokir domain acak milik malware. (Catatan: NextDNS menandai field DGA terpisah sebagai deprecated pada API baru.)",
+            rationaleEn = "Blocks algorithmically generated malware domains.",
         ),
         KnownToggleSpec(
             id = "sec_csam",
             section = "security",
             apiKey = "csam",
             headingAliases = setOf("block child sexual abuse material", "child sexual abuse material", "csam"),
-            title = "Blokir Konten CSAM",
+            title = "Child Sexual Abuse Material (CSAM)",
             rationale = "Selalu disarankan aktif untuk memblokir konten ilegal CSAM tanpa risiko salah blokir.",
+            rationaleEn = "Always recommended on to block CSAM content with zero false positives.",
         ),
 
         // Privacy
@@ -205,6 +225,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("block rotating ad domains", "rotating ad domains"),
             title = "Block Rotating Ad Domains",
             rationale = "Memblokir domain iklan yang terus berubah-ubah untuk menghindari filter biasa.",
+            rationaleEn = "Blocks rotating ad domains designed to evade standard filter lists.",
         ),
         KnownToggleSpec(
             id = "priv_disguised",
@@ -213,6 +234,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("block disguised third-party trackers", "disguised third-party trackers"),
             title = "Disguised Third-Party Trackers",
             rationale = "Yokoffing menyarankan nonaktif karena dapat memblokir domain referral meski Allow Tracking Links aktif, sementara NextDNS sudah memblokir CNAME secara default.",
+            rationaleEn = "Keep off so Allow Tracking Links works properly; NextDNS already strips CNAME trackers by default.",
         ),
         KnownToggleSpec(
             id = "priv_affiliate",
@@ -221,6 +243,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("allow tracking links", "allow affiliate & tracking links"),
             title = "Allow Affiliate & Tracking Links",
             rationale = "Disarankan aktif agar tautan di email/promo tidak rusak. NextDNS menyembunyikan IP Anda otomatis lewat TCP proxying.",
+            rationaleEn = "Recommended on so email and referral links keep working; NextDNS hides your IP via TCP proxying.",
         ),
 
         // Parental Control
@@ -231,6 +254,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("youtube restricted mode"),
             title = "YouTube Restricted Mode",
             rationale = "Nonaktif untuk profil umum agar video edukasi/komentar tidak tersembunyi (aktifkan hanya di profil anak).",
+            rationaleEn = "Keep off on general profiles so educational videos and comments are not hidden.",
             isOptional = true,
         ),
         KnownToggleSpec(
@@ -240,6 +264,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("block bypass methods"),
             title = "Block Bypass Methods",
             rationale = "Nonaktif karena sering menyebabkan gangguan tak terduga pada VPN, Private Relay, dan fitur keamanan browser.",
+            rationaleEn = "Keep off because it frequently causes unexpected breakage on VPNs, Private Relay, and browsers.",
         ),
 
         // Settings
@@ -250,6 +275,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("block page"),
             title = "Block Page",
             rationale = "Yokoffing menyarankan nonaktif karena bisa mematahkan PayPal 2FA, Teams, aplikasi perbankan, dan navigasi HTTPS jika tanpa NextDNS Root CA.",
+            rationaleEn = "Keep off: Block Page breaks PayPal 2FA, Microsoft Teams, and banking apps unless NextDNS Root CA is installed.",
         ),
         KnownToggleSpec(
             id = "set_ecs",
@@ -258,6 +284,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("anonymized edns client subnet"),
             title = "Anonymized EDNS Client Subnet",
             rationale = "Aktifkan untuk mendapatkan rute server CDN terdekat dan tercepat tanpa mengekspos IP lengkap Anda.",
+            rationaleEn = "Enable for optimal CDN routing without exposing your exact IP address.",
         ),
         KnownToggleSpec(
             id = "set_cacheboost",
@@ -266,6 +293,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("cache boost"),
             title = "Cache Boost",
             rationale = "Mempercepat resolusi DNS dan menghemat kuota kueri bulanan NextDNS.",
+            rationaleEn = "Speeds up DNS resolution and reduces monthly query quota usage.",
         ),
         KnownToggleSpec(
             id = "set_cname_flattening",
@@ -274,6 +302,7 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("cname flattening"),
             title = "CNAME Flattening",
             rationale = "Disarankan nonaktif karena berpotensi mengganggu Yahoo Mail dan menimbulkan konflik dengan beberapa blocklist.",
+            rationaleEn = "Keep off: may break Yahoo Mail and conflict with some DNS blocklists.",
         ),
         KnownToggleSpec(
             id = "set_bypass_age",
@@ -283,14 +312,16 @@ object YokoffingMarkdownParser {
             headingAliases = setOf("bypass age verification"),
             title = "Bypass Age Verification",
             rationale = "Direkomendasikan aktif oleh panduan Yokoffing terbaru.",
+            rationaleEn = "Recommended enabled in the latest Yokoffing guide.",
         ),
         KnownToggleSpec(
             id = "set_web3",
             section = "settings",
             apiKey = "web3",
             headingAliases = setOf("web3"),
-            title = "Dukungan Domain Web3",
+            title = "Web3 Domain Resolution",
             rationale = "Biarkan nonaktif kecuali Anda rutin mengakses domain berbasis kripto/Web3.",
+            rationaleEn = "Leave disabled unless you regularly visit Web3/crypto domains.",
         ),
     )
 
@@ -391,6 +422,7 @@ object YokoffingMarkdownParser {
                             recommended = recommendedState,
                             setAndForgetOverride = setAndForget,
                             rationale = matchedSpec.rationale,
+                            rationaleEn = matchedSpec.rationaleEn,
                             isOptional = matchedSpec.isOptional || hasSetAndForgetSkip,
                             isNewFromGitHub = false,
                         )
@@ -399,7 +431,6 @@ object YokoffingMarkdownParser {
                     val dynamicId = "gh_${sectionKey}_${YokoffingToggleItem.normalizeMatchToken(cleanHeading)}"
                     if (seenIds.add(dynamicId)) {
                         val extractedNote = extractBestCalloutOrNote(body)
-                            ?: "Rekomendasi baru dari repo GitHub Yokoffing (${if (recommendedState) "Aktifkan" else "Nonaktifkan"})."
                         toggles += YokoffingToggleItem(
                             id = dynamicId,
                             section = sectionKey,
@@ -409,7 +440,10 @@ object YokoffingMarkdownParser {
                             title = cleanHeading,
                             recommended = recommendedState,
                             setAndForgetOverride = if (hasSetAndForgetSkip) false else null,
-                            rationale = extractedNote,
+                            rationale = extractedNote
+                                ?: "Rekomendasi baru dari repo GitHub Yokoffing (${if (recommendedState) "Aktifkan" else "Nonaktifkan"}).",
+                            rationaleEn = extractedNote
+                                ?: "New recommendation from Yokoffing's GitHub guide (${if (recommendedState) "Enable" else "Disable"}).",
                             isOptional = hasSetAndForgetSkip,
                             isNewFromGitHub = true,
                         )
@@ -653,18 +687,29 @@ object YokoffingMarkdownParser {
             if (primaryDomains.isNotEmpty()) {
                 val isNextDnsEssential = listType == DomainListType.ALLOWLIST &&
                     primaryDomains.any { it == "nextdns.io" }
-                val desc = buildPackDescription(
+                val descId = buildPackDescription(
                     title = title,
                     listType = listType,
                     isEssential = isNextDnsEssential,
                     isExtraCaution = false,
                     body = body,
+                    isEnglish = false,
+                )
+                val descEn = buildPackDescription(
+                    title = title,
+                    listType = listType,
+                    isEssential = isNextDnsEssential,
+                    isExtraCaution = false,
+                    body = body,
+                    isEnglish = true,
                 )
                 packs += YokoffingDomainPack(
                     id = "${prefix}_$slug",
                     listType = listType,
                     title = if (cautionDomains.isNotEmpty()) "$title (Utama)" else title,
-                    description = desc,
+                    titleEn = if (cautionDomains.isNotEmpty()) "$title (Primary)" else title,
+                    description = descId,
+                    descriptionEn = descEn,
                     domains = primaryDomains.toList(),
                     isEssential = isNextDnsEssential,
                     isCaution = hasCautionAnywhere && cautionDomains.isEmpty(),
@@ -676,7 +721,9 @@ object YokoffingMarkdownParser {
                     id = "${prefix}_${slug}_extra",
                     listType = listType,
                     title = "$title (Ketat / Ekstra)",
+                    titleEn = "$title (Strict / Extra)",
                     description = "Domain tambahan bersifat agresif — hanya untuk profil sangat ketat (dapat memengaruhi pemuatan gambar eksternal di Apple Mail).",
+                    descriptionEn = "Aggressive extra domains — only for strict profiles (may prevent external images from loading in Apple Mail).",
                     domains = cautionDomains.toList(),
                     isEssential = false,
                     isCaution = true,
@@ -692,19 +739,28 @@ object YokoffingMarkdownParser {
         isEssential: Boolean,
         isExtraCaution: Boolean,
         body: String,
+        isEnglish: Boolean,
     ): String {
         if (isEssential) {
-            return "Sangat disarankan di Allowlist agar akses ke NextDNS tidak pernah ikut terblokir oleh blocklist pihak ketiga."
+            return if (isEnglish) {
+                "Recommended in Allowlist so NextDNS itself is never blocked by third-party filter lists."
+            } else {
+                "Sangat disarankan di Allowlist agar akses ke NextDNS tidak pernah ikut terblokir oleh blocklist pihak ketiga."
+            }
         }
         if (title.contains("iCloud Private Relay", ignoreCase = true) && !isExtraCaution) {
-            return "Mencegah iCloud Private Relay melewati konfigurasi NextDNS di perangkat Apple."
+            return if (isEnglish) {
+                "Prevents Apple iCloud Private Relay from bypassing NextDNS filtering."
+            } else {
+                "Mencegah iCloud Private Relay melewati konfigurasi NextDNS di perangkat Apple."
+            }
         }
         val note = extractBestCalloutOrNote(body)
         if (!note.isNullOrBlank()) return note
         return if (listType == DomainListType.DENYLIST) {
-            "Paket domain Denylist dari panduan Yokoffing untuk $title."
+            if (isEnglish) "Yokoffing Denylist pack for $title." else "Paket domain Denylist dari panduan Yokoffing untuk $title."
         } else {
-            "Aktifkan bila fitur $title terganggu oleh blocklist ketat."
+            if (isEnglish) "Enable if $title breaks under strict blocklists." else "Aktifkan bila fitur $title terganggu oleh blocklist ketat."
         }
     }
 

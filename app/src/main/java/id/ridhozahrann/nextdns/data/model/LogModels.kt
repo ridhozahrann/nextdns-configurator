@@ -5,11 +5,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 
-enum class LogStatusFilter(val apiValue: String?, val label: String) {
-    ALL(null, "Semua"),
-    BLOCKED("blocked", "Diblokir"),
-    ALLOWED("allowed", "Diizinkan"),
-    DEFAULT("default", "Normal"),
+enum class LogStatusFilter(val apiValue: String?, val label: String, val labelEn: String) {
+    ALL(null, "Semua", "All"),
+    BLOCKED("blocked", "Diblokir", "Blocked"),
+    ALLOWED("allowed", "Diizinkan", "Allowed"),
+    DEFAULT("default", "Normal", "Normal");
+
+    fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else label
 }
 
 data class DnsLogEntry(

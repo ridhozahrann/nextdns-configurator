@@ -4,10 +4,12 @@ import android.content.Context
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-enum class RiskLevel(val label: String) {
-    SAFE("Aman"),
-    CAUTION("Perlu Perhatian"),
-    STRICT("Ketat / Eksperimental");
+enum class RiskLevel(val label: String, val labelEn: String) {
+    SAFE("Aman", "Safe"),
+    CAUTION("Perlu Perhatian", "Caution"),
+    STRICT("Ketat", "Strict");
+
+    fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else label
 
     companion object {
         fun fromString(raw: String?): RiskLevel = when (raw?.lowercase()) {
@@ -23,14 +25,18 @@ data class FeatureMetadataDto(
     val key: String = "",
     val section: String = "",
     val title: String = "",
+    val titleEn: String? = null,
     val description: String = "",
+    val descriptionEn: String? = null,
     val impact: String = "",
+    val impactEn: String? = null,
     val riskLevel: String = "safe",
     val isSimple: Boolean = false,
     val isBeta: Boolean = false,
     val confirmOnEnable: Boolean = false,
     val confirmOnDisable: Boolean = false,
     val confirmMessage: String? = null,
+    val confirmMessageEn: String? = null,
     val safePresetValue: Boolean? = null,
 )
 
@@ -38,32 +44,52 @@ data class FeatureMetadata(
     val key: String,
     val section: String,
     val title: String,
+    val titleEn: String? = null,
     val description: String,
+    val descriptionEn: String? = null,
     val impact: String,
+    val impactEn: String? = null,
     val riskLevel: RiskLevel,
     val isSimple: Boolean,
     val isBeta: Boolean,
     val confirmOnEnable: Boolean,
     val confirmOnDisable: Boolean,
     val confirmMessage: String?,
+    val confirmMessageEn: String? = null,
     val safePresetValue: Boolean?,
 ) {
     fun needsConfirmation(targetValue: Boolean): Boolean =
         if (targetValue) confirmOnEnable else confirmOnDisable
+
+    fun localizedTitle(isEnglish: Boolean): String =
+        if (isEnglish && !titleEn.isNullOrBlank()) titleEn else title
+
+    fun localizedDescription(isEnglish: Boolean): String =
+        if (isEnglish && !descriptionEn.isNullOrBlank()) descriptionEn else description
+
+    fun localizedImpact(isEnglish: Boolean): String =
+        if (isEnglish && !impactEn.isNullOrBlank()) impactEn else impact
+
+    fun localizedConfirmMessage(isEnglish: Boolean): String? =
+        if (isEnglish && !confirmMessageEn.isNullOrBlank()) confirmMessageEn else confirmMessage
 
     companion object {
         fun fromDto(dto: FeatureMetadataDto) = FeatureMetadata(
             key = dto.key,
             section = dto.section,
             title = dto.title,
+            titleEn = dto.titleEn,
             description = dto.description,
+            descriptionEn = dto.descriptionEn,
             impact = dto.impact,
+            impactEn = dto.impactEn,
             riskLevel = RiskLevel.fromString(dto.riskLevel),
             isSimple = dto.isSimple,
             isBeta = dto.isBeta,
             confirmOnEnable = dto.confirmOnEnable,
             confirmOnDisable = dto.confirmOnDisable,
             confirmMessage = dto.confirmMessage,
+            confirmMessageEn = dto.confirmMessageEn,
             safePresetValue = dto.safePresetValue,
         )
     }
@@ -73,11 +99,23 @@ data class FeatureMetadata(
 data class CatalogOption(
     val id: String = "",
     val name: String = "",
+    val nameEn: String? = null,
     val description: String = "",
+    val descriptionEn: String? = null,
     val impact: String = "",
+    val impactEn: String? = null,
     val isBeta: Boolean = false,
     val confirmOnEnable: Boolean = false,
-)
+) {
+    fun localizedName(isEnglish: Boolean): String =
+        if (isEnglish && !nameEn.isNullOrBlank()) nameEn else name
+
+    fun localizedDescription(isEnglish: Boolean): String =
+        if (isEnglish && !descriptionEn.isNullOrBlank()) descriptionEn else description
+
+    fun localizedImpact(isEnglish: Boolean): String =
+        if (isEnglish && !impactEn.isNullOrBlank()) impactEn else impact
+}
 
 @Serializable
 internal data class FeatureCatalogDto(

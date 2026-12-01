@@ -6,27 +6,43 @@ import java.util.Locale
 enum class YokoffingTier(
     val id: String,
     val label: String,
+    val labelEn: String,
     val shortLabel: String,
+    val shortLabelEn: String,
     val subtitle: String,
+    val subtitleEn: String,
 ) {
     SET_AND_FORGET(
         id = "set_and_forget",
         label = "Set & Forget",
+        labelEn = "Set & Forget",
         shortLabel = "Aman",
-        subtitle = "HaGeZi Multi NORMAL + OISD. Minim salah blokir, cocok untuk keluarga & router.",
+        shortLabelEn = "Safe",
+        subtitle = "HaGeZi Multi NORMAL + OISD. Minim salah blokir; WhatsApp, notifikasi, dan aplikasi harian tetap lancar.",
+        subtitleEn = "HaGeZi Multi NORMAL + OISD. Minimal false positives; keeps messaging, notifications, and daily apps smooth.",
     ),
     RECOMMENDED(
         id = "recommended",
         label = "Disarankan",
+        labelEn = "Balanced (PRO)",
         shortLabel = "Disarankan",
+        shortLabelEn = "Balanced",
         subtitle = "HaGeZi Multi PRO + NRD aktif. Keseimbangan terbaik antara proteksi dan kenyamanan.",
+        subtitleEn = "HaGeZi Multi PRO + NRD enabled. Best balance between tracker blocking and daily usability.",
     ),
     STRICT(
         id = "strict",
         label = "Ketat (PRO++)",
+        labelEn = "Strict (PRO++)",
         shortLabel = "Ketat",
+        shortLabelEn = "Strict",
         subtitle = "HaGeZi Multi PRO++ + NRD + 24 TLD berisiko. Pemblokiran maksimal, sesekali butuh Allowlist.",
+        subtitleEn = "HaGeZi Multi PRO++ + NRD + 24 abused TLDs. Aggressive blocking; may occasionally need Allowlist.",
     );
+
+    fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else label
+    fun localizedShortLabel(isEnglish: Boolean): String = if (isEnglish) shortLabelEn else shortLabel
+    fun localizedSubtitle(isEnglish: Boolean): String = if (isEnglish) subtitleEn else subtitle
 
     companion object {
         fun fromId(raw: String?): YokoffingTier =
@@ -34,10 +50,12 @@ enum class YokoffingTier(
     }
 }
 
-enum class GuideSource(val label: String) {
-    BUNDLED("Bawaan Offline"),
-    CACHED_GITHUB("Cache GitHub"),
-    LIVE_GITHUB("Terbaru dari GitHub"),
+enum class GuideSource(val label: String, val labelEn: String) {
+    BUNDLED("Bawaan Offline", "Offline bundled"),
+    CACHED_GITHUB("Cache GitHub", "GitHub cache"),
+    LIVE_GITHUB("Terbaru dari GitHub", "Live from GitHub");
+
+    fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else label
 }
 
 /**
@@ -54,9 +72,13 @@ data class YokoffingToggleItem(
     val recommended: Boolean,
     val setAndForgetOverride: Boolean? = null,
     val rationale: String,
+    val rationaleEn: String? = null,
     val isOptional: Boolean = false,
     val isNewFromGitHub: Boolean = false,
 ) {
+    fun localizedRationale(isEnglish: Boolean): String =
+        if (isEnglish && !rationaleEn.isNullOrBlank()) rationaleEn else rationale
+
     fun targetValueFor(tier: YokoffingTier): Boolean =
         if (tier == YokoffingTier.SET_AND_FORGET && setAndForgetOverride != null) {
             setAndForgetOverride
@@ -118,17 +140,29 @@ data class YokoffingBlocklistTierPlan(
     val recommendedBlocklistIds: List<String>,
     val removeNextDnsRecommended: Boolean = true,
     val rationale: String,
-)
+    val rationaleEn: String? = null,
+) {
+    fun localizedRationale(isEnglish: Boolean): String =
+        if (isEnglish && !rationaleEn.isNullOrBlank()) rationaleEn else rationale
+}
 
 data class YokoffingDomainPack(
     val id: String,
     val listType: DomainListType,
     val title: String,
+    val titleEn: String? = null,
     val description: String,
+    val descriptionEn: String? = null,
     val domains: List<String>,
     val isEssential: Boolean = false,
     val isCaution: Boolean = false,
-)
+) {
+    fun localizedTitle(isEnglish: Boolean): String =
+        if (isEnglish && !titleEn.isNullOrBlank()) titleEn else title
+
+    fun localizedDescription(isEnglish: Boolean): String =
+        if (isEnglish && !descriptionEn.isNullOrBlank()) descriptionEn else description
+}
 
 data class YokoffingGuideData(
     val toggles: List<YokoffingToggleItem> = emptyList(),
@@ -172,18 +206,21 @@ data class YokoffingGuideData(
                 recommendedBlocklistIds = listOf("hagezi-multi-normal", "oisd"),
                 removeNextDnsRecommended = true,
                 rationale = "Memblokir iklan, pelacak, dan situs berbahaya tanpa merepotkan (set-and-forget).",
+                rationaleEn = "Blocks ads, trackers, and badware with virtually zero false positives (set-and-forget).",
             )
             YokoffingTier.RECOMMENDED -> YokoffingBlocklistTierPlan(
                 tier = tier,
                 recommendedBlocklistIds = listOf("hagezi-multi-pro"),
                 removeNextDnsRecommended = true,
                 rationale = "Memblokir lebih banyak pelacak dengan gangguan situs yang sangat minim (pilihan utama Yokoffing).",
+                rationaleEn = "Blocks more trackers while keeping site breakage minimal (Yokoffing's primary pick).",
             )
             YokoffingTier.STRICT -> YokoffingBlocklistTierPlan(
                 tier = tier,
                 recommendedBlocklistIds = listOf("hagezi-multi-pro-plus"),
                 removeNextDnsRecommended = true,
                 rationale = "Pemblokiran lebih agresif; sesekali mungkin perlu menambahkan situs tertentu ke Allowlist.",
+                rationaleEn = "Aggressive blocking; may occasionally require adding a domain to Allowlist.",
             )
         }
     }
