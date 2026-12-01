@@ -2,6 +2,7 @@ package id.ridhozahrann.nextdns.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sync
@@ -72,6 +75,8 @@ import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.guide.YokoffingToggleItem
+import id.ridhozahrann.nextdns.data.model.DomainListType
+import id.ridhozahrann.nextdns.ui.components.DomainPackRow
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
@@ -138,6 +143,8 @@ fun HomeScreen(
     onOpenTroubleshooter: () -> Unit,
     onAllowDomainQuick: (String) -> Unit,
     onResetToSetAndForget: () -> Unit,
+    onToggleSinglePackDomain: (DomainListType, String, Boolean) -> Unit = { _, _, _ -> },
+    onCopyDomain: (String) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -246,6 +253,8 @@ fun HomeScreen(
             strings = strings,
             onAllowDomain = onAllowDomainQuick,
             onApplyDomainPack = onApplyDomainPack,
+            onToggleSinglePackDomain = onToggleSinglePackDomain,
+            onCopyDomain = onCopyDomain,
             onResetToSetAndForget = {
                 showTroubleshooterSheet = false
                 onResetToSetAndForget()
@@ -267,6 +276,8 @@ fun HomeScreen(
             onApplyTldPack = onApplyTldPack,
             onToggleTld = onToggleTld,
             onApplyDomainPack = onApplyDomainPack,
+            onToggleSinglePackDomain = onToggleSinglePackDomain,
+            onCopyDomain = onCopyDomain,
             onSyncGuide = onSyncGuide,
             onDismiss = { showGuideDetailsSheet = false },
         )
@@ -745,6 +756,8 @@ private fun TroubleshooterSheet(
     strings: AppStrings,
     onAllowDomain: (String) -> Unit,
     onApplyDomainPack: (YokoffingDomainPack, Boolean) -> Unit,
+    onToggleSinglePackDomain: (DomainListType, String, Boolean) -> Unit,
+    onCopyDomain: (String) -> Unit,
     onResetToSetAndForget: () -> Unit,
     onRefreshRecent: () -> Unit,
     onDismiss: () -> Unit,
@@ -890,36 +903,22 @@ private fun TroubleshooterSheet(
 
             if (allowPacks.isNotEmpty()) {
                 item {
-                    SectionHeader(title = strings.commonAppFixesHeader)
+                    SectionHeader(
+                        title = strings.commonAppFixesHeader,
+                        subtitle = strings.troubleshootingPacksSubtitle,
+                    )
                     Spacer(modifier = Modifier.height(6.dp))
                     TonalGroup {
                         allowPacks.forEachIndexed { index, pack ->
-                            val enabledCount = pack.domains.count { it.lowercase() in activeAllowDomains }
-                            val allEnabled = pack.domains.isNotEmpty() && enabledCount == pack.domains.size
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = pack.localizedTitle(isEnglish),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                    Text(
-                                        text = pack.localizedDescription(isEnglish),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Switch(
-                                    checked = allEnabled,
-                                    onCheckedChange = { onApplyDomainPack(pack, it) },
-                                )
-                            }
+                            DomainPackRow(
+                                pack = pack,
+                                activeDomainSet = activeAllowDomains,
+                                onTogglePack = { onApplyDomainPack(pack, it) },
+                                onToggleSingleDomain = { domain, enable ->
+                                    onToggleSinglePackDomain(pack.listType, domain, enable)
+                                },
+                                onCopyDomain = onCopyDomain,
+                            )
                             if (index < allowPacks.lastIndex) {
                                 GroupDivider()
                             }
@@ -972,6 +971,8 @@ private fun GuideDetailsSheet(
     onApplyTldPack: (List<String>, Boolean) -> Unit,
     onToggleTld: (String, Boolean) -> Unit,
     onApplyDomainPack: (YokoffingDomainPack, Boolean) -> Unit,
+    onToggleSinglePackDomain: (DomainListType, String, Boolean) -> Unit,
+    onCopyDomain: (String) -> Unit,
     onSyncGuide: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1117,23 +1118,43 @@ private fun GuideDetailsSheet(
 
             if (filter != GuideDetailsFilter.DIFFERS) {
                 item {
-                    SectionHeader(title = strings.blocklistsHeader)
+                    var blocklistsExpanded by remember(tier) { mutableStateOf(false) }
+                    val catalogById = remember(state.catalog.blocklists) {
+                        state.catalog.blocklists.associateBy { it.id }
+                    }
+                    SectionHeader(
+                        title = strings.blocklistsHeader,
+                        subtitle = strings.blocklistTapToInspectHint,
+                    )
                     Spacer(modifier = Modifier.height(6.dp))
                     TonalGroup {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable { blocklistsExpanded = !blocklistsExpanded }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = evaluation.blocklistPlan.recommendedBlocklistIds.joinToString(" + "),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Medium,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = evaluation.blocklistPlan.recommendedBlocklistIds.joinToString(" + "),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Icon(
+                                        imageVector = if (blocklistsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                                 Text(
                                     text = evaluation.blocklistPlan.localizedRationale(isEnglish),
                                     style = MaterialTheme.typography.bodySmall,
@@ -1147,6 +1168,88 @@ private fun GuideDetailsSheet(
                                 Text(
                                     if (evaluation.isBlocklistMatched) strings.matchedStatus else strings.apply,
                                 )
+                            }
+                        }
+
+                        AnimatedVisibility(visible = blocklistsExpanded) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                evaluation.blocklistPlan.recommendedBlocklistIds.forEach { blId ->
+                                    GroupDivider()
+                                    val opt = catalogById[blId]
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = opt?.localizedName(isEnglish) ?: blId,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        val scopeText = opt?.localizedScope(isEnglish)
+                                        if (!scopeText.isNullOrBlank()) {
+                                            Text(
+                                                text = "${strings.blocklistScopeLabel}: $scopeText",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        val impactText = opt?.localizedImpact(isEnglish)
+                                        if (!impactText.isNullOrBlank()) {
+                                            Text(
+                                                text = impactText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        if (opt != null && opt.sampleDomains.isNotEmpty()) {
+                                            Text(
+                                                text = strings.blocklistSampleDomainsLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                opt.sampleDomains.forEach { sample ->
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    ) {
+                                                        Text(
+                                                            text = sample,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontFamily = FontFamily.Monospace,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        val srcUrl = opt?.sourceUrl
+                                        if (!srcUrl.isNullOrBlank()) {
+                                            TextButton(
+                                                onClick = {
+                                                    runCatching {
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(srcUrl)))
+                                                    }
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp),
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(strings.blocklistOpenSource, style = MaterialTheme.typography.labelMedium)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1248,38 +1351,49 @@ private fun GuideDetailsSheet(
                     item {
                         val activeDeny = state.denylist.filter { it.active }.map { it.id.lowercase() }.toSet()
                         SectionHeader(
-                            title = strings.nativeTrackingTitle,
-                            subtitle = strings.nativeTrackingSubtitle,
+                            title = strings.quickPacksHeader,
+                            subtitle = strings.quickPacksSubtitle,
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         TonalGroup {
                             state.yokoffingGuide.denylistPacks.forEachIndexed { idx, pack ->
-                                val enabled = pack.domains.isNotEmpty() && pack.domains.all { it.lowercase() in activeDeny }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = pack.localizedTitle(isEnglish),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                        Text(
-                                            text = pack.localizedDescription(isEnglish),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    Switch(
-                                        checked = enabled,
-                                        onCheckedChange = { onApplyDomainPack(pack, it) },
-                                    )
-                                }
+                                DomainPackRow(
+                                    pack = pack,
+                                    activeDomainSet = activeDeny,
+                                    onTogglePack = { onApplyDomainPack(pack, it) },
+                                    onToggleSingleDomain = { domain, enable ->
+                                        onToggleSinglePackDomain(pack.listType, domain, enable)
+                                    },
+                                    onCopyDomain = onCopyDomain,
+                                )
                                 if (idx < state.yokoffingGuide.denylistPacks.lastIndex) {
+                                    GroupDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (state.yokoffingGuide.allowlistPacks.isNotEmpty()) {
+                    item {
+                        val activeAllow = state.allowlist.filter { it.active }.map { it.id.lowercase() }.toSet()
+                        SectionHeader(
+                            title = strings.troubleshootingPacksHeader,
+                            subtitle = strings.troubleshootingPacksSubtitle,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TonalGroup {
+                            state.yokoffingGuide.allowlistPacks.forEachIndexed { idx, pack ->
+                                DomainPackRow(
+                                    pack = pack,
+                                    activeDomainSet = activeAllow,
+                                    onTogglePack = { onApplyDomainPack(pack, it) },
+                                    onToggleSingleDomain = { domain, enable ->
+                                        onToggleSinglePackDomain(pack.listType, domain, enable)
+                                    },
+                                    onCopyDomain = onCopyDomain,
+                                )
+                                if (idx < state.yokoffingGuide.allowlistPacks.lastIndex) {
                                     GroupDivider()
                                 }
                             }

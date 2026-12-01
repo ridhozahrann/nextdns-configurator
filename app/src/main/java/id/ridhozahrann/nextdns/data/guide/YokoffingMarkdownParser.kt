@@ -703,6 +703,15 @@ object YokoffingMarkdownParser {
                     body = body,
                     isEnglish = true,
                 )
+                val domainsList = primaryDomains.toList()
+                val consequenceInfo = buildPackConsequence(
+                    title = title,
+                    listType = listType,
+                    domains = domainsList,
+                    isEssential = isNextDnsEssential,
+                    isExtraCaution = false,
+                    body = body,
+                )
                 packs += YokoffingDomainPack(
                     id = "${prefix}_$slug",
                     listType = listType,
@@ -710,13 +719,25 @@ object YokoffingMarkdownParser {
                     titleEn = if (cautionDomains.isNotEmpty()) "$title (Primary)" else title,
                     description = descId,
                     descriptionEn = descEn,
-                    domains = primaryDomains.toList(),
+                    consequence = consequenceInfo.idText,
+                    consequenceEn = consequenceInfo.enText,
+                    domains = domainsList,
                     isEssential = isNextDnsEssential,
                     isCaution = hasCautionAnywhere && cautionDomains.isEmpty(),
+                    hasTradeoffWarning = consequenceInfo.isWarning,
                 )
             }
 
             if (cautionDomains.isNotEmpty()) {
+                val extraDomainsList = cautionDomains.toList()
+                val extraConsequence = buildPackConsequence(
+                    title = title,
+                    listType = listType,
+                    domains = extraDomainsList,
+                    isEssential = false,
+                    isExtraCaution = true,
+                    body = body,
+                )
                 packs += YokoffingDomainPack(
                     id = "${prefix}_${slug}_extra",
                     listType = listType,
@@ -724,13 +745,153 @@ object YokoffingMarkdownParser {
                     titleEn = "$title (Strict / Extra)",
                     description = "Domain tambahan bersifat agresif — hanya untuk profil sangat ketat (dapat memengaruhi pemuatan gambar eksternal di Apple Mail).",
                     descriptionEn = "Aggressive extra domains — only for strict profiles (may prevent external images from loading in Apple Mail).",
-                    domains = cautionDomains.toList(),
+                    consequence = extraConsequence.idText,
+                    consequenceEn = extraConsequence.enText,
+                    domains = extraDomainsList,
                     isEssential = false,
                     isCaution = true,
+                    hasTradeoffWarning = true,
                 )
             }
         }
         return packs
+    }
+
+    private data class PackConsequenceInfo(
+        val idText: String?,
+        val enText: String?,
+        val isWarning: Boolean,
+    )
+
+    private val sharedAdDomainIndicators = listOf(
+        "doubleclick.net",
+        "imasdk.googleapis.com",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "scorecardresearch.com",
+        "demdex.net",
+    )
+
+    private fun buildPackConsequence(
+        title: String,
+        listType: DomainListType,
+        domains: List<String>,
+        isEssential: Boolean,
+        isExtraCaution: Boolean,
+        body: String,
+    ): PackConsequenceInfo {
+        val lowerTitle = title.lowercase(Locale.ROOT)
+        val lowerDomains = domains.map { it.lowercase(Locale.ROOT) }
+        val matchedAdDomains = lowerDomains.filter { d ->
+            sharedAdDomainIndicators.any { ind -> d == ind || d.endsWith(".$ind") }
+        }
+
+        if (isEssential) {
+            return PackConsequenceInfo(
+                idText = "Aman tanpa risiko iklan/pelacakan: Hanya mengizinkan domain resmi NextDNS agar akses dashboard & konfigurasi Anda tidak pernah ikut terblokir blocklist ketat.",
+                enText = "Safe with zero ad or privacy downside: Only allows NextDNS itself so strict third-party blocklists never block your NextDNS access.",
+                isWarning = false,
+            )
+        }
+
+        if (listType == DomainListType.DENYLIST) {
+            if (isExtraCaution) {
+                return PackConsequenceInfo(
+                    idText = "Perhatian: Memblokir domain tambahan ini dapat mencegah gambar eksternal dimuat di Apple Mail. Hanya diperlukan jika Anda memakai profil sangat ketat.",
+                    enText = "Caution: Blocking these extra domains may prevent external images from loading in Apple Mail. Only needed for very aggressive profiles.",
+                    isWarning = true,
+                )
+            }
+            if (lowerTitle.contains("icloud private relay")) {
+                return PackConsequenceInfo(
+                    idText = "Dampak: Mencegah perangkat Apple melewati filter NextDNS lewat iCloud Private Relay. Fitur penyembunyi IP Safari milik Apple akan nonaktif di jaringan ini.",
+                    enText = "Impact: Stops Apple devices from bypassing NextDNS via iCloud Private Relay. Apple's Safari IP-relay feature will be disabled on this network.",
+                    isWarning = false,
+                )
+            }
+        }
+
+        return when {
+            lowerTitle.contains("paramount") -> PackConsequenceInfo(
+                idText = "Konsekuensi iklan: Paket ini mengizinkan domain jaringan iklan global seperti pubads.g.doubleclick.net, imasdk.googleapis.com, dan partnerad.l.doubleclick.net. Karena banyak situs memakai domain ini, mengaktifkannya dapat membuat lebih banyak iklan muncul di situs web dan aplikasi lain — bukan hanya Paramount+.",
+                enText = "Ad trade-off: This pack allows shared ad-network domains like pubads.g.doubleclick.net, imasdk.googleapis.com, and partnerad.l.doubleclick.net. Because many sites use these domains for ads, allowing them can cause more ads to appear across other websites and apps, not just Paramount+.",
+                isWarning = true,
+            )
+
+            lowerTitle.contains("cbs") -> PackConsequenceInfo(
+                idText = "Konsekuensi iklan: Paket ini mencakup pubads.g.doubleclick.net (jaringan iklan Google) dan tags.tiqcdn.com. Mengaktifkannya dapat membuat iklan lebih banyak muncul di situs web dan aplikasi lain.",
+                enText = "Ad trade-off: Includes pubads.g.doubleclick.net (Google's ad network) and tags.tiqcdn.com. Allowing it may let more ads appear on other websites and apps you visit.",
+                isWarning = true,
+            )
+
+            lowerTitle.contains("hulu") -> PackConsequenceInfo(
+                idText = "Konsekuensi iklan: Mengizinkan domain penayang iklan Hulu (ads-fa-darwin.hulustream.com) agar pemutaran video tidak macet, namun iklan di dalam aplikasi Hulu akan tetap tampil.",
+                enText = "Ad trade-off: Allows Hulu's ad-serving domain (ads-fa-darwin.hulustream.com) so playback doesn't stall, meaning in-app Hulu ads will be displayed.",
+                isWarning = true,
+            )
+
+            lowerTitle.contains("facebook") || lowerTitle.contains("instagram") -> PackConsequenceInfo(
+                idText = "Konsekuensi privasi: Domain Graph API & Connect Meta juga digunakan untuk pelacakan lintas situs dan tombol/widget tersemat. Aktifkan hanya bila aplikasi Facebook atau Instagram gagal memuat.",
+                enText = "Privacy trade-off: Meta's Graph API & Connect domains are also used for cross-site tracking and embedded widgets. Enable only if Facebook or Instagram fails to load.",
+                isWarning = true,
+            )
+
+            lowerTitle.contains("apple device updates") -> PackConsequenceInfo(
+                idText = "Konsekuensi privasi: xp.apple.com dikenal sebagai domain pelacakan/analitik Apple, tetapi diperlukan agar pembaruan sistem perangkat Apple bisa berjalan.",
+                enText = "Privacy trade-off: xp.apple.com is a known Apple analytics/tracking domain, but it is required for Apple device software updates.",
+                isWarning = true,
+            )
+
+            lowerTitle.contains("youtube history") -> PackConsequenceInfo(
+                idText = "Konsekuensi privasi: Memulihkan sinkronisasi riwayat tontonan YouTube, dengan mengizinkan domain telemetri pemutaran milik Google (s.youtube.com).",
+                enText = "Privacy trade-off: Restores YouTube watch history syncing by allowing Google's playback telemetry domain (s.youtube.com).",
+                isWarning = false,
+            )
+
+            lowerTitle.contains("windows") || lowerTitle.contains("xbox") || lowerTitle.contains("google nest") ||
+                lowerTitle.contains("zoom") || lowerTitle.contains("epic games") || lowerTitle.contains("xiaomi") ||
+                lowerTitle.contains("nvidia") || lowerTitle.contains("chick-fil-a") -> PackConsequenceInfo(
+                idText = "Konsekuensi privasi: Mengizinkan endpoint telemetri/analitik milik layanan ini agar fitur tertentu tidak macet. Aktifkan hanya jika Anda memakai aplikasi tersebut dan mengalami kendala.",
+                enText = "Privacy trade-off: Allows telemetry or analytics endpoints for this service so specific features keep working. Enable only if you use this app and encounter breakage.",
+                isWarning = false,
+            )
+
+            listType == DomainListType.ALLOWLIST && matchedAdDomains.isNotEmpty() -> PackConsequenceInfo(
+                idText = "Konsekuensi iklan: Paket ini mengizinkan domain iklan bersama (${matchedAdDomains.take(3).joinToString(", ")}). Mengaktifkannya dapat menyebabkan lebih banyak iklan tampil di situs atau aplikasi lain.",
+                enText = "Ad trade-off: Allows shared ad-network domains (${matchedAdDomains.take(3).joinToString(", ")}). Enabling this may cause more ads to appear on other websites and apps.",
+                isWarning = true,
+            )
+
+            else -> {
+                val warningLine = extractWarningLine(body)
+                if (warningLine != null) {
+                    PackConsequenceInfo(
+                        idText = "Perhatian (Panduan Yokoffing): $warningLine",
+                        enText = "Note (Yokoffing Guide): $warningLine",
+                        isWarning = true,
+                    )
+                } else if (listType == DomainListType.ALLOWLIST) {
+                    PackConsequenceInfo(
+                        idText = "Domain pada paket ini akan selalu diizinkan melewati semua blocklist. Aktifkan hanya jika fitur atau situs terkait tidak bisa dimuat.",
+                        enText = "Domains in this pack will always bypass all blocklists. Enable only if the related site or app fails to load.",
+                        isWarning = false,
+                    )
+                } else {
+                    PackConsequenceInfo(null, null, false)
+                }
+            }
+        }
+    }
+
+    private fun extractWarningLine(body: String): String? {
+        for (line in body.lineSequence()) {
+            val trimmed = line.trim()
+            if (trimmed.contains(":warning:", ignoreCase = true)) {
+                val cleaned = cleanInlineMarkdown(trimmed.replace(":warning:", "", ignoreCase = true))
+                if (cleaned.length >= 12) return cleaned.take(260)
+            }
+        }
+        return null
     }
 
     private fun buildPackDescription(

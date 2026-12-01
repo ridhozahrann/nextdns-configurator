@@ -104,6 +104,10 @@ data class CatalogOption(
     val descriptionEn: String? = null,
     val impact: String = "",
     val impactEn: String? = null,
+    val scope: String? = null,
+    val scopeEn: String? = null,
+    val sampleDomains: List<String> = emptyList(),
+    val sourceUrl: String? = null,
     val isBeta: Boolean = false,
     val confirmOnEnable: Boolean = false,
 ) {
@@ -115,6 +119,9 @@ data class CatalogOption(
 
     fun localizedImpact(isEnglish: Boolean): String =
         if (isEnglish && !impactEn.isNullOrBlank()) impactEn else impact
+
+    fun localizedScope(isEnglish: Boolean): String? =
+        if (isEnglish && !scopeEn.isNullOrBlank()) scopeEn else scope
 }
 
 @Serializable

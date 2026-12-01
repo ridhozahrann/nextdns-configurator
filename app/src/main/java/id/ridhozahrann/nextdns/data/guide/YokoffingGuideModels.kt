@@ -153,15 +153,21 @@ data class YokoffingDomainPack(
     val titleEn: String? = null,
     val description: String,
     val descriptionEn: String? = null,
+    val consequence: String? = null,
+    val consequenceEn: String? = null,
     val domains: List<String>,
     val isEssential: Boolean = false,
     val isCaution: Boolean = false,
+    val hasTradeoffWarning: Boolean = false,
 ) {
     fun localizedTitle(isEnglish: Boolean): String =
         if (isEnglish && !titleEn.isNullOrBlank()) titleEn else title
 
     fun localizedDescription(isEnglish: Boolean): String =
         if (isEnglish && !descriptionEn.isNullOrBlank()) descriptionEn else description
+
+    fun localizedConsequence(isEnglish: Boolean): String? =
+        if (isEnglish && !consequenceEn.isNullOrBlank()) consequenceEn else consequence
 }
 
 data class YokoffingGuideData(

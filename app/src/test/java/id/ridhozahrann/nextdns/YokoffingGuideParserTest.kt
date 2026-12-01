@@ -89,14 +89,26 @@ class YokoffingGuideParserTest {
         val extraRelay = guide.denylistPacks.first { it.isCaution }
         assertTrue("apple-relay.cloudflare.com" in extraRelay.domains)
 
-        // Allowlist essential nextdns.io + troubleshooting packs
+        // Allowlist essential nextdns.io + troubleshooting packs with trade-off consequences
         val nextdnsPack = guide.allowlistPacks.firstOrNull { it.isEssential }
         assertNotNull(nextdnsPack)
         assertEquals(listOf("nextdns.io"), nextdnsPack?.domains)
+        assertFalse(nextdnsPack!!.hasTradeoffWarning)
+        assertTrue(!nextdnsPack.localizedConsequence(false).isNullOrBlank())
+        assertTrue(!nextdnsPack.localizedConsequence(true).isNullOrBlank())
 
         val paramountPack = guide.allowlistPacks.firstOrNull { it.title.contains("Paramount", ignoreCase = true) }
         assertNotNull(paramountPack)
         assertTrue("summerhamster.com" in paramountPack!!.domains)
+        assertTrue("pubads.g.doubleclick.net" in paramountPack.domains)
+        assertTrue(paramountPack.hasTradeoffWarning)
+        assertTrue(paramountPack.localizedConsequence(false)!!.contains("pubads.g.doubleclick.net"))
+        assertTrue(paramountPack.localizedConsequence(true)!!.contains("more ads"))
+
+        val cbsPack = guide.allowlistPacks.firstOrNull { it.title.contains("CBS", ignoreCase = true) }
+        assertNotNull(cbsPack)
+        assertTrue(cbsPack!!.hasTradeoffWarning)
+        assertTrue(cbsPack.localizedConsequence(false)!!.contains("iklan"))
     }
 
     @Test
