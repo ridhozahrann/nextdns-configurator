@@ -8,17 +8,21 @@ import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
+import id.ridhozahrann.nextdns.data.model.FeatureMetadata
 import id.ridhozahrann.nextdns.data.model.LogsPage
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
 import id.ridhozahrann.nextdns.data.model.PrivacyConfig
 import id.ridhozahrann.nextdns.data.model.RecreationConfig
+import id.ridhozahrann.nextdns.data.model.RiskLevel
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.data.model.SettingsConfig
 import id.ridhozahrann.nextdns.ui.state.AuthStage
 import id.ridhozahrann.nextdns.ui.state.MainViewModel
+import id.ridhozahrann.nextdns.ui.state.SyncStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -48,7 +52,7 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `optimistic toggle updates immediately, debounces rapid taps, and rolls back on failure`() = runTest {
+    fun `rapid toggles back to baseline skip redundant PATCH and failed toggle rolls back to baseline`() = runTest {
         val repo = FakeRepository()
         val vm = MainViewModel(
             repository = repo,
@@ -63,7 +67,7 @@ class MainViewModelTest {
         assertEquals(AuthStage.AUTHENTICATED, vm.uiState.value.authStage)
         assertTrue(vm.uiState.value.security.valueFor("threatIntelligenceFeeds"))
 
-        // Rapid taps coalesce into one PATCH
+        // Toggling true -> false -> true within debounce window should send 0 PATCH requests
         vm.toggleSectionBoolean("security", "threatIntelligenceFeeds", false, "Malware")
         assertFalse(vm.uiState.value.security.valueFor("threatIntelligenceFeeds"))
         vm.toggleSectionBoolean("security", "threatIntelligenceFeeds", true, "Malware")
@@ -71,18 +75,44 @@ class MainViewModelTest {
 
         advanceTimeBy(350L)
         advanceUntilIdle()
-        assertEquals(1, repo.securityPatches.size)
-        assertEquals(mapOf("threatIntelligenceFeeds" to true), repo.securityPatches.first())
+        assertEquals(0, repo.securityPatches.size)
+        assertEquals(SyncStatus.Idle, vm.uiState.value.syncStatus)
 
-        // Rollback when API fails
+        // Toggling to false and failing should roll back to original baseline (true)
         repo.failNextSecurityPatch = true
-        vm.toggleSectionBoolean("security", "newDynamicBetaFlag", true, "New Dynamic Beta Flag")
-        assertTrue(vm.uiState.value.security.valueFor("newDynamicBetaFlag"))
+        vm.toggleSectionBoolean("security", "threatIntelligenceFeeds", false, "Malware")
+        assertFalse(vm.uiState.value.security.valueFor("threatIntelligenceFeeds"))
 
         advanceTimeBy(350L)
         advanceUntilIdle()
-        assertFalse(vm.uiState.value.security.valueFor("newDynamicBetaFlag"))
+        assertTrue(vm.uiState.value.security.valueFor("threatIntelligenceFeeds"))
 
+        vm.dispose()
+    }
+
+    @Test
+    fun `concurrent blocklist failure rolls back only the failing item`() = runTest {
+        val repo = FakeRepository()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+
+        advanceUntilIdle()
+        repo.failingBlocklistId = "oisd"
+
+        vm.toggleBlocklist("oisd", true, "OISD")
+        vm.toggleBlocklist("stevenblack", true, "StevenBlack")
+
+        advanceTimeBy(150L)
+        advanceUntilIdle()
+
+        assertFalse("oisd" in vm.uiState.value.privacy.activeBlocklistIds)
+        assertTrue("stevenblack" in vm.uiState.value.privacy.activeBlocklistIds)
         vm.dispose()
     }
 
@@ -107,20 +137,118 @@ class MainViewModelTest {
         vm.dispose()
     }
 
-    private class FakeRepository : NextDnsRepository {
-        val securityPatches = mutableListOf<Map<String, Boolean>>()
-        var failNextSecurityPatch = false
-
-        override suspend fun getProfiles(apiKey: String) =
-            listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
-
-        override suspend fun getSecurity(apiKey: String, profileId: String) =
-            SecurityConfig(
-                boolToggles = mapOf(
-                    "threatIntelligenceFeeds" to true,
-                    "quantumSafeDnsBeta" to false,
+    @Test
+    fun `applySafePreset patches settings cacheBoost alongside security`() = runTest {
+        val repo = FakeRepository()
+        val catalog = FeatureCatalog(
+            version = "1.0.0",
+            features = listOf(
+                FeatureMetadata(
+                    key = "threatIntelligenceFeeds",
+                    section = "security",
+                    title = "Malware",
+                    description = "",
+                    impact = "",
+                    riskLevel = RiskLevel.SAFE,
+                    isSimple = true,
+                    isBeta = false,
+                    confirmOnEnable = false,
+                    confirmOnDisable = false,
+                    confirmMessage = null,
+                    safePresetValue = true,
                 ),
+                FeatureMetadata(
+                    key = "performance.cacheBoost",
+                    section = "settings",
+                    title = "Cache Boost",
+                    description = "",
+                    impact = "",
+                    riskLevel = RiskLevel.SAFE,
+                    isSimple = true,
+                    isBeta = false,
+                    confirmOnEnable = false,
+                    confirmOnDisable = false,
+                    confirmMessage = null,
+                    safePresetValue = true,
+                ),
+            ),
+            blocklists = emptyList(),
+            natives = emptyList(),
+            parentalCategories = emptyList(),
+            parentalServices = emptyList(),
+        )
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = catalog,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+
+        advanceUntilIdle()
+        vm.applySafePreset()
+        advanceUntilIdle()
+
+        assertEquals(mapOf("threatIntelligenceFeeds" to true), repo.securityPatches.last())
+        assertEquals(listOf("performance.cacheBoost" to true), repo.settingsPatches)
+        assertTrue(vm.uiState.value.settings.valueFor("performance.cacheBoost"))
+        vm.dispose()
+    }
+
+    @Test
+    fun `switching profile clears stale state and ignores late responses from previous profile`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(
+                NextDnsProfile(id = "prof1", name = "Rumah"),
+                NextDnsProfile(id = "prof2", name = "Kantor"),
             )
+            securityDelayByProfile["prof1"] = 500L
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+
+        // Start loading prof1, then immediately switch to prof2 before prof1 finishes
+        advanceTimeBy(50L)
+        vm.selectProfile(NextDnsProfile(id = "prof2", name = "Kantor"))
+        advanceUntilIdle()
+
+        assertEquals("prof2", vm.uiState.value.activeProfile?.id)
+        assertFalse(vm.uiState.value.security.valueFor("threatIntelligenceFeeds"))
+        assertTrue(vm.uiState.value.hasLoadedProfileData)
+        vm.dispose()
+    }
+
+    private class FakeRepository : NextDnsRepository {
+        var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
+        val securityPatches = mutableListOf<Map<String, Boolean>>()
+        val settingsPatches = mutableListOf<Pair<String, Boolean>>()
+        val securityDelayByProfile = mutableMapOf<String, Long>()
+        var failNextSecurityPatch = false
+        var failingBlocklistId: String? = null
+
+        override suspend fun getProfiles(apiKey: String) = profiles
+
+        override suspend fun getSecurity(apiKey: String, profileId: String): SecurityConfig {
+            val delayMs = securityDelayByProfile[profileId] ?: 0L
+            if (delayMs > 0) delay(delayMs)
+            return if (profileId == "prof2") {
+                SecurityConfig(boolToggles = mapOf("threatIntelligenceFeeds" to false))
+            } else {
+                SecurityConfig(
+                    boolToggles = mapOf(
+                        "threatIntelligenceFeeds" to true,
+                        "quantumSafeDnsBeta" to false,
+                    ),
+                )
+            }
+        }
 
         override suspend fun patchSecurity(
             apiKey: String,
@@ -136,7 +264,12 @@ class MainViewModelTest {
 
         override suspend fun getPrivacy(apiKey: String, profileId: String) = PrivacyConfig.EMPTY
         override suspend fun patchPrivacy(apiKey: String, profileId: String, updates: Map<String, Boolean>) = Unit
-        override suspend fun setBlocklistEnabled(apiKey: String, profileId: String, blocklistId: String, enabled: Boolean) = Unit
+        override suspend fun setBlocklistEnabled(apiKey: String, profileId: String, blocklistId: String, enabled: Boolean) {
+            if (blocklistId == failingBlocklistId) {
+                throw NextDnsException(statusCode = 500, userMessage = "Server error")
+            }
+        }
+
         override suspend fun setNativeTrackerEnabled(apiKey: String, profileId: String, nativeId: String, enabled: Boolean) = Unit
         override suspend fun getParentalControl(apiKey: String, profileId: String) = ParentalControlConfig.EMPTY
         override suspend fun patchParentalControl(apiKey: String, profileId: String, updates: Map<String, Boolean>) = Unit
@@ -148,7 +281,10 @@ class MainViewModelTest {
         override suspend fun patchDomainActive(apiKey: String, profileId: String, type: DomainListType, domain: String, active: Boolean) = Unit
         override suspend fun deleteDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) = Unit
         override suspend fun getSettings(apiKey: String, profileId: String) = SettingsConfig.EMPTY
-        override suspend fun patchSettingsKey(apiKey: String, profileId: String, key: String, value: Boolean) = Unit
+        override suspend fun patchSettingsKey(apiKey: String, profileId: String, key: String, value: Boolean) {
+            settingsPatches.add(key to value)
+        }
+
         override suspend fun patchLogMetadata(apiKey: String, profileId: String, retention: Int?, location: String?) = Unit
         override suspend fun getLogs(
             apiKey: String,

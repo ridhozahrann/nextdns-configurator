@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -14,11 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import id.ridhozahrann.nextdns.core.storage.AndroidKeystoreApiKeyStore
-import id.ridhozahrann.nextdns.core.storage.SharedPreferencesStore
-import id.ridhozahrann.nextdns.data.api.NextDnsApiClient
-import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.ui.screens.AuthScreen
 import id.ridhozahrann.nextdns.ui.screens.HomeShell
 import id.ridhozahrann.nextdns.ui.state.AuthStage
@@ -33,13 +31,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val catalog = FeatureCatalog.loadFromAssets(applicationContext)
-        viewModel = MainViewModel(
-            repository = NextDnsApiClient(),
-            keyStore = AndroidKeystoreApiKeyStore(applicationContext),
-            prefsStore = SharedPreferencesStore(applicationContext),
-            catalog = catalog,
-        )
+        viewModel = ViewModelProvider(
+            this,
+            MainViewModel.Factory(applicationContext),
+        )[MainViewModel::class.java]
 
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -47,9 +42,11 @@ class MainActivity : ComponentActivity() {
             NextDnsTheme(themeMode = state.themeMode) {
                 when (state.authStage) {
                     AuthStage.INITIALIZING -> {
-                        Scaffold { _ ->
+                        Scaffold { innerPadding ->
                             Column(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(innerPadding),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(
                                     14.dp,
@@ -77,12 +74,5 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    override fun onDestroy() {
-        if (::viewModel.isInitialized) {
-            viewModel.dispose()
-        }
-        super.onDestroy()
     }
 }

@@ -80,7 +80,7 @@ data class CatalogOption(
 )
 
 @Serializable
-private data class FeatureCatalogDto(
+internal data class FeatureCatalogDto(
     val version: String = "1.0.0",
     val features: List<FeatureMetadataDto> = emptyList(),
     val blocklists: List<CatalogOption> = emptyList(),

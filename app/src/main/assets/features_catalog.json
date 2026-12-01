@@ -251,7 +251,7 @@
       "confirmOnEnable": false,
       "confirmOnDisable": true,
       "confirmMessage": "Jika log dimatikan, Anda tidak bisa melihat situs apa yang terblokir saat terjadi kendala akses. Yakin ingin mematikan?",
-      "safePresetValue": true
+      "safePresetValue": null
     },
     {
       "key": "logs.drop.ip",
@@ -265,7 +265,7 @@
       "confirmOnEnable": false,
       "confirmOnDisable": false,
       "confirmMessage": null,
-      "safePresetValue": false
+      "safePresetValue": null
     },
     {
       "key": "logs.drop.domain",
@@ -279,7 +279,7 @@
       "confirmOnEnable": true,
       "confirmOnDisable": false,
       "confirmMessage": "Mengaktifkan opsi ini menyembunyikan nama domain dari riwayat log sehingga troubleshooting lebih sulit. Lanjutkan?",
-      "safePresetValue": false
+      "safePresetValue": null
     },
     {
       "key": "blockPage.enabled",
@@ -293,7 +293,7 @@
       "confirmOnEnable": false,
       "confirmOnDisable": false,
       "confirmMessage": null,
-      "safePresetValue": false
+      "safePresetValue": null
     },
     {
       "key": "performance.ecs",
@@ -307,7 +307,7 @@
       "confirmOnEnable": false,
       "confirmOnDisable": false,
       "confirmMessage": null,
-      "safePresetValue": true
+      "safePresetValue": null
     },
     {
       "key": "performance.cacheBoost",
@@ -335,7 +335,7 @@
       "confirmOnEnable": false,
       "confirmOnDisable": false,
       "confirmMessage": null,
-      "safePresetValue": true
+      "safePresetValue": null
     },
     {
       "key": "web3",
@@ -349,7 +349,7 @@
       "confirmOnEnable": false,
       "confirmOnDisable": false,
       "confirmMessage": null,
-      "safePresetValue": false
+      "safePresetValue": null
     }
   ],
   "blocklists": [

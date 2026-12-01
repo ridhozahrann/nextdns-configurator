@@ -98,4 +98,37 @@ class NextDnsApiClientTest {
         assertEquals(2, server.requestCount)
         assertEquals("abc123", profiles.first().id)
     }
+
+    @Test
+    fun `patchSettingsKey routes nested logs keys to logs endpoint`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        client.patchSettingsKey("key", "abc123", "logs.futureFlag", true)
+
+        val recorded = server.takeRequest()
+        assertEquals("PATCH", recorded.method)
+        assertEquals("/profiles/abc123/settings/logs", recorded.path)
+        assertEquals("""{"futureFlag":true}""", recorded.body.readUtf8())
+    }
+
+    @Test
+    fun `setParentalService falls back to PATCH when POST returns 400`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(400)
+                .setBody("""{"errors":[{"code":"duplicate"}]}"""),
+        )
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        client.setParentalService("key", "abc123", "tiktok", true)
+
+        val postReq = server.takeRequest()
+        assertEquals("POST", postReq.method)
+        assertEquals("/profiles/abc123/parentalControl/services", postReq.path)
+
+        val patchReq = server.takeRequest()
+        assertEquals("PATCH", patchReq.method)
+        assertEquals("/profiles/abc123/parentalControl/services/tiktok", patchReq.path)
+        assertEquals("""{"active":true}""", patchReq.body.readUtf8())
+    }
 }

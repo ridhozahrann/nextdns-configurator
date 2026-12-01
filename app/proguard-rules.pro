@@ -1,5 +1,5 @@
 # Keep kotlinx.serialization runtime & generated serializers
--keepattributes *Annotation*, InnerClasses
+-keepattributes *Annotation*, InnerClasses, Signature
 -dontnote kotlinx.serialization.AnnotationsKt
 
 -keepclassmembers class kotlinx.serialization.json.** {
@@ -8,10 +8,9 @@
 -keepclasseswithmembers class kotlinx.serialization.json.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep class id.ridhozahrann.nextdns.data.model.** { *; }
+-keepclassmembers class id.ridhozahrann.nextdns.data.model.** { *; }
 -keep,includedescriptorclasses class id.ridhozahrann.nextdns.data.model.**$$serializer { *; }
--keepclassmembers class id.ridhozahrann.nextdns.data.model.** {
-    *** Companion;
-}
 
 # OkHttp / Okio optional platform classes
 -dontwarn okhttp3.**

@@ -7,6 +7,7 @@ import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.charset.StandardCharsets
+import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -31,7 +32,10 @@ class AndroidKeystoreApiKeyStore(context: Context) : ApiKeyStore {
     override suspend fun readApiKey(): String? = withContext(Dispatchers.IO) {
         val encoded = prefs.getString(KEY_CIPHERTEXT, null) ?: return@withContext null
         val parts = encoded.split(':', limit = 2)
-        if (parts.size != 2) return@withContext null
+        if (parts.size != 2) {
+            prefs.edit().remove(KEY_CIPHERTEXT).apply()
+            return@withContext null
+        }
 
         runCatching {
             val iv = Base64.decode(parts[0], Base64.NO_WRAP)
@@ -39,21 +43,42 @@ class AndroidKeystoreApiKeyStore(context: Context) : ApiKeyStore {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
             String(cipher.doFinal(cipherBytes), StandardCharsets.UTF_8)
-        }.getOrNull()
+        }.getOrElse {
+            prefs.edit().remove(KEY_CIPHERTEXT).apply()
+            null
+        }
     }
 
     override suspend fun writeApiKey(apiKey: String) = withContext(Dispatchers.IO) {
         val trimmed = apiKey.trim()
+        try {
+            encryptAndPersist(trimmed)
+        } catch (_: GeneralSecurityException) {
+            deleteSecretKey()
+            encryptAndPersist(trimmed)
+        }
+    }
+
+    override suspend fun deleteApiKey() = withContext(Dispatchers.IO) {
+        prefs.edit().remove(KEY_CIPHERTEXT).apply()
+    }
+
+    private fun encryptAndPersist(plaintext: String) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
-        val encrypted = cipher.doFinal(trimmed.toByteArray(StandardCharsets.UTF_8))
+        val encrypted = cipher.doFinal(plaintext.toByteArray(StandardCharsets.UTF_8))
         val ivBase64 = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
         val cipherBase64 = Base64.encodeToString(encrypted, Base64.NO_WRAP)
         prefs.edit().putString(KEY_CIPHERTEXT, "$ivBase64:$cipherBase64").apply()
     }
 
-    override suspend fun deleteApiKey() = withContext(Dispatchers.IO) {
-        prefs.edit().remove(KEY_CIPHERTEXT).apply()
+    private fun deleteSecretKey() {
+        runCatching {
+            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            if (keyStore.containsAlias(KEY_ALIAS)) {
+                keyStore.deleteEntry(KEY_ALIAS)
+            }
+        }
     }
 
     private fun getOrCreateSecretKey(): SecretKey {

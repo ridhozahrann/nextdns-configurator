@@ -1,12 +1,18 @@
 package id.ridhozahrann.nextdns.ui.state
 
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import id.ridhozahrann.nextdns.core.errors.NextDnsException
+import id.ridhozahrann.nextdns.core.storage.AndroidKeystoreApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.ApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.core.storage.PreferencesStore
+import id.ridhozahrann.nextdns.core.storage.SharedPreferencesStore
 import id.ridhozahrann.nextdns.core.util.KeyedDebouncer
 import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
 import id.ridhozahrann.nextdns.core.util.validateDomain
+import id.ridhozahrann.nextdns.data.api.NextDnsApiClient
 import id.ridhozahrann.nextdns.data.api.NextDnsRepository
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
@@ -21,6 +27,7 @@ import id.ridhozahrann.nextdns.data.model.RecreationConfig
 import id.ridhozahrann.nextdns.data.model.RecreationWindow
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.data.model.SettingsConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +77,7 @@ data class AppUiState(
     val showBetaFeatures: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val syncStatus: SyncStatus = SyncStatus.Idle,
+    val hasLoadedProfileData: Boolean = false,
     val isLoadingConfig: Boolean = false,
     val configError: String? = null,
     val security: SecurityConfig = SecurityConfig.EMPTY,
@@ -98,9 +106,11 @@ class MainViewModel(
     catalog: FeatureCatalog,
     debounceMillis: Long = 350L,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
-) {
+) : ViewModel() {
+
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val debouncer = KeyedDebouncer(scope, debounceMillis)
+    private val pendingBaselines = mutableMapOf<String, Boolean>()
 
     private var currentApiKey: String? = null
     private var syncClearJob: Job? = null
@@ -181,6 +191,8 @@ class MainViewModel(
                 )
             }
             loadAllForActiveProfile()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: NextDnsException) {
             if (!persistKey && e.isUnauthorized) {
                 keyStore.deleteApiKey()
@@ -192,7 +204,7 @@ class MainViewModel(
                     authError = e.userMessage,
                 )
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             _uiState.update {
                 it.copy(
                     authStage = AuthStage.UNAUTHENTICATED,
@@ -206,11 +218,22 @@ class MainViewModel(
     fun selectProfile(profile: NextDnsProfile) {
         if (_uiState.value.activeProfile?.id == profile.id) return
         debouncer.cancelAll()
+        pendingBaselines.clear()
+        profileLoadJob?.cancel()
+        logsLoadJob?.cancel()
         prefsStore.activeProfileId = profile.id
         _uiState.update {
             it.copy(
                 activeProfile = profile,
                 syncStatus = SyncStatus.Idle,
+                hasLoadedProfileData = false,
+                configError = null,
+                security = SecurityConfig.EMPTY,
+                privacy = PrivacyConfig.EMPTY,
+                parentalControl = ParentalControlConfig.EMPTY,
+                settings = SettingsConfig.EMPTY,
+                denylist = emptyList(),
+                allowlist = emptyList(),
                 logs = emptyList(),
                 nextCursor = null,
                 analytics = AnalyticsStatusSummary.EMPTY,
@@ -221,6 +244,7 @@ class MainViewModel(
 
     fun logout() {
         debouncer.cancelAll()
+        pendingBaselines.clear()
         profileLoadJob?.cancel()
         logsLoadJob?.cancel()
         scope.launch {
@@ -266,6 +290,9 @@ class MainViewModel(
         loadAllForActiveProfile()
     }
 
+    private fun isCurrentProfile(profileId: String): Boolean =
+        _uiState.value.activeProfile?.id == profileId
+
     private fun loadAllForActiveProfile() {
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
@@ -285,19 +312,30 @@ class MainViewModel(
                     val privDeferred = async { repository.getPrivacy(apiKey, profileId) }
                     val parDeferred = async { repository.getParentalControl(apiKey, profileId) }
                     val setDeferred = async { repository.getSettings(apiKey, profileId) }
-                    val denyDeferred = async { repository.getDomainList(apiKey, profileId, DomainListType.DENYLIST) }
-                    val allowDeferred = async { repository.getDomainList(apiKey, profileId, DomainListType.ALLOWLIST) }
+                    val denyDeferred = async {
+                        runCatchingCancellable {
+                            repository.getDomainList(apiKey, profileId, DomainListType.DENYLIST)
+                        }
+                    }
+                    val allowDeferred = async {
+                        runCatchingCancellable {
+                            repository.getDomainList(apiKey, profileId, DomainListType.ALLOWLIST)
+                        }
+                    }
                     val logsDeferred = async {
-                        repository.getLogs(
-                            apiKey = apiKey,
-                            profileId = profileId,
-                            status = _uiState.value.logStatusFilter.apiValue,
-                            search = _uiState.value.logSearchQuery,
-                        )
+                        runCatchingCancellable {
+                            repository.getLogs(
+                                apiKey = apiKey,
+                                profileId = profileId,
+                                status = _uiState.value.logStatusFilter.apiValue,
+                                search = _uiState.value.logSearchQuery,
+                            )
+                        }
                     }
                     val analyticsDeferred = async {
-                        runCatching { repository.getAnalyticsSummary(apiKey, profileId) }
-                            .getOrDefault(AnalyticsStatusSummary.EMPTY)
+                        runCatchingCancellable {
+                            repository.getAnalyticsSummary(apiKey, profileId)
+                        }
                     }
 
                     val sec = secDeferred.await()
@@ -309,8 +347,11 @@ class MainViewModel(
                     val logsPage = logsDeferred.await()
                     val analytics = analyticsDeferred.await()
 
+                    if (!isCurrentProfile(profileId)) return@coroutineScope
+
                     _uiState.update {
                         it.copy(
+                            hasLoadedProfileData = true,
                             isLoadingConfig = false,
                             isLoadingLists = false,
                             isLoadingLogs = false,
@@ -318,15 +359,18 @@ class MainViewModel(
                             privacy = priv,
                             parentalControl = par,
                             settings = set,
-                            denylist = deny,
-                            allowlist = allow,
-                            logs = logsPage.entries,
-                            nextCursor = logsPage.nextCursor,
-                            analytics = analytics,
+                            denylist = deny.getOrDefault(it.denylist),
+                            allowlist = allow.getOrDefault(it.allowlist),
+                            logs = logsPage.getOrNull()?.entries ?: it.logs,
+                            nextCursor = logsPage.getOrNull()?.nextCursor,
+                            analytics = analytics.getOrDefault(AnalyticsStatusSummary.EMPTY),
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: NextDnsException) {
+                if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update {
                     it.copy(
                         isLoadingConfig = false,
@@ -336,6 +380,7 @@ class MainViewModel(
                     )
                 }
             } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update {
                     it.copy(
                         isLoadingConfig = false,
@@ -349,7 +394,7 @@ class MainViewModel(
     }
 
     /**
-     * Optimistic toggle + keyed debounce + rollback on error + optional Undo Snackbar.
+     * Optimistic toggle + keyed debounce + baseline rollback on error + optional Undo Snackbar.
      * Supports both curated features and dynamically detected unknown boolean keys.
      */
     fun toggleSectionBoolean(
@@ -362,12 +407,17 @@ class MainViewModel(
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
 
-        val previousValue = currentSectionBoolValue(section, key)
+        val debounceKey = "$profileId:$section:$key"
+        val baseline = pendingBaselines.getOrPut(debounceKey) { currentSectionBoolValue(section, key) }
         applySectionBoolInMemory(section, key, newValue)
         markSaving()
 
-        val debounceKey = "$profileId:$section:$key"
         debouncer.run(debounceKey) {
+            pendingBaselines.remove(debounceKey)
+            if (newValue == baseline) {
+                clearSavingIfIdle()
+                return@run
+            }
             try {
                 when (section) {
                     "security" -> repository.patchSecurity(apiKey, profileId, mapOf(key to newValue))
@@ -375,6 +425,7 @@ class MainViewModel(
                     "parentalControl" -> repository.patchParentalControl(apiKey, profileId, mapOf(key to newValue))
                     "settings" -> repository.patchSettingsKey(apiKey, profileId, key, newValue)
                 }
+                if (!isCurrentProfile(profileId)) return@run
                 markSaved()
                 if (!fromUndo && displayTitle != null) {
                     val statusWord = if (newValue) "diaktifkan" else "dimatikan"
@@ -386,7 +437,7 @@ class MainViewModel(
                                 toggleSectionBoolean(
                                     section = section,
                                     key = key,
-                                    newValue = previousValue,
+                                    newValue = baseline,
                                     displayTitle = displayTitle,
                                     fromUndo = true,
                                 )
@@ -394,143 +445,203 @@ class MainViewModel(
                         ),
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: NextDnsException) {
-                applySectionBoolInMemory(section, key, previousValue)
-                markError(e.userMessage)
+                if (!isCurrentProfile(profileId)) return@run
+                applySectionBoolInMemory(section, key, baseline)
+                markError()
                 _events.tryEmit(
                     UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah (${e.userMessage})"),
                 )
             } catch (_: Exception) {
-                applySectionBoolInMemory(section, key, previousValue)
-                markError("Gagal disimpan — setelan tidak berubah")
+                if (!isCurrentProfile(profileId)) return@run
+                applySectionBoolInMemory(section, key, baseline)
+                markError()
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah"))
             }
         }
     }
 
-    fun toggleBlocklist(blocklistId: String, enabled: Boolean, title: String) {
+    fun toggleBlocklist(
+        blocklistId: String,
+        enabled: Boolean,
+        title: String,
+        fromUndo: Boolean = false,
+    ) {
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
-        val prev = _uiState.value.privacy.activeBlocklistIds
-        val next = if (enabled) prev + blocklistId else prev - blocklistId
+        val debounceKey = "$profileId:blocklist:$blocklistId"
+        val baseline = pendingBaselines.getOrPut(debounceKey) {
+            blocklistId in _uiState.value.privacy.activeBlocklistIds
+        }
 
-        _uiState.update { it.copy(privacy = it.privacy.copy(activeBlocklistIds = next)) }
+        applyBlocklistInMemory(blocklistId, enabled)
         markSaving()
 
-        debouncer.run("$profileId:blocklist:$blocklistId") {
+        debouncer.run(debounceKey) {
+            pendingBaselines.remove(debounceKey)
+            if (enabled == baseline) {
+                clearSavingIfIdle()
+                return@run
+            }
             try {
                 repository.setBlocklistEnabled(apiKey, profileId, blocklistId, enabled)
+                if (!isCurrentProfile(profileId)) return@run
                 markSaved()
-                _events.tryEmit(
-                    UiEvent.ShowSnackbar(
-                        message = "$title ${if (enabled) "diaktifkan" else "dinonaktifkan"}",
-                        actionLabel = "Urungkan",
-                        onAction = { toggleBlocklist(blocklistId, !enabled, title) },
-                    ),
-                )
-            } catch (e: NextDnsException) {
-                _uiState.update { it.copy(privacy = it.privacy.copy(activeBlocklistIds = prev)) }
-                markError(e.userMessage)
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah"))
+                if (!fromUndo) {
+                    _events.tryEmit(
+                        UiEvent.ShowSnackbar(
+                            message = "$title ${if (enabled) "diaktifkan" else "dinonaktifkan"}",
+                            actionLabel = "Urungkan",
+                            onAction = { toggleBlocklist(blocklistId, baseline, title, fromUndo = true) },
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
-                _uiState.update { it.copy(privacy = it.privacy.copy(activeBlocklistIds = prev)) }
-                markError("Gagal disimpan — setelan tidak berubah")
+                if (!isCurrentProfile(profileId)) return@run
+                applyBlocklistInMemory(blocklistId, baseline)
+                markError()
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah"))
             }
         }
     }
 
-    fun toggleNativeTracker(nativeId: String, enabled: Boolean, title: String) {
+    fun toggleNativeTracker(
+        nativeId: String,
+        enabled: Boolean,
+        title: String,
+        fromUndo: Boolean = false,
+    ) {
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
-        val prev = _uiState.value.privacy.activeNativeIds
-        val next = if (enabled) prev + nativeId else prev - nativeId
+        val debounceKey = "$profileId:native:$nativeId"
+        val baseline = pendingBaselines.getOrPut(debounceKey) {
+            nativeId in _uiState.value.privacy.activeNativeIds
+        }
 
-        _uiState.update { it.copy(privacy = it.privacy.copy(activeNativeIds = next)) }
+        applyNativeInMemory(nativeId, enabled)
         markSaving()
 
-        debouncer.run("$profileId:native:$nativeId") {
+        debouncer.run(debounceKey) {
+            pendingBaselines.remove(debounceKey)
+            if (enabled == baseline) {
+                clearSavingIfIdle()
+                return@run
+            }
             try {
                 repository.setNativeTrackerEnabled(apiKey, profileId, nativeId, enabled)
+                if (!isCurrentProfile(profileId)) return@run
                 markSaved()
-                _events.tryEmit(
-                    UiEvent.ShowSnackbar(
-                        message = "Proteksi $title ${if (enabled) "aktif" else "nonaktif"}",
-                        actionLabel = "Urungkan",
-                        onAction = { toggleNativeTracker(nativeId, !enabled, title) },
-                    ),
-                )
-            } catch (e: NextDnsException) {
-                _uiState.update { it.copy(privacy = it.privacy.copy(activeNativeIds = prev)) }
-                markError(e.userMessage)
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah"))
+                if (!fromUndo) {
+                    _events.tryEmit(
+                        UiEvent.ShowSnackbar(
+                            message = "Proteksi $title ${if (enabled) "aktif" else "nonaktif"}",
+                            actionLabel = "Urungkan",
+                            onAction = { toggleNativeTracker(nativeId, baseline, title, fromUndo = true) },
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
-                _uiState.update { it.copy(privacy = it.privacy.copy(activeNativeIds = prev)) }
-                markError("Gagal disimpan — setelan tidak berubah")
+                if (!isCurrentProfile(profileId)) return@run
+                applyNativeInMemory(nativeId, baseline)
+                markError()
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah"))
             }
         }
     }
 
-    fun toggleParentalCategory(categoryId: String, active: Boolean, title: String) {
+    fun toggleParentalCategory(
+        categoryId: String,
+        active: Boolean,
+        title: String,
+        fromUndo: Boolean = false,
+    ) {
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
-        val prevMap = _uiState.value.parentalControl.categories
-        val nextMap = if (active) prevMap + (categoryId to true) else prevMap - categoryId
+        val debounceKey = "$profileId:category:$categoryId"
+        val baseline = pendingBaselines.getOrPut(debounceKey) {
+            _uiState.value.parentalControl.categories[categoryId] == true
+        }
 
-        _uiState.update { it.copy(parentalControl = it.parentalControl.copy(categories = nextMap)) }
+        applyParentalCategoryInMemory(categoryId, active)
         markSaving()
 
-        debouncer.run("$profileId:category:$categoryId") {
+        debouncer.run(debounceKey) {
+            pendingBaselines.remove(debounceKey)
+            if (active == baseline) {
+                clearSavingIfIdle()
+                return@run
+            }
             try {
                 repository.setParentalCategory(apiKey, profileId, categoryId, active)
+                if (!isCurrentProfile(profileId)) return@run
                 markSaved()
-                _events.tryEmit(
-                    UiEvent.ShowSnackbar(
-                        message = "Kategori $title ${if (active) "diblokir" else "dibuka"}",
-                        actionLabel = "Urungkan",
-                        onAction = { toggleParentalCategory(categoryId, !active, title) },
-                    ),
-                )
-            } catch (e: NextDnsException) {
-                _uiState.update { it.copy(parentalControl = it.parentalControl.copy(categories = prevMap)) }
-                markError(e.userMessage)
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah"))
+                if (!fromUndo) {
+                    _events.tryEmit(
+                        UiEvent.ShowSnackbar(
+                            message = "Kategori $title ${if (active) "diblokir" else "dibuka"}",
+                            actionLabel = "Urungkan",
+                            onAction = { toggleParentalCategory(categoryId, baseline, title, fromUndo = true) },
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
-                _uiState.update { it.copy(parentalControl = it.parentalControl.copy(categories = prevMap)) }
-                markError("Gagal disimpan — setelan tidak berubah")
+                if (!isCurrentProfile(profileId)) return@run
+                applyParentalCategoryInMemory(categoryId, baseline)
+                markError()
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah"))
             }
         }
     }
 
-    fun toggleParentalService(serviceId: String, active: Boolean, title: String) {
+    fun toggleParentalService(
+        serviceId: String,
+        active: Boolean,
+        title: String,
+        fromUndo: Boolean = false,
+    ) {
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
-        val prevMap = _uiState.value.parentalControl.services
-        val nextMap = if (active) prevMap + (serviceId to true) else prevMap - serviceId
+        val debounceKey = "$profileId:service:$serviceId"
+        val baseline = pendingBaselines.getOrPut(debounceKey) {
+            _uiState.value.parentalControl.services[serviceId] == true
+        }
 
-        _uiState.update { it.copy(parentalControl = it.parentalControl.copy(services = nextMap)) }
+        applyParentalServiceInMemory(serviceId, active)
         markSaving()
 
-        debouncer.run("$profileId:service:$serviceId") {
+        debouncer.run(debounceKey) {
+            pendingBaselines.remove(debounceKey)
+            if (active == baseline) {
+                clearSavingIfIdle()
+                return@run
+            }
             try {
                 repository.setParentalService(apiKey, profileId, serviceId, active)
+                if (!isCurrentProfile(profileId)) return@run
                 markSaved()
-                _events.tryEmit(
-                    UiEvent.ShowSnackbar(
-                        message = "Layanan $title ${if (active) "diblokir" else "diizinkan"}",
-                        actionLabel = "Urungkan",
-                        onAction = { toggleParentalService(serviceId, !active, title) },
-                    ),
-                )
-            } catch (e: NextDnsException) {
-                _uiState.update { it.copy(parentalControl = it.parentalControl.copy(services = prevMap)) }
-                markError(e.userMessage)
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah"))
+                if (!fromUndo) {
+                    _events.tryEmit(
+                        UiEvent.ShowSnackbar(
+                            message = "Layanan $title ${if (active) "diblokir" else "diizinkan"}",
+                            actionLabel = "Urungkan",
+                            onAction = { toggleParentalService(serviceId, baseline, title, fromUndo = true) },
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
-                _uiState.update { it.copy(parentalControl = it.parentalControl.copy(services = prevMap)) }
-                markError("Gagal disimpan — setelan tidak berubah")
+                if (!isCurrentProfile(profileId)) return@run
+                applyParentalServiceInMemory(serviceId, baseline)
+                markError()
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal disimpan — setelan tidak berubah"))
             }
         }
@@ -549,14 +660,14 @@ class MainViewModel(
         scope.launch {
             try {
                 repository.patchRecreation(apiKey, profileId, nextRec)
+                if (!isCurrentProfile(profileId)) return@launch
                 markSaved()
-            } catch (e: NextDnsException) {
-                _uiState.update { it.copy(parentalControl = it.parentalControl.copy(recreation = prevRec)) }
-                markError(e.userMessage)
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menyimpan jadwal rekreasi"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(parentalControl = it.parentalControl.copy(recreation = prevRec)) }
-                markError("Gagal disimpan — setelan tidak berubah")
+                markError()
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal menyimpan jadwal rekreasi"))
             }
         }
@@ -572,14 +683,15 @@ class MainViewModel(
         scope.launch {
             try {
                 repository.patchLogMetadata(apiKey, profileId, retention = retentionSeconds)
+                if (!isCurrentProfile(profileId)) return@launch
                 markSaved()
-            } catch (e: NextDnsException) {
-                _uiState.update { it.copy(settings = it.settings.copy(logRetention = prev)) }
-                markError(e.userMessage)
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menyimpan retensi log"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(settings = it.settings.copy(logRetention = prev)) }
-                markError("Gagal disimpan — setelan tidak berubah")
+                markError()
+                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menyimpan retensi log"))
             }
         }
     }
@@ -594,20 +706,21 @@ class MainViewModel(
         scope.launch {
             try {
                 repository.patchLogMetadata(apiKey, profileId, location = location)
+                if (!isCurrentProfile(profileId)) return@launch
                 markSaved()
-            } catch (e: NextDnsException) {
-                _uiState.update { it.copy(settings = it.settings.copy(logLocation = prev)) }
-                markError(e.userMessage)
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menyimpan lokasi penyimpanan log"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(settings = it.settings.copy(logLocation = prev)) }
-                markError("Gagal disimpan — setelan tidak berubah")
+                markError()
+                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menyimpan lokasi penyimpanan log"))
             }
         }
     }
 
     /**
-     * Applies balanced Safe Preset values across Security, Privacy, and Parental Control.
+     * Applies balanced Safe Preset values across Security, Privacy, Parental Control, and Settings.
      */
     fun applySafePreset() {
         val apiKey = currentApiKey ?: return
@@ -615,10 +728,12 @@ class MainViewModel(
         val prevSec = _uiState.value.security
         val prevPriv = _uiState.value.privacy
         val prevPar = _uiState.value.parentalControl
+        val prevSet = _uiState.value.settings
 
         val securityUpdates = linkedMapOf<String, Boolean>()
         val privacyUpdates = linkedMapOf<String, Boolean>()
         val parentalUpdates = linkedMapOf<String, Boolean>()
+        val settingsUpdates = linkedMapOf<String, Boolean>()
 
         for (feat in _uiState.value.catalog.features) {
             val preset = feat.safePresetValue ?: continue
@@ -626,6 +741,7 @@ class MainViewModel(
                 "security" -> securityUpdates[feat.key] = preset
                 "privacy" -> privacyUpdates[feat.key] = preset
                 "parentalControl" -> parentalUpdates[feat.key] = preset
+                "settings" -> settingsUpdates[feat.key] = preset
             }
         }
 
@@ -636,6 +752,7 @@ class MainViewModel(
                 parentalControl = it.parentalControl.copy(
                     boolToggles = it.parentalControl.boolToggles + parentalUpdates,
                 ),
+                settings = it.settings.copy(boolToggles = it.settings.boolToggles + settingsUpdates),
             )
         }
         markSaving()
@@ -651,28 +768,40 @@ class MainViewModel(
                 if (parentalUpdates.isNotEmpty()) {
                     repository.patchParentalControl(apiKey, profileId, parentalUpdates)
                 }
+                for ((key, value) in settingsUpdates) {
+                    repository.patchSettingsKey(apiKey, profileId, key, value)
+                }
+                if (!isCurrentProfile(profileId)) return@launch
                 markSaved("Setelan Aman diterapkan")
                 _events.tryEmit(UiEvent.ShowSnackbar("Setelan Aman Bawaan berhasil diterapkan"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: NextDnsException) {
+                if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update {
                     it.copy(
                         security = prevSec,
                         privacy = prevPriv,
                         parentalControl = prevPar,
+                        settings = prevSet,
                     )
                 }
-                markError(e.userMessage)
+                markError()
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal menerapkan Setelan Aman (${e.userMessage})"))
+                loadAllForActiveProfile()
             } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update {
                     it.copy(
                         security = prevSec,
                         privacy = prevPriv,
                         parentalControl = prevPar,
+                        settings = prevSet,
                     )
                 }
-                markError("Gagal disimpan — setelan tidak berubah")
+                markError()
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal menerapkan Setelan Aman"))
+                loadAllForActiveProfile()
             }
         }
     }
@@ -684,31 +813,48 @@ class MainViewModel(
             return
         }
         val domain = normalizeDomainInput(rawDomain)
+        addDomainInternal(type = type, domain = domain, active = true, onDuplicateError = onValidationError)
+    }
+
+    private fun addDomainInternal(
+        type: DomainListType,
+        domain: String,
+        active: Boolean,
+        onDuplicateError: (String) -> Unit = {},
+    ) {
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
 
         val existing = domainListFor(type)
         if (existing.any { it.id.equals(domain, ignoreCase = true) }) {
-            onValidationError("$domain sudah ada di ${type.label}.")
+            onDuplicateError("$domain sudah ada di ${type.label}.")
             return
         }
 
-        val optimistic = listOf(DomainRule(id = domain, active = true)) + existing
+        val optimistic = listOf(DomainRule(id = domain, active = active)) + existing
         setDomainListFor(type, optimistic)
         markSaving()
 
         scope.launch {
             try {
                 repository.addDomain(apiKey, profileId, type, domain)
+                if (!active) {
+                    repository.patchDomainActive(apiKey, profileId, type, domain, false)
+                }
+                if (!isCurrentProfile(profileId)) return@launch
                 markSaved()
                 _events.tryEmit(UiEvent.ShowSnackbar("$domain ditambahkan ke ${type.label}"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: NextDnsException) {
-                setDomainListFor(type, existing)
-                markError(e.userMessage)
+                if (!isCurrentProfile(profileId)) return@launch
+                setDomainListFor(type, domainListFor(type).filterNot { it.id.equals(domain, ignoreCase = true) })
+                markError()
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal menambah domain: ${e.userMessage}"))
             } catch (_: Exception) {
-                setDomainListFor(type, existing)
-                markError("Gagal disimpan — setelan tidak berubah")
+                if (!isCurrentProfile(profileId)) return@launch
+                setDomainListFor(type, domainListFor(type).filterNot { it.id.equals(domain, ignoreCase = true) })
+                markError()
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal menambah domain"))
             }
         }
@@ -717,22 +863,30 @@ class MainViewModel(
     fun toggleDomainActive(type: DomainListType, domain: String, active: Boolean) {
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
-        val existing = domainListFor(type)
-        val updated = existing.map { if (it.id == domain) it.copy(active = active) else it }
-        setDomainListFor(type, updated)
+        val debounceKey = "$profileId:${type.endpointSegment}:$domain"
+        val baseline = pendingBaselines.getOrPut(debounceKey) {
+            domainListFor(type).firstOrNull { it.id == domain }?.active ?: true
+        }
+
+        applyDomainActiveInMemory(type, domain, active)
         markSaving()
 
-        debouncer.run("$profileId:${type.endpointSegment}:$domain") {
+        debouncer.run(debounceKey) {
+            pendingBaselines.remove(debounceKey)
+            if (active == baseline) {
+                clearSavingIfIdle()
+                return@run
+            }
             try {
                 repository.patchDomainActive(apiKey, profileId, type, domain, active)
+                if (!isCurrentProfile(profileId)) return@run
                 markSaved()
-            } catch (e: NextDnsException) {
-                setDomainListFor(type, existing)
-                markError(e.userMessage)
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal mengubah status $domain"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
-                setDomainListFor(type, existing)
-                markError("Gagal disimpan — setelan tidak berubah")
+                if (!isCurrentProfile(profileId)) return@run
+                applyDomainActiveInMemory(type, domain, baseline)
+                markError()
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal mengubah status $domain"))
             }
         }
@@ -742,28 +896,42 @@ class MainViewModel(
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
         val existing = domainListFor(type)
-        val updated = existing.filterNot { it.id == domain }
-        setDomainListFor(type, updated)
+        val removedIndex = existing.indexOfFirst { it.id == domain }
+        val removedRule = existing.getOrNull(removedIndex) ?: return
+
+        setDomainListFor(type, existing.filterNot { it.id == domain })
         markSaving()
 
         scope.launch {
             try {
                 repository.deleteDomain(apiKey, profileId, type, domain)
+                if (!isCurrentProfile(profileId)) return@launch
                 markSaved()
                 _events.tryEmit(
                     UiEvent.ShowSnackbar(
                         message = "$domain dihapus dari ${type.label}",
                         actionLabel = "Urungkan",
-                        onAction = { addDomain(type, domain) },
+                        onAction = {
+                            addDomainInternal(
+                                type = type,
+                                domain = removedRule.id,
+                                active = removedRule.active,
+                            )
+                        },
                     ),
                 )
-            } catch (e: NextDnsException) {
-                setDomainListFor(type, existing)
-                markError(e.userMessage)
-                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menghapus $domain"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
-                setDomainListFor(type, existing)
-                markError("Gagal disimpan — setelan tidak berubah")
+                if (!isCurrentProfile(profileId)) return@launch
+                val current = domainListFor(type)
+                if (current.none { it.id == removedRule.id }) {
+                    val restored = current.toMutableList().apply {
+                        add(removedIndex.coerceIn(0, size), removedRule)
+                    }
+                    setDomainListFor(type, restored)
+                }
+                markError()
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal menghapus $domain"))
             }
         }
@@ -795,8 +963,12 @@ class MainViewModel(
                     status = state.logStatusFilter.apiValue,
                     search = state.logSearchQuery,
                 )
-                val analytics = runCatching { repository.getAnalyticsSummary(apiKey, profileId) }
-                    .getOrDefault(_uiState.value.analytics)
+                val analytics = runCatchingCancellable {
+                    repository.getAnalyticsSummary(apiKey, profileId)
+                }.getOrDefault(_uiState.value.analytics)
+
+                if (!isCurrentProfile(profileId)) return@launch
+
                 _uiState.update {
                     it.copy(
                         isLoadingLogs = false,
@@ -805,10 +977,14 @@ class MainViewModel(
                         analytics = analytics,
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: NextDnsException) {
+                if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isLoadingLogs = false) }
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal memuat log: ${e.userMessage}"))
             } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isLoadingLogs = false) }
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal memuat log kueri DNS"))
             }
@@ -832,6 +1008,7 @@ class MainViewModel(
                     search = state.logSearchQuery,
                     cursor = cursor,
                 )
+                if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update {
                     it.copy(
                         isLoadingMoreLogs = false,
@@ -839,12 +1016,26 @@ class MainViewModel(
                         nextCursor = page.nextCursor,
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: NextDnsException) {
+                if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isLoadingMoreLogs = false) }
                 _events.tryEmit(UiEvent.ShowSnackbar("Gagal memuat halaman log berikutnya: ${e.userMessage}"))
             } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isLoadingMoreLogs = false) }
             }
+        }
+    }
+
+    private suspend inline fun <T> runCatchingCancellable(block: () -> T): Result<T> {
+        return try {
+            Result.success(block())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
         }
     }
 
@@ -859,6 +1050,45 @@ class MainViewModel(
                 DomainListType.DENYLIST -> it.copy(denylist = rules)
                 DomainListType.ALLOWLIST -> it.copy(allowlist = rules)
             }
+        }
+    }
+
+    private fun applyDomainActiveInMemory(type: DomainListType, domain: String, active: Boolean) {
+        setDomainListFor(
+            type,
+            domainListFor(type).map { if (it.id == domain) it.copy(active = active) else it },
+        )
+    }
+
+    private fun applyBlocklistInMemory(blocklistId: String, enabled: Boolean) {
+        _uiState.update { state ->
+            val current = state.privacy.activeBlocklistIds
+            val next = if (enabled) current + blocklistId else current - blocklistId
+            state.copy(privacy = state.privacy.copy(activeBlocklistIds = next))
+        }
+    }
+
+    private fun applyNativeInMemory(nativeId: String, enabled: Boolean) {
+        _uiState.update { state ->
+            val current = state.privacy.activeNativeIds
+            val next = if (enabled) current + nativeId else current - nativeId
+            state.copy(privacy = state.privacy.copy(activeNativeIds = next))
+        }
+    }
+
+    private fun applyParentalCategoryInMemory(categoryId: String, active: Boolean) {
+        _uiState.update { state ->
+            val current = state.parentalControl.categories
+            val next = if (active) current + (categoryId to true) else current - categoryId
+            state.copy(parentalControl = state.parentalControl.copy(categories = next))
+        }
+    }
+
+    private fun applyParentalServiceInMemory(serviceId: String, active: Boolean) {
+        _uiState.update { state ->
+            val current = state.parentalControl.services
+            val next = if (active) current + (serviceId to true) else current - serviceId
+            state.copy(parentalControl = state.parentalControl.copy(services = next))
         }
     }
 
@@ -892,6 +1122,14 @@ class MainViewModel(
         _uiState.update { it.copy(syncStatus = SyncStatus.Saving) }
     }
 
+    private fun clearSavingIfIdle() {
+        if (pendingBaselines.isEmpty()) {
+            _uiState.update {
+                if (it.syncStatus is SyncStatus.Saving) it.copy(syncStatus = SyncStatus.Idle) else it
+            }
+        }
+    }
+
     private fun markSaved(label: String = "Tersimpan") {
         syncClearJob?.cancel()
         _uiState.update { it.copy(syncStatus = SyncStatus.Saved(label)) }
@@ -903,7 +1141,7 @@ class MainViewModel(
         }
     }
 
-    private fun markError(message: String) {
+    private fun markError() {
         syncClearJob?.cancel()
         _uiState.update {
             it.copy(syncStatus = SyncStatus.Error("Gagal disimpan — setelan tidak berubah"))
@@ -916,8 +1154,27 @@ class MainViewModel(
         }
     }
 
+    override fun onCleared() {
+        dispose()
+        super.onCleared()
+    }
+
     fun dispose() {
         debouncer.cancelAll()
+        pendingBaselines.clear()
         scope.cancel()
+    }
+
+    class Factory(private val appContext: Context) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            val catalog = FeatureCatalog.loadFromAssets(appContext)
+            return MainViewModel(
+                repository = NextDnsApiClient(),
+                keyStore = AndroidKeystoreApiKeyStore(appContext),
+                prefsStore = SharedPreferencesStore(appContext),
+                catalog = catalog,
+            ) as T
+        }
     }
 }

@@ -1,7 +1,5 @@
 package id.ridhozahrann.nextdns.ui.components
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,12 +8,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,11 +28,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.core.util.copyTextToClipboard
+import id.ridhozahrann.nextdns.core.util.openNetworkSettings
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,13 +44,13 @@ fun ProfileSwitcherSheet(
     onCopyHostname: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -110,7 +110,11 @@ fun ProfileSwitcherSheet(
                         trailingContent = {
                             IconButton(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(profile.privateDnsHostname))
+                                    copyTextToClipboard(
+                                        context,
+                                        "Private DNS Hostname",
+                                        profile.privateDnsHostname,
+                                    )
                                     onCopyHostname(profile.privateDnsHostname)
                                 },
                             ) {
@@ -133,15 +137,9 @@ fun ProfileSwitcherSheet(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
-                            }
-                        },
-                    ) {
+                    OutlinedButton(onClick = { openNetworkSettings(context) }) {
                         Icon(
-                            Icons.Rounded.OpenInNew,
+                            Icons.AutoMirrored.Rounded.OpenInNew,
                             contentDescription = null,
                             modifier = Modifier.padding(end = 6.dp),
                         )

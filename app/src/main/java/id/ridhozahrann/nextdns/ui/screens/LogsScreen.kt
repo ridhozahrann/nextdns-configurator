@@ -368,33 +368,35 @@ private fun LogEntryCard(
                 }
             },
             trailingContent = {
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "Aksi cepat domain",
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Izinkan di Allowlist") },
-                            leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onQuickAddDomain(DomainListType.ALLOWLIST, entry.domain)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Blokir di Denylist") },
-                            leadingIcon = { Icon(Icons.Rounded.Block, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onQuickAddDomain(DomainListType.DENYLIST, entry.domain)
-                            },
-                        )
+                if (entry.domain.isNotBlank() && entry.domain != "-") {
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "Aksi cepat domain",
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Izinkan di Allowlist") },
+                                leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onQuickAddDomain(DomainListType.ALLOWLIST, entry.domain)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Blokir di Denylist") },
+                                leadingIcon = { Icon(Icons.Rounded.Block, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onQuickAddDomain(DomainListType.DENYLIST, entry.domain)
+                                },
+                            )
+                        }
                     }
                 }
             },

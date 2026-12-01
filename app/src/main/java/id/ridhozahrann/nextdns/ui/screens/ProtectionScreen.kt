@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.FamilyRestroom
@@ -54,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.core.util.formatUnknownApiKey
 import id.ridhozahrann.nextdns.data.model.CatalogOption
 import id.ridhozahrann.nextdns.data.model.FeatureMetadata
 import id.ridhozahrann.nextdns.data.model.RecreationWindow
@@ -127,12 +130,12 @@ fun ProtectionScreen(
             )
         }
 
-        if (state.isLoadingConfig && state.security.boolToggles.isEmpty()) {
+        if (!state.hasLoadedProfileData && state.isLoadingConfig) {
             SkeletonList(count = 4)
             return@Column
         }
 
-        if (!state.configError.isNullOrBlank() && state.security.boolToggles.isEmpty()) {
+        if (!state.hasLoadedProfileData && !state.configError.isNullOrBlank()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -368,6 +371,20 @@ private fun PrivacyTab(
         }
 
         if (state.isAdvancedMode) {
+            val catalogBlocklistIds = state.catalog.blocklists.map { it.id }.toSet()
+            val extraBlocklists = state.privacy.activeBlocklistIds
+                .filterNot { it in catalogBlocklistIds }
+                .sorted()
+                .map { id ->
+                    CatalogOption(
+                        id = id,
+                        name = formatUnknownApiKey(id),
+                        description = "Daftar blokir aktif dari akun NextDNS (ID: $id).",
+                        impact = "Terdeteksi otomatis dari profil Anda.",
+                    )
+                }
+            val allBlocklists = state.catalog.blocklists + extraBlocklists
+
             item {
                 Text(
                     text = "Daftar Blokir Iklan & Pelacak (Blocklists)",
@@ -376,8 +393,8 @@ private fun PrivacyTab(
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
-            items(state.catalog.blocklists.size, key = { "bl_${state.catalog.blocklists[it].id}" }) { idx ->
-                val item = state.catalog.blocklists[idx]
+            items(allBlocklists.size, key = { "bl_${allBlocklists[it].id}" }) { idx ->
+                val item = allBlocklists[idx]
                 val active = item.id in state.privacy.activeBlocklistIds
                 CatalogOptionToggleCard(
                     option = item,
@@ -386,7 +403,21 @@ private fun PrivacyTab(
                 )
             }
 
-            val natives = state.catalog.natives.filter { state.showBetaFeatures || !it.isBeta }
+            val catalogNativeIds = state.catalog.natives.map { it.id }.toSet()
+            val extraNatives = state.privacy.activeNativeIds
+                .filterNot { it in catalogNativeIds }
+                .sorted()
+                .map { id ->
+                    CatalogOption(
+                        id = id,
+                        name = formatUnknownApiKey(id),
+                        description = "Proteksi telemetri aktif dari akun NextDNS (ID: $id).",
+                        impact = "Terdeteksi otomatis dari profil Anda.",
+                    )
+                }
+            val natives = (state.catalog.natives + extraNatives)
+                .filter { state.showBetaFeatures || !it.isBeta }
+
             item {
                 Text(
                     text = "Proteksi Pelacakan Bawaan (Native Tracking)",
@@ -483,10 +514,48 @@ private fun ParentalTab(
         )
     }
 
-    val filteredServices = remember(state.catalog.parentalServices, serviceQuery) {
+    val catalogCategoryIds = remember(state.catalog.parentalCategories) {
+        state.catalog.parentalCategories.map { it.id }.toSet()
+    }
+    val allCategories = remember(state.catalog.parentalCategories, state.parentalControl.categories) {
+        val extras = state.parentalControl.categories
+            .filter { (id, active) -> active && id !in catalogCategoryIds }
+            .keys
+            .sorted()
+            .map { id ->
+                CatalogOption(
+                    id = id,
+                    name = formatUnknownApiKey(id),
+                    description = "Kategori aktif dari akun NextDNS (ID: $id).",
+                    impact = "Terdeteksi otomatis dari profil Anda.",
+                )
+            }
+        state.catalog.parentalCategories + extras
+    }
+
+    val catalogServiceIds = remember(state.catalog.parentalServices) {
+        state.catalog.parentalServices.map { it.id }.toSet()
+    }
+    val allServices = remember(state.catalog.parentalServices, state.parentalControl.services) {
+        val extras = state.parentalControl.services
+            .filter { (id, active) -> active && id !in catalogServiceIds }
+            .keys
+            .sorted()
+            .map { id ->
+                CatalogOption(
+                    id = id,
+                    name = formatUnknownApiKey(id),
+                    description = "Layanan aktif dari akun NextDNS.",
+                    impact = "Akses ke layanan $id diblokir.",
+                )
+            }
+        state.catalog.parentalServices + extras
+    }
+
+    val filteredServices = remember(allServices, serviceQuery) {
         val q = serviceQuery.trim()
-        if (q.isEmpty()) state.catalog.parentalServices
-        else state.catalog.parentalServices.filter {
+        if (q.isEmpty()) allServices
+        else allServices.filter {
             it.name.contains(q, ignoreCase = true) || it.id.contains(q, ignoreCase = true)
         }
     }
@@ -531,7 +600,7 @@ private fun ParentalTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    state.catalog.parentalCategories.forEach { cat ->
+                    allCategories.forEach { cat ->
                         val active = state.parentalControl.categories[cat.id] == true
                         FilterChip(
                             selected = active,
@@ -712,19 +781,24 @@ private fun RecreationTimeDialog(
     val startPicker = rememberTimePickerState(initialHour = sH, initialMinute = sM, is24Hour = true)
     val endPicker = rememberTimePickerState(initialHour = eH, initialMinute = eM, is24Hour = true)
     var editingStart by remember { mutableStateOf(true) }
+    var timeValidationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Jadwal Bebas — $dayLabel") },
         text = {
             Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = editingStart,
-                        onClick = { editingStart = true },
+                        onClick = {
+                            editingStart = true
+                            timeValidationError = null
+                        },
                         label = {
                             Text(
                                 String.format(
@@ -738,7 +812,10 @@ private fun RecreationTimeDialog(
                     )
                     FilterChip(
                         selected = !editingStart,
-                        onClick = { editingStart = false },
+                        onClick = {
+                            editingStart = false
+                            timeValidationError = null
+                        },
                         label = {
                             Text(
                                 String.format(
@@ -757,6 +834,13 @@ private fun RecreationTimeDialog(
                 } else {
                     TimePicker(state = endPicker)
                 }
+                timeValidationError?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         },
         confirmButton = {
@@ -764,6 +848,10 @@ private fun RecreationTimeDialog(
                 onClick = {
                     val startStr = String.format(Locale.US, "%02d:%02d", startPicker.hour, startPicker.minute)
                     val endStr = String.format(Locale.US, "%02d:%02d", endPicker.hour, endPicker.minute)
+                    if (startStr == endStr) {
+                        timeValidationError = "Jam mulai dan selesai tidak boleh sama."
+                        return@Button
+                    }
                     onSave(RecreationWindow(start = startStr, end = endStr))
                 },
             ) {

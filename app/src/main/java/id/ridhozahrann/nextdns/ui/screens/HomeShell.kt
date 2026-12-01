@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Rule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
@@ -60,7 +60,7 @@ private data class NavDestination(
 
 private val destinations = listOf(
     NavDestination("Perlindungan", Icons.Rounded.Shield),
-    NavDestination("Daftar", Icons.Rounded.Rule),
+    NavDestination("Daftar", Icons.AutoMirrored.Rounded.Rule),
     NavDestination("Log", Icons.Rounded.History),
     NavDestination("Setelan", Icons.Rounded.Settings),
 )
@@ -242,6 +242,7 @@ fun HomeShell(
                             )
                             3 -> SettingsScreen(
                                 state = state,
+                                onRefresh = viewModel::refreshProfileData,
                                 onToggleSectionBool = { sec, k, v, t ->
                                     viewModel.toggleSectionBoolean(sec, k, v, t)
                                 },

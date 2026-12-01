@@ -129,7 +129,12 @@ class NextDnsApiClient(
         val b = encodeSegment(blocklistId)
         if (enabled) {
             val body = buildJsonObject { put("id", blocklistId) }
-            executeJson(apiKey, "POST", "/profiles/$p/privacy/blocklists", body)
+            try {
+                executeJson(apiKey, "POST", "/profiles/$p/privacy/blocklists", body)
+            } catch (e: NextDnsException) {
+                if (e.statusCode == 400 && e.errorCode == "duplicate") return
+                throw e
+            }
         } else {
             executeJson(apiKey, "DELETE", "/profiles/$p/privacy/blocklists/$b")
         }
@@ -145,7 +150,12 @@ class NextDnsApiClient(
         val n = encodeSegment(nativeId)
         if (enabled) {
             val body = buildJsonObject { put("id", nativeId) }
-            executeJson(apiKey, "POST", "/profiles/$p/privacy/natives", body)
+            try {
+                executeJson(apiKey, "POST", "/profiles/$p/privacy/natives", body)
+            } catch (e: NextDnsException) {
+                if (e.statusCode == 400 && e.errorCode == "duplicate") return
+                throw e
+            }
         } else {
             executeJson(apiKey, "DELETE", "/profiles/$p/privacy/natives/$n")
         }
@@ -195,11 +205,25 @@ class NextDnsApiClient(
         val p = encodeSegment(profileId)
         val encodedItem = encodeSegment(itemId)
         if (active) {
-            val body = buildJsonObject {
+            val postBody = buildJsonObject {
                 put("id", itemId)
                 put("active", true)
             }
-            executeJson(apiKey, "POST", "/profiles/$p/parentalControl/$subPath", body)
+            try {
+                executeJson(apiKey, "POST", "/profiles/$p/parentalControl/$subPath", postBody)
+            } catch (e: NextDnsException) {
+                if (e.statusCode == 400) {
+                    val patchBody = buildJsonObject { put("active", true) }
+                    executeJson(
+                        apiKey,
+                        "PATCH",
+                        "/profiles/$p/parentalControl/$subPath/$encodedItem",
+                        patchBody,
+                    )
+                } else {
+                    throw e
+                }
+            }
         } else {
             executeJson(apiKey, "DELETE", "/profiles/$p/parentalControl/$subPath/$encodedItem")
         }
@@ -311,6 +335,11 @@ class NextDnsApiClient(
                 val body = buildJsonObject {
                     putJsonObject("drop") { put(dropKey, value) }
                 }
+                executeJson(apiKey, "PATCH", "/profiles/$p/settings/logs", body)
+            }
+            key.startsWith("logs.") -> {
+                val subKey = key.removePrefix("logs.")
+                val body = buildJsonObject { put(subKey, value) }
                 executeJson(apiKey, "PATCH", "/profiles/$p/settings/logs", body)
             }
             key.startsWith("blockPage.") -> {
@@ -472,7 +501,7 @@ class NextDnsApiClient(
                     lastException = err
                     if (err.isRetryable && attempt < maxAttempts) {
                         val retryAfterHeader = response.header("Retry-After")?.toLongOrNull()
-                        retryDelayMs = if (retryAfterHeader != null && retryAfterHeader in 1..10) {
+                        retryDelayMs = if (retryAfterHeader != null && retryAfterHeader in 0..10) {
                             retryAfterHeader * 1000L
                         } else {
                             800L * attempt

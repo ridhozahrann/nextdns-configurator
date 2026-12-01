@@ -1,7 +1,5 @@
 package id.ridhozahrann.nextdns.ui.screens
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,15 +11,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Logout
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +32,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,17 +40,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
+import id.ridhozahrann.nextdns.core.util.copyTextToClipboard
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
+import id.ridhozahrann.nextdns.core.util.openNetworkSettings
 import id.ridhozahrann.nextdns.ui.components.ConfirmChangeDialog
 import id.ridhozahrann.nextdns.ui.components.DynamicFallbackSection
 import id.ridhozahrann.nextdns.ui.components.FeatureToggleCard
+import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 
 private val retentionOptions = listOf(
@@ -71,9 +72,11 @@ private val locationOptions = listOf(
     "gb" to "Inggris (GB)",
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     state: AppUiState,
+    onRefresh: () -> Unit,
     onToggleSectionBool: (section: String, key: String, newValue: Boolean, title: String) -> Unit,
     onUpdateRetention: (Int) -> Unit,
     onUpdateLocation: (String) -> Unit,
@@ -84,7 +87,6 @@ fun SettingsScreen(
     onCopyHostname: (String) -> Unit,
     onLogout: () -> Unit,
 ) {
-    val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
 
     var showSafePresetConfirm by remember { mutableStateOf(false) }
@@ -119,6 +121,11 @@ fun SettingsScreen(
         )
     }
 
+    if (!state.hasLoadedProfileData && state.isLoadingConfig) {
+        SkeletonList(count = 4)
+        return
+    }
+
     val allSettings = state.catalog.featuresForSection("settings")
     val visibleSettings = allSettings.filter { meta ->
         (state.isAdvancedMode || meta.isSimple) && (state.showBetaFeatures || !meta.isBeta)
@@ -129,262 +136,266 @@ fun SettingsScreen(
         emptyList()
     }
 
-    LazyColumn(
+    PullToRefreshBox(
+        isRefreshing = state.isLoadingConfig,
+        onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        state.activeProfile?.let { profile ->
-            item {
-                OutlinedCard(shape = RoundedCornerShape(16.dp)) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            state.activeProfile?.let { profile ->
+                item {
+                    OutlinedCard(shape = RoundedCornerShape(16.dp)) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Icon(Icons.Rounded.Dns, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text(
-                                text = "Private DNS Perangkat",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        Text(
-                            text = "Aplikasi ini mengatur profil cloud NextDNS. Untuk mengaktifkan DNS di Android ini, masukkan hostname berikut di Setelan Jaringan > DNS Pribadi:",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = profile.privateDnsHostname,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = {
-                                    clipboard.setText(AnnotatedString(profile.privateDnsHostname))
-                                    onCopyHostname(profile.privateDnsHostname)
-                                },
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                                Text("Salin")
+                                Icon(Icons.Rounded.Dns, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    text = "Private DNS Perangkat",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
-                            OutlinedButton(
-                                onClick = {
-                                    runCatching {
-                                        context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
-                                    }
-                                },
-                            ) {
-                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                                Text("Setelan HP")
+                            Text(
+                                text = "Aplikasi ini mengatur profil cloud NextDNS. Untuk mengaktifkan DNS di Android ini, masukkan hostname berikut di Setelan Jaringan > DNS Pribadi:",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = profile.privateDnsHostname,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        copyTextToClipboard(
+                                            context,
+                                            "Private DNS Hostname",
+                                            profile.privateDnsHostname,
+                                        )
+                                        onCopyHostname(profile.privateDnsHostname)
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                                    Text("Salin")
+                                }
+                                OutlinedButton(onClick = { openNetworkSettings(context) }) {
+                                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                                    Text("Setelan HP")
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        item {
-            Text(
-                text = "Setelan Profil NextDNS",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-
-        items(visibleSettings.size, key = { visibleSettings[it].key }) { idx ->
-            val meta = visibleSettings[idx]
-            FeatureToggleCard(
-                metadata = meta,
-                checked = state.settings.valueFor(meta.key),
-                onToggle = { newVal -> onToggleSectionBool("settings", meta.key, newVal, meta.title) },
-            )
-        }
-
-        if (state.isAdvancedMode) {
             item {
-                OutlinedCard(shape = RoundedCornerShape(16.dp)) {
-                    Column {
-                        Box {
+                Text(
+                    text = "Setelan Profil NextDNS",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            items(visibleSettings.size, key = { visibleSettings[it].key }) { idx ->
+                val meta = visibleSettings[idx]
+                FeatureToggleCard(
+                    metadata = meta,
+                    checked = state.settings.valueFor(meta.key),
+                    onToggle = { newVal -> onToggleSectionBool("settings", meta.key, newVal, meta.title) },
+                )
+            }
+
+            if (state.isAdvancedMode) {
+                item {
+                    OutlinedCard(shape = RoundedCornerShape(16.dp)) {
+                        Column {
                             ListItem(
                                 headlineContent = { Text("Masa Simpan Log (Retention)") },
                                 supportingContent = { Text(formatRetentionLabel(state.settings.logRetention)) },
                                 trailingContent = {
-                                    TextButton(onClick = { retentionMenuOpen = true }) {
-                                        Text("Ubah")
+                                    Box {
+                                        TextButton(onClick = { retentionMenuOpen = true }) {
+                                            Text("Ubah")
+                                        }
+                                        DropdownMenu(
+                                            expanded = retentionMenuOpen,
+                                            onDismissRequest = { retentionMenuOpen = false },
+                                        ) {
+                                            retentionOptions.forEach { (seconds, label) ->
+                                                DropdownMenuItem(
+                                                    text = { Text(label) },
+                                                    onClick = {
+                                                        retentionMenuOpen = false
+                                                        onUpdateRetention(seconds)
+                                                    },
+                                                )
+                                            }
+                                        }
                                     }
                                 },
                             )
-                            DropdownMenu(
-                                expanded = retentionMenuOpen,
-                                onDismissRequest = { retentionMenuOpen = false },
-                            ) {
-                                retentionOptions.forEach { (seconds, label) ->
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        onClick = {
-                                            retentionMenuOpen = false
-                                            onUpdateRetention(seconds)
-                                        },
-                                    )
-                                }
-                            }
-                        }
 
-                        Box {
                             ListItem(
                                 headlineContent = { Text("Lokasi Server Penyimpanan Log") },
                                 supportingContent = { Text(formatLocationLabel(state.settings.logLocation)) },
                                 trailingContent = {
-                                    TextButton(onClick = { locationMenuOpen = true }) {
-                                        Text("Ubah")
+                                    Box {
+                                        TextButton(onClick = { locationMenuOpen = true }) {
+                                            Text("Ubah")
+                                        }
+                                        DropdownMenu(
+                                            expanded = locationMenuOpen,
+                                            onDismissRequest = { locationMenuOpen = false },
+                                        ) {
+                                            locationOptions.forEach { (code, label) ->
+                                                DropdownMenuItem(
+                                                    text = { Text(label) },
+                                                    onClick = {
+                                                        locationMenuOpen = false
+                                                        onUpdateLocation(code)
+                                                    },
+                                                )
+                                            }
+                                        }
                                     }
                                 },
                             )
-                            DropdownMenu(
-                                expanded = locationMenuOpen,
-                                onDismissRequest = { locationMenuOpen = false },
-                            ) {
-                                locationOptions.forEach { (code, label) ->
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        onClick = {
-                                            locationMenuOpen = false
-                                            onUpdateLocation(code)
-                                        },
-                                    )
-                                }
-                            }
                         }
                     }
                 }
             }
-        }
 
-        if (unknownKeys.isNotEmpty()) {
+            if (unknownKeys.isNotEmpty()) {
+                item {
+                    DynamicFallbackSection(
+                        unknownKeys = unknownKeys,
+                        valueProvider = { state.settings.valueFor(it) },
+                        onToggle = { k, v, t -> onToggleSectionBool("settings", k, v, t) },
+                    )
+                }
+            }
+
             item {
-                DynamicFallbackSection(
-                    unknownKeys = unknownKeys,
-                    valueProvider = { state.settings.valueFor(it) },
-                    onToggle = { k, v, t -> onToggleSectionBool("settings", k, v, t) },
-                )
-            }
-        }
-
-        item {
-            OutlinedCard(shape = RoundedCornerShape(16.dp)) {
-                ListItem(
-                    headlineContent = {
-                        Text("Setelan Aman Bawaan (Safe Preset)", fontWeight = FontWeight.SemiBold)
-                    },
-                    supportingContent = {
-                        Text("Kembalikan profil ke konfigurasi yang seimbang apabila akses terasa terlalu ketat.")
-                    },
-                    leadingContent = {
-                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    },
-                    trailingContent = {
-                        Button(onClick = { showSafePresetConfirm = true }) {
-                            Text("Pulihkan")
-                        }
-                    },
-                )
-            }
-        }
-
-        item {
-            Text(
-                text = "Preferensi Aplikasi & Akun",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
-
-        item {
-            OutlinedCard(shape = RoundedCornerShape(16.dp)) {
-                Column(modifier = Modifier.padding(bottom = 12.dp)) {
+                OutlinedCard(shape = RoundedCornerShape(16.dp)) {
                     ListItem(
-                        headlineContent = { Text("Mode Lanjutan (Advanced Mode)") },
+                        headlineContent = {
+                            Text("Setelan Aman Bawaan (Safe Preset)", fontWeight = FontWeight.SemiBold)
+                        },
                         supportingContent = {
-                            Text("Menampilkan seluruh kategori teknis, daftar blocklist, jadwal rekreasi, dan retensi log.")
+                            Text("Kembalikan profil ke konfigurasi yang seimbang apabila akses terasa terlalu ketat.")
+                        },
+                        leadingContent = {
+                            Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         },
                         trailingContent = {
-                            Switch(
-                                checked = state.isAdvancedMode,
-                                onCheckedChange = onSetAdvancedMode,
-                            )
+                            Button(onClick = { showSafePresetConfirm = true }) {
+                                Text("Pulihkan")
+                            }
                         },
                     )
-                    ListItem(
-                        headlineContent = { Text("Tampilkan Fitur Beta & Eksperimental") },
-                        supportingContent = {
-                            Text("Menampilkan fitur berlabel BETA serta toggle baru yang terdeteksi otomatis dari API.")
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = state.showBetaFeatures,
-                                onCheckedChange = onSetShowBeta,
-                            )
-                        },
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = "Tema Tampilan (Material 3)",
-                            style = MaterialTheme.typography.bodyLarge,
+                }
+            }
+
+            item {
+                Text(
+                    text = "Preferensi Aplikasi & Akun",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+
+            item {
+                OutlinedCard(shape = RoundedCornerShape(16.dp)) {
+                    Column(modifier = Modifier.padding(bottom = 12.dp)) {
+                        ListItem(
+                            headlineContent = { Text("Mode Lanjutan (Advanced Mode)") },
+                            supportingContent = {
+                                Text("Menampilkan seluruh kategori teknis, daftar blocklist, jadwal rekreasi, dan retensi log.")
+                            },
+                            trailingContent = {
+                                Switch(
+                                    checked = state.isAdvancedMode,
+                                    onCheckedChange = onSetAdvancedMode,
+                                )
+                            },
                         )
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            AppThemeMode.entries.forEachIndexed { idx, mode ->
-                                SegmentedButton(
-                                    selected = state.themeMode == mode,
-                                    onClick = { onSetThemeMode(mode) },
-                                    shape = SegmentedButtonDefaults.itemShape(
-                                        index = idx,
-                                        count = AppThemeMode.entries.size,
-                                    ),
-                                ) {
-                                    Text(mode.label)
+                        ListItem(
+                            headlineContent = { Text("Tampilkan Fitur Beta & Eksperimental") },
+                            supportingContent = {
+                                Text("Menampilkan fitur berlabel BETA serta toggle baru yang terdeteksi otomatis dari API.")
+                            },
+                            trailingContent = {
+                                Switch(
+                                    checked = state.showBetaFeatures,
+                                    onCheckedChange = onSetShowBeta,
+                                )
+                            },
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "Tema Tampilan (Material 3)",
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                AppThemeMode.entries.forEachIndexed { idx, mode ->
+                                    SegmentedButton(
+                                        selected = state.themeMode == mode,
+                                        onClick = { onSetThemeMode(mode) },
+                                        shape = SegmentedButtonDefaults.itemShape(
+                                            index = idx,
+                                            count = AppThemeMode.entries.size,
+                                        ),
+                                    ) {
+                                        Text(mode.label)
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        item {
-            OutlinedCard(shape = RoundedCornerShape(16.dp)) {
-                ListItem(
-                    headlineContent = { Text("Kelola X-Api-Key") },
-                    supportingContent = {
-                        Text("Tersimpan terenkripsi di Android Keystore. Ganti atau hapus kunci kapan saja.")
-                    },
-                    leadingContent = {
-                        Icon(Icons.Rounded.Key, contentDescription = null)
-                    },
-                    trailingContent = {
-                        OutlinedButton(onClick = { showLogoutConfirm = true }) {
-                            Icon(
-                                Icons.Rounded.Logout,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(end = 6.dp),
-                            )
-                            Text("Ganti / Hapus", color = MaterialTheme.colorScheme.error)
-                        }
-                    },
-                )
+            item {
+                OutlinedCard(shape = RoundedCornerShape(16.dp)) {
+                    ListItem(
+                        headlineContent = { Text("Kelola X-Api-Key") },
+                        supportingContent = {
+                            Text("Tersimpan terenkripsi di Android Keystore. Ganti atau hapus kunci kapan saja.")
+                        },
+                        leadingContent = {
+                            Icon(Icons.Rounded.Key, contentDescription = null)
+                        },
+                        trailingContent = {
+                            OutlinedButton(onClick = { showLogoutConfirm = true }) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.Logout,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                )
+                                Text("Ganti / Hapus", color = MaterialTheme.colorScheme.error)
+                            }
+                        },
+                    )
+                }
             }
         }
     }
