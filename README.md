@@ -1,6 +1,6 @@
 # NextDNS Mobile Configurator (Material 3)
 
-A lightweight native Android app built with **Kotlin + Jetpack Compose (Material Design 3)** to manage [NextDNS](https://nextdns.io) profile configurations via the NextDNS REST API (`https://api.nextdns.io`) with an **Anti-Overthinking UX**.
+A lightweight native Android app built with **Kotlin + Jetpack Compose (Material Design 3)** to manage [NextDNS](https://nextdns.io) profile configurations via the NextDNS REST API (`https://api.nextdns.io`) with a clean, safe-by-default interface.
 
 Download the latest release APK (~1.6 MB R8-minified, Android 8.0+ / API 26+) on the [GitHub Releases](https://github.com/ridhozahrann/nextdns-configurator/releases/latest) page.
 
@@ -9,7 +9,7 @@ Download the latest release APK (~1.6 MB R8-minified, Android 8.0+ / API 26+) on
 ## Key Features
 
 - **Hardware-Backed API Key Security:** `X-Api-Key` is encrypted with **AES-256-GCM** via `AndroidKeyStore` and never written to logs.
-- **Anti-Overthinking UX:**
+- **Clear, Safe-by-Default UX:**
   - Every toggle includes plain-language descriptions, real-world internet connectivity impact notes, and risk badges (`Aman` / `Perlu Perhatian` / `Ketat`).
   - **Simple Mode (Default) vs. Advanced Mode:** Hide technical toggles for everyday users/family members, or unlock full granular controls in one tap.
   - **High-Impact Confirmation Dialogs:** Prompts before disabling core security protections or enabling broad category blocks.
