@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -65,6 +66,7 @@ import id.ridhozahrann.nextdns.ui.components.ConfirmChangeDialog
 import id.ridhozahrann.nextdns.ui.components.DynamicFallbackSection
 import id.ridhozahrann.nextdns.ui.components.FeatureToggleCard
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
+import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import java.util.Locale
 
@@ -256,8 +258,13 @@ private fun SecurityTab(
         emptyList()
     }
 
+    val listState = rememberLazyListState()
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalLazyScrollbar(listState),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -347,8 +354,13 @@ private fun PrivacyTab(
         emptyList()
     }
 
+    val listState = rememberLazyListState()
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalLazyScrollbar(listState),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -560,8 +572,13 @@ private fun ParentalTab(
         }
     }
 
+    val listState = rememberLazyListState()
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalLazyScrollbar(listState),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

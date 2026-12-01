@@ -144,3 +144,54 @@ fun formatRelativeSyncTime(
         }
     }
 }
+
+private val dotIllegalCharsRegex = Regex("[^a-zA-Z0-9 -]")
+private val multiSpaceRegex = Regex("\\s+")
+private val excessiveHyphensRegex = Regex("-{3,}")
+
+/**
+ * Formats an Android Private DNS (DNS-over-TLS) hostname according to NextDNS rules:
+ * - Allowed characters: a-z, A-Z, 0-9, and `-`
+ * - Spaces are encoded as `--` (e.g. "Pixel 8" -> "Pixel--8-<id>.dns.nextdns.io")
+ * - Label length stays within DNS 63-char limit.
+ */
+fun buildPrivateDnsHostname(profileId: String, deviceName: String?): String {
+    val cleanId = profileId.trim()
+    if (cleanId.isEmpty()) return ""
+    val raw = deviceName?.trim().orEmpty()
+    if (raw.isEmpty()) return "$cleanId.dns.nextdns.io"
+
+    val sanitized = raw
+        .replace(dotIllegalCharsRegex, "")
+        .replace(multiSpaceRegex, "--")
+        .replace(excessiveHyphensRegex, "--")
+        .trim('-')
+
+    if (sanitized.isEmpty()) return "$cleanId.dns.nextdns.io"
+    val maxPrefixLen = (63 - 1 - cleanId.length).coerceAtLeast(1)
+    val prefix = sanitized.take(maxPrefixLen).trimEnd('-')
+    if (prefix.isEmpty()) return "$cleanId.dns.nextdns.io"
+    return "$prefix-$cleanId.dns.nextdns.io"
+}
+
+/**
+ * Formats a NextDNS DNS-over-HTTPS URL with optional URL-encoded device name.
+ */
+fun buildDohUrl(profileId: String, deviceName: String?): String {
+    val cleanId = profileId.trim()
+    if (cleanId.isEmpty()) return ""
+    val raw = deviceName?.trim().orEmpty()
+    if (raw.isEmpty()) return "https://dns.nextdns.io/$cleanId"
+    val encoded = java.net.URLEncoder.encode(raw, "UTF-8").replace("+", "%20")
+    return "https://dns.nextdns.io/$cleanId/$encoded"
+}
+
+fun formatCompactCount(value: Long): String {
+    val abs = kotlin.math.abs(value)
+    return when {
+        abs >= 1_000_000L -> String.format(Locale.US, "%.1fjt", value / 1_000_000.0)
+        abs >= 10_000L -> String.format(Locale.US, "%.1frb", value / 1_000.0)
+        abs >= 1_000L -> String.format(Locale("id", "ID"), "%,d", value)
+        else -> value.toString()
+    }
+}

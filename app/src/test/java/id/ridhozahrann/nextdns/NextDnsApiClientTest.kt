@@ -199,4 +199,64 @@ class NextDnsApiClientTest {
         assertEquals("/profiles/abc123/allowlist/nextdns.io", patchReq.path)
         assertEquals("""{"active":true}""", patchReq.body.readUtf8())
     }
+
+    @Test
+    fun `profile CRUD sends POST, PATCH, and DELETE to official NextDNS profile endpoints`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"data":{"id":"xyz789"}}"""),
+        )
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        val created = client.createProfile("key", "HP Ridho")
+        assertEquals("xyz789", created.id)
+        assertEquals("HP Ridho", created.name)
+
+        client.renameProfile("key", "xyz789", "Pixel 8")
+        client.deleteProfile("key", "xyz789")
+
+        val postReq = server.takeRequest()
+        assertEquals("POST", postReq.method)
+        assertEquals("/profiles", postReq.path)
+        assertEquals("""{"name":"HP Ridho"}""", postReq.body.readUtf8())
+
+        val patchReq = server.takeRequest()
+        assertEquals("PATCH", patchReq.method)
+        assertEquals("/profiles/xyz789", patchReq.path)
+        assertEquals("""{"name":"Pixel 8"}""", patchReq.body.readUtf8())
+
+        val delReq = server.takeRequest()
+        assertEquals("DELETE", delReq.method)
+        assertEquals("/profiles/xyz789", delReq.path)
+    }
+
+    @Test
+    fun `getTopDomainsByReason passes status, reason, from, and device query params`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"data":[{"domain":"tracker.example.com","queries":1234}]}"""),
+        )
+
+        val domains = client.getTopDomainsByReason(
+            apiKey = "key",
+            profileId = "abc123",
+            reasonId = "blocklist:hagezi-multi-pro",
+            from = "-7d",
+            device = "dev42",
+        )
+
+        val req = server.takeRequest()
+        assertEquals("GET", req.method)
+        assertTrue(req.path!!.contains("/profiles/abc123/analytics/domains"))
+        assertTrue(req.path!!.contains("status=blocked"))
+        assertTrue(req.path!!.contains("reason=blocklist%3Ahagezi-multi-pro"))
+        assertTrue(req.path!!.contains("from=-7d"))
+        assertTrue(req.path!!.contains("device=dev42"))
+        assertEquals(1, domains.size)
+        assertEquals("tracker.example.com", domains.first().domain)
+        assertEquals(1234L, domains.first().queries)
+    }
 }

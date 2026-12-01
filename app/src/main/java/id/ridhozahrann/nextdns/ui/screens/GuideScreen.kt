@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -73,6 +74,7 @@ import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.guide.YokoffingToggleItem
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
+import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 
 private enum class GuideFilter(val label: String) {
@@ -254,6 +256,12 @@ fun GuideScreen(
         guide.allowlistPacks.filterNot { it.isEssential }
     }
 
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(selectedFilter) {
+        listState.scrollToItem(0)
+    }
+
     PullToRefreshBox(
         isRefreshing = state.isLoadingConfig || state.isSyncingGuide,
         onRefresh = {
@@ -263,7 +271,10 @@ fun GuideScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalLazyScrollbar(listState),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

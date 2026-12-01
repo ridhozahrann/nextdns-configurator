@@ -3,29 +3,36 @@ package id.ridhozahrann.nextdns.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -44,6 +51,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
+import id.ridhozahrann.nextdns.core.util.buildDohUrl
+import id.ridhozahrann.nextdns.core.util.buildPrivateDnsHostname
 import id.ridhozahrann.nextdns.core.util.copyTextToClipboard
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
@@ -52,6 +61,7 @@ import id.ridhozahrann.nextdns.ui.components.ConfirmChangeDialog
 import id.ridhozahrann.nextdns.ui.components.DynamicFallbackSection
 import id.ridhozahrann.nextdns.ui.components.FeatureToggleCard
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
+import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 
 private val retentionOptions = listOf(
@@ -72,7 +82,7 @@ private val locationOptions = listOf(
     "gb" to "Inggris (GB)",
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     state: AppUiState,
@@ -80,6 +90,7 @@ fun SettingsScreen(
     onToggleSectionBool: (section: String, key: String, newValue: Boolean, title: String) -> Unit,
     onUpdateRetention: (Int) -> Unit,
     onUpdateLocation: (String) -> Unit,
+    onSetDeviceName: (String) -> Unit,
     onSetAdvancedMode: (Boolean) -> Unit,
     onSetShowBeta: (Boolean) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
@@ -88,6 +99,7 @@ fun SettingsScreen(
     onLogout: () -> Unit,
 ) {
     val context = LocalContext.current
+    val listState = rememberLazyListState()
 
     var showSafePresetConfirm by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
@@ -142,12 +154,17 @@ fun SettingsScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalLazyScrollbar(listState),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             state.activeProfile?.let { profile ->
-                item {
+                val dotHostname = buildPrivateDnsHostname(profile.id, state.privateDnsDeviceName)
+                val dohUrl = buildDohUrl(profile.id, state.privateDnsDeviceName)
+                item(key = "private_dns_card") {
                     OutlinedCard(shape = RoundedCornerShape(16.dp)) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -165,29 +182,70 @@ fun SettingsScreen(
                                 )
                             }
                             Text(
-                                text = "Aplikasi ini mengatur profil cloud NextDNS. Untuk mengaktifkan DNS di Android ini, masukkan hostname berikut di Setelan Jaringan > DNS Pribadi:",
+                                text = "Tambahkan nama perangkat opsional agar HP ini teridentifikasi terpisah di Log & Analitik NextDNS (spasi otomatis diubah menjadi --).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            OutlinedTextField(
+                                value = state.privateDnsDeviceName,
+                                onValueChange = onSetDeviceName,
+                                label = { Text("Nama Perangkat (Opsional)") },
+                                placeholder = { Text("contoh: HP Ridho, Pixel 8") },
+                                leadingIcon = { Icon(Icons.Rounded.Smartphone, contentDescription = null) },
+                                trailingIcon = {
+                                    if (state.privateDnsDeviceName.isNotEmpty()) {
+                                        IconButton(onClick = { onSetDeviceName("") }) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Hapus nama")
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                             Text(
-                                text = profile.privateDnsHostname,
+                                text = dotHostname,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (state.isAdvancedMode) {
+                                Text(
+                                    text = "DoH: $dohUrl",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 OutlinedButton(
                                     onClick = {
                                         copyTextToClipboard(
                                             context,
                                             "Private DNS Hostname",
-                                            profile.privateDnsHostname,
+                                            dotHostname,
                                         )
-                                        onCopyHostname(profile.privateDnsHostname)
+                                        onCopyHostname(dotHostname)
                                     },
                                 ) {
                                     Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                                    Text("Salin")
+                                    Text("Salin DoT")
+                                }
+                                if (state.isAdvancedMode) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            copyTextToClipboard(
+                                                context,
+                                                "NextDNS DoH URL",
+                                                dohUrl,
+                                            )
+                                            onCopyHostname(dohUrl)
+                                        },
+                                    ) {
+                                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                                        Text("Salin DoH")
+                                    }
                                 }
                                 OutlinedButton(onClick = { openNetworkSettings(context) }) {
                                     Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.padding(end = 6.dp))

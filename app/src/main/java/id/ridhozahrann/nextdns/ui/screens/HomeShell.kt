@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.core.util.buildPrivateDnsHostname
 import id.ridhozahrann.nextdns.ui.components.ProfileSwitcherSheet
 import id.ridhozahrann.nextdns.ui.components.SyncStatusBanner
 import id.ridhozahrann.nextdns.ui.state.AppUiState
@@ -104,7 +105,12 @@ fun HomeShell(
         ProfileSwitcherSheet(
             profiles = state.profiles,
             activeProfile = state.activeProfile,
+            deviceName = state.privateDnsDeviceName,
+            isManagingProfile = state.isManagingProfile,
             onSelect = viewModel::selectProfile,
+            onCreateProfile = viewModel::createProfile,
+            onRenameProfile = viewModel::renameProfile,
+            onDeleteProfile = viewModel::deleteProfile,
             onCopyHostname = { host ->
                 scope.launch {
                     snackbarHostState.showSnackbar("Disalin: $host")
@@ -136,7 +142,7 @@ fun HomeShell(
                                 }
                                 state.activeProfile?.let { prof ->
                                     Text(
-                                        text = prof.privateDnsHostname,
+                                        text = buildPrivateDnsHostname(prof.id, state.privateDnsDeviceName),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -264,6 +270,10 @@ fun HomeShell(
                                 state = state,
                                 onSelectStatusFilter = viewModel::setLogStatusFilter,
                                 onSearchChange = viewModel::updateLogSearchQuery,
+                                onSelectDeviceFilter = viewModel::setLogDeviceFilter,
+                                onSelectReasonFilter = viewModel::setLogReasonFilter,
+                                onToggleDetailedAnalytics = viewModel::toggleDetailedAnalyticsExpanded,
+                                onSelectAnalyticsRange = viewModel::setAnalyticsRange,
                                 onRefresh = viewModel::reloadLogs,
                                 onLoadMore = viewModel::loadMoreLogs,
                                 onQuickAddDomain = { type, domain ->
@@ -280,6 +290,7 @@ fun HomeShell(
                                 },
                                 onUpdateRetention = viewModel::updateLogRetention,
                                 onUpdateLocation = viewModel::updateLogLocation,
+                                onSetDeviceName = viewModel::setPrivateDnsDeviceName,
                                 onSetAdvancedMode = viewModel::setAdvancedMode,
                                 onSetShowBeta = viewModel::setShowBetaFeatures,
                                 onSetThemeMode = viewModel::setThemeMode,

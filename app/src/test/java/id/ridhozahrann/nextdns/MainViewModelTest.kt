@@ -396,15 +396,123 @@ class MainViewModelTest {
         }
 
         override suspend fun patchLogMetadata(apiKey: String, profileId: String, retention: Int?, location: String?) = Unit
+
+        val createdProfileNames = mutableListOf<String>()
+        val renamedProfiles = mutableListOf<Pair<String, String>>()
+        val deletedProfileIds = mutableListOf<String>()
+        var lastLogsDeviceParam: String? = null
+        var lastTopDomainsReasonParam: String? = null
+
+        override suspend fun createProfile(apiKey: String, name: String): NextDnsProfile {
+            createdProfileNames += name
+            return NextDnsProfile(id = "new_${createdProfileNames.size}", name = name)
+        }
+
+        override suspend fun renameProfile(apiKey: String, profileId: String, newName: String) {
+            renamedProfiles += profileId to newName
+        }
+
+        override suspend fun deleteProfile(apiKey: String, profileId: String) {
+            deletedProfileIds += profileId
+        }
+
         override suspend fun getLogs(
             apiKey: String,
             profileId: String,
             status: String?,
             search: String?,
+            device: String?,
             cursor: String?,
             limit: Int,
-        ) = LogsPage(emptyList(), null)
+        ): LogsPage {
+            lastLogsDeviceParam = device
+            return LogsPage(emptyList(), null)
+        }
 
-        override suspend fun getAnalyticsSummary(apiKey: String, profileId: String) = AnalyticsStatusSummary.EMPTY
+        override suspend fun getAnalyticsSummary(
+            apiKey: String,
+            profileId: String,
+            from: String?,
+            device: String?,
+            reason: String?,
+        ) = AnalyticsStatusSummary.EMPTY
+
+        override suspend fun getTopDomainsByReason(
+            apiKey: String,
+            profileId: String,
+            reasonId: String,
+            from: String?,
+            device: String?,
+            limit: Int,
+        ): List<id.ridhozahrann.nextdns.data.model.TopDomainStat> {
+            lastTopDomainsReasonParam = reasonId
+            return listOf(id.ridhozahrann.nextdns.data.model.TopDomainStat("ads.example.com", 42L))
+        }
+    }
+
+    @Test
+    fun `profile CRUD creates, renames, deletes profiles and guards deleting the last profile`() = runTest {
+        val repo = FakeRepository()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+
+        advanceUntilIdle()
+        // Deleting the sole profile must be blocked
+        vm.deleteProfile(vm.uiState.value.profiles.first())
+        advanceUntilIdle()
+        assertEquals(0, repo.deletedProfileIds.size)
+
+        // Creating a new profile adds it and switches activeProfile to it
+        vm.createProfile("HP Pribadi")
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.profiles.size)
+        assertEquals("new_1", vm.uiState.value.activeProfile?.id)
+
+        // Renaming updates both list and activeProfile
+        vm.renameProfile(vm.uiState.value.activeProfile!!, "HP Ridho")
+        advanceUntilIdle()
+        assertEquals("HP Ridho", vm.uiState.value.activeProfile?.name)
+
+        // Deleting active profile switches back to remaining profile
+        vm.deleteProfile(vm.uiState.value.activeProfile!!)
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.profiles.size)
+        assertEquals("prof1", vm.uiState.value.activeProfile?.id)
+        vm.dispose()
+    }
+
+    @Test
+    fun `reason and device log filters propagate parameters and load top domains by reason`() = runTest {
+        val repo = FakeRepository()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+
+        advanceUntilIdle()
+        vm.setLogDeviceFilter("dev1", "Pixel 8")
+        advanceUntilIdle()
+        assertEquals("dev1", repo.lastLogsDeviceParam)
+
+        vm.setLogStatusFilter(id.ridhozahrann.nextdns.data.model.LogStatusFilter.DEFAULT)
+        advanceUntilIdle()
+        vm.setLogReasonFilter(id.ridhozahrann.nextdns.data.model.LogReason("blocklist:oisd", "oisd"))
+        advanceUntilIdle()
+
+        assertEquals(id.ridhozahrann.nextdns.data.model.LogStatusFilter.BLOCKED, vm.uiState.value.logStatusFilter)
+        assertEquals("blocklist:oisd", repo.lastTopDomainsReasonParam)
+        assertEquals(1, vm.uiState.value.reasonTopDomains.size)
+        assertEquals("ads.example.com", vm.uiState.value.reasonTopDomains.first().domain)
+        vm.dispose()
     }
 }

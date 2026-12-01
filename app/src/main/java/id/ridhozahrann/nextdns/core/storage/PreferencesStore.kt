@@ -21,6 +21,7 @@ interface PreferencesStore {
     var selectedYokoffingTierId: String?
     var yokoffingGuideEtag: String?
     var yokoffingGuideSyncedAtMillis: Long?
+    var privateDnsDeviceName: String?
 }
 
 class SharedPreferencesStore(context: Context) : PreferencesStore {
@@ -82,6 +83,17 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
                 prefs.edit().putLong("yokoffing_guide_synced_at", value).apply()
             }
         }
+
+    override var privateDnsDeviceName: String?
+        get() = prefs.getString("private_dns_device_name", null)
+        set(value) {
+            val cleaned = value?.trim().orEmpty()
+            if (cleaned.isEmpty()) {
+                prefs.edit().remove("private_dns_device_name").apply()
+            } else {
+                prefs.edit().putString("private_dns_device_name", cleaned).apply()
+            }
+        }
 }
 
 class InMemoryPreferencesStore(
@@ -92,4 +104,5 @@ class InMemoryPreferencesStore(
     override var selectedYokoffingTierId: String? = null,
     override var yokoffingGuideEtag: String? = null,
     override var yokoffingGuideSyncedAtMillis: Long? = null,
+    override var privateDnsDeviceName: String? = null,
 ) : PreferencesStore
