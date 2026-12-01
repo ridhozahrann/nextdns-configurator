@@ -136,6 +136,13 @@ class YokoffingGuideParserTest {
             "quantumDnsShield",
             newItem.resolveApiKey(setOf("threatIntelligenceFeeds", "quantumDnsShield")),
         )
+        // Excluded keys must never be hijacked by dynamic/unmapped headings
+        assertNull(
+            newItem.resolveApiKey(
+                liveSectionBooleanKeys = setOf("quantumDnsShield"),
+                excludedKeys = setOf("quantumDnsShield"),
+            ),
+        )
 
         // Log location updated dynamically
         assertEquals("eu", guide.recommendedLogLocation)

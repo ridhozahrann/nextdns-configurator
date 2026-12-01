@@ -30,7 +30,7 @@ enum class YokoffingTier(
 
     companion object {
         fun fromId(raw: String?): YokoffingTier =
-            entries.firstOrNull { it.id.equals(raw, ignoreCase = true) } ?: RECOMMENDED
+            entries.firstOrNull { it.id.equals(raw, ignoreCase = true) } ?: SET_AND_FORGET
     }
 }
 
@@ -70,17 +70,24 @@ data class YokoffingToggleItem(
      * - Newer/GitHub-added items are matched dynamically against live boolean keys returned by the
      *   user's profile so newly exposed NextDNS API fields work automatically without an app update.
      */
-    fun resolveApiKey(liveSectionBooleanKeys: Set<String>): String? {
+    fun resolveApiKey(
+        liveSectionBooleanKeys: Set<String>,
+        excludedKeys: Set<String> = emptySet(),
+    ): String? {
         if (!apiKey.isNullOrBlank()) return apiKey
 
+        val eligibleKeys = liveSectionBooleanKeys.filterNot { live ->
+            excludedKeys.any { ex -> ex.equals(live, ignoreCase = true) }
+        }
+
         for (candidate in candidateApiKeys) {
-            val exact = liveSectionBooleanKeys.firstOrNull { it.equals(candidate, ignoreCase = true) }
+            val exact = eligibleKeys.firstOrNull { it.equals(candidate, ignoreCase = true) }
             if (exact != null) return exact
         }
 
         val normalizedHeading = normalizeMatchToken(heading)
         if (normalizedHeading.length >= 6) {
-            val fuzzy = liveSectionBooleanKeys.firstOrNull { liveKey ->
+            val fuzzy = eligibleKeys.firstOrNull { liveKey ->
                 val normKey = normalizeMatchToken(liveKey)
                 normKey.length >= 4 && (normKey == normalizedHeading ||
                     normalizedHeading.contains(normKey) ||

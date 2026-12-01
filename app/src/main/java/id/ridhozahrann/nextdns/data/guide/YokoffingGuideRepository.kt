@@ -2,6 +2,7 @@ package id.ridhozahrann.nextdns.data.guide
 
 import android.content.Context
 import id.ridhozahrann.nextdns.core.storage.PreferencesStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -149,6 +150,8 @@ class GitHubYokoffingGuideRepository(
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: IOException) {
             return@withContext GuideSyncResult.Failed(
                 message = "Tidak dapat menghubungi GitHub. Menampilkan panduan tersimpan.",

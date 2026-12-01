@@ -20,9 +20,11 @@ import id.ridhozahrann.nextdns.data.model.SettingsConfig
 import id.ridhozahrann.nextdns.ui.state.AuthStage
 import id.ridhozahrann.nextdns.ui.state.MainViewModel
 import id.ridhozahrann.nextdns.ui.state.SyncStatus
+import id.ridhozahrann.nextdns.ui.state.UiEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -298,6 +300,95 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `applyFullYokoffingGuide undo deletes newly added allowlist domains and skips double undo on applyTldPack`() = runTest {
+        val repo = FakeRepository()
+        val guide = id.ridhozahrann.nextdns.data.guide.YokoffingMarkdownParser.parse(
+            """
+            # Security
+            ## Top-Level Domains (TLDs)
+            ```
+            .autos
+            ```
+            # Allowlist
+            ### NextDNS
+            	nextdns.io
+            """.trimIndent(),
+        )
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            guideRepository = id.ridhozahrann.nextdns.data.guide.StaticYokoffingGuideRepository(guide),
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+
+        val emittedEvents = mutableListOf<UiEvent.ShowSnackbar>()
+        val collectJob = launch {
+            vm.events.collect { event ->
+                if (event is UiEvent.ShowSnackbar) emittedEvents += event
+            }
+        }
+
+        advanceUntilIdle()
+        vm.applyFullYokoffingGuide(
+            tier = id.ridhozahrann.nextdns.data.guide.YokoffingTier.RECOMMENDED,
+            includeTlds = true,
+            includeEssentialAllowlist = true,
+        )
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.allowlist.any { it.id == "nextdns.io" })
+        val undoAction = emittedEvents.lastOrNull()?.onAction
+        assertTrue("Expected Undo action on applyFullYokoffingGuide", undoAction != null)
+        undoAction?.invoke()
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.allowlist.any { it.id == "nextdns.io" })
+        assertTrue(repo.deletedDomains.contains(DomainListType.ALLOWLIST to "nextdns.io"))
+
+        // Calling applyTldPack with fromUndo = true must not emit another Undo Snackbar
+        val beforeCount = emittedEvents.size
+        vm.applyTldPack(listOf("autos"), blockAll = true, fromUndo = true)
+        advanceUntilIdle()
+        assertEquals(beforeCount, emittedEvents.size)
+
+        collectJob.cancel()
+        vm.dispose()
+    }
+
+    @Test
+    fun `switching profile resets isApplyingGuidePreset flag`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(
+                NextDnsProfile(id = "prof1", name = "Rumah"),
+                NextDnsProfile(id = "prof2", name = "Kantor"),
+            )
+            tldDelayMs = 500L
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+
+        advanceUntilIdle()
+        vm.applyTldPack(listOf("autos"), blockAll = true)
+        assertTrue(vm.uiState.value.isApplyingGuidePreset)
+
+        advanceTimeBy(50L)
+        vm.selectProfile(NextDnsProfile(id = "prof2", name = "Kantor"))
+        assertFalse(vm.uiState.value.isApplyingGuidePreset)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isApplyingGuidePreset)
+        vm.dispose()
+    }
+
     private class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var initialPrivacy = PrivacyConfig.EMPTY
@@ -305,7 +396,9 @@ class MainViewModelTest {
         val securityPatches = mutableListOf<Map<String, Boolean>>()
         val settingsPatches = mutableListOf<Pair<String, Boolean>>()
         val tldUpdates = mutableListOf<Pair<String, Boolean>>()
+        val deletedDomains = mutableListOf<Pair<DomainListType, String>>()
         val securityDelayByProfile = mutableMapOf<String, Long>()
+        var tldDelayMs = 0L
         var failNextSecurityPatch = false
         var failingBlocklistId: String? = null
 
@@ -339,6 +432,7 @@ class MainViewModelTest {
         }
 
         override suspend fun setTldBlocked(apiKey: String, profileId: String, tld: String, blocked: Boolean) {
+            if (tldDelayMs > 0) delay(tldDelayMs)
             tldUpdates.add(tld to blocked)
         }
 
@@ -359,7 +453,9 @@ class MainViewModelTest {
         override suspend fun getDomainList(apiKey: String, profileId: String, type: DomainListType) = emptyList<DomainRule>()
         override suspend fun addDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) = Unit
         override suspend fun patchDomainActive(apiKey: String, profileId: String, type: DomainListType, domain: String, active: Boolean) = Unit
-        override suspend fun deleteDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) = Unit
+        override suspend fun deleteDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) {
+            deletedDomains.add(type to domain)
+        }
         override suspend fun getSettings(apiKey: String, profileId: String) = initialSettings
         override suspend fun patchSettingsKey(apiKey: String, profileId: String, key: String, value: Boolean) {
             settingsPatches.add(key to value)

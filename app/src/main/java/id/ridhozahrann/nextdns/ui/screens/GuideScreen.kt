@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -68,9 +70,13 @@ import id.ridhozahrann.nextdns.core.util.formatUnknownApiKey
 import id.ridhozahrann.nextdns.core.util.openUrlInBrowser
 import id.ridhozahrann.nextdns.data.guide.GuideSource
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
+import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.guide.YokoffingToggleItem
 import id.ridhozahrann.nextdns.data.model.DomainListType
+import id.ridhozahrann.nextdns.data.model.FeatureMetadata
+import id.ridhozahrann.nextdns.data.model.RiskLevel
+import id.ridhozahrann.nextdns.ui.components.ConfirmChangeDialog
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 
@@ -84,6 +90,7 @@ private enum class GuideFilter(val label: String) {
 private data class EvaluatedToggle(
     val item: YokoffingToggleItem,
     val resolvedApiKey: String?,
+    val catalogMetadata: FeatureMetadata?,
     val targetValue: Boolean,
     val currentValue: Boolean?,
 ) {
@@ -152,11 +159,17 @@ fun GuideScreen(
     val evaluatedToggles = remember(
         guide.toggles,
         tier,
+        state.catalog,
         state.security,
         state.privacy,
         state.parentalControl,
         state.settings,
     ) {
+        val claimedKeysBySection = guide.toggles
+            .filter { !it.apiKey.isNullOrBlank() }
+            .groupBy { it.section }
+            .mapValues { (_, items) -> items.mapNotNull { it.apiKey }.toSet() }
+
         guide.toggles.map { item ->
             val liveKeys = when (item.section) {
                 "security" -> state.security.boolToggles.keys
@@ -165,7 +178,9 @@ fun GuideScreen(
                 "settings" -> state.settings.boolToggles.keys
                 else -> emptySet()
             }
-            val resolvedKey = item.resolveApiKey(liveKeys)
+            val claimed = claimedKeysBySection[item.section].orEmpty()
+            val excluded = if (item.apiKey.isNullOrBlank()) claimed else emptySet()
+            val resolvedKey = item.resolveApiKey(liveKeys, excluded)
             val currentVal = if (resolvedKey != null) {
                 when (item.section) {
                     "security" -> state.security.valueFor(resolvedKey)
@@ -177,9 +192,11 @@ fun GuideScreen(
             } else {
                 null
             }
+            val catalogMeta = resolvedKey?.let { state.catalog.findFeature(item.section, it) }
             EvaluatedToggle(
                 item = item,
                 resolvedApiKey = resolvedKey,
+                catalogMetadata = catalogMeta,
                 targetValue = item.targetValueFor(tier),
                 currentValue = currentVal,
             )
@@ -188,8 +205,16 @@ fun GuideScreen(
 
     val blocklistPlan = guide.blocklistPlanFor(tier)
     val activeBlocklists = state.privacy.activeBlocklistIds
+    val conflictingManagedBlocklists = remember(activeBlocklists, blocklistPlan) {
+        activeBlocklists.filter { id ->
+            id !in blocklistPlan.recommendedBlocklistIds && (
+                (blocklistPlan.removeNextDnsRecommended && id == "nextdns-recommended") ||
+                    id in YokoffingGuideData.MANAGED_HAGEZI_AND_DEFAULT_BLOCKLISTS
+                )
+        }.sorted()
+    }
     val blocklistsMatched = blocklistPlan.recommendedBlocklistIds.all { it in activeBlocklists } &&
-        (!blocklistPlan.removeNextDnsRecommended || "nextdns-recommended" !in activeBlocklists)
+        conflictingManagedBlocklists.isEmpty()
 
     val recommendedLoc = guide.recommendedLogLocation
     val logLocationMatched = recommendedLoc == null ||
@@ -212,6 +237,7 @@ fun GuideScreen(
         ApplyYokoffingDialog(
             tier = tier,
             mismatchCount = mismatchCount,
+            recommendedLogLocation = recommendedLoc,
             tldCount = guide.recommendedTlds.size,
             blockedTldCount = blockedGuideTldCount,
             hasEssentialAllowlist = guide.allowlistPacks.any { it.isEssential },
@@ -397,6 +423,32 @@ fun GuideScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
 
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .padding(top = 1.dp)
+                                        .size(16.dp),
+                                )
+                                Text(
+                                    text = "Tenang, tier Aman (Set & Forget) menjaga WhatsApp & notifikasi harian tetap lancar. Jika suatu aplikasi terganggu, buka tab Log > Diblokir lalu izinkan dalam 1 ketukan.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+
                         Button(
                             onClick = { showApplyAllDialog = true },
                             enabled = !state.isApplyingGuidePreset,
@@ -421,7 +473,7 @@ fun GuideScreen(
                                 )
                                 Text(
                                     if (mismatchCount > 0) {
-                                        "Terapkan Rekomendasi ($mismatchCount beda)"
+                                        "Terapkan Rekomendasi ($mismatchCount opsi)"
                                     } else {
                                         "Profil Sudah Sesuai • Terapkan Opsi Lain"
                                     },
@@ -461,6 +513,7 @@ fun GuideScreen(
                     BlocklistRecommendationCard(
                         tier = tier,
                         recommendedIds = blocklistPlan.recommendedBlocklistIds,
+                        conflictingIds = conflictingManagedBlocklists,
                         removeNextDnsRecommended = blocklistPlan.removeNextDnsRecommended,
                         rationale = blocklistPlan.rationale,
                         activeBlocklistIds = activeBlocklists,
@@ -668,6 +721,23 @@ private fun YokoffingToggleCard(
 ) {
     val item = evaluated.item
     val targetWord = if (evaluated.targetValue) "ON" else "OFF"
+    var pendingConfirmTarget by remember { mutableStateOf<Boolean?>(null) }
+
+    pendingConfirmTarget?.let { target ->
+        val meta = evaluated.catalogMetadata
+        ConfirmChangeDialog(
+            title = if (target) "Aktifkan ${item.title}?" else "Matikan ${item.title}?",
+            message = meta?.confirmMessage
+                ?: "Perubahan ini dapat memengaruhi koneksi atau keamanan internet Anda.",
+            confirmLabel = if (target) "Ya, Aktifkan" else "Ya, Matikan",
+            isDestructive = !target || meta?.riskLevel == RiskLevel.STRICT,
+            onConfirm = {
+                pendingConfirmTarget = null
+                onToggle(target)
+            },
+            onDismiss = { pendingConfirmTarget = null },
+        )
+    }
 
     OutlinedCard(
         modifier = Modifier.fillMaxWidth(),
@@ -713,16 +783,16 @@ private fun YokoffingToggleCard(
 
                         if (evaluated.isActionable) {
                             StatusPill(
-                                text = if (evaluated.isMatched) "Sesuai" else "Beda",
+                                text = if (evaluated.isMatched) "Sesuai" else "Belum sesuai",
                                 containerColor = if (evaluated.isMatched) {
                                     MaterialTheme.colorScheme.secondaryContainer
                                 } else {
-                                    MaterialTheme.colorScheme.errorContainer
+                                    MaterialTheme.colorScheme.surfaceVariant
                                 },
                                 contentColor = if (evaluated.isMatched) {
                                     MaterialTheme.colorScheme.onSecondaryContainer
                                 } else {
-                                    MaterialTheme.colorScheme.onErrorContainer
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                             )
                         } else {
@@ -771,7 +841,13 @@ private fun YokoffingToggleCard(
                 if (evaluated.isActionable && evaluated.currentValue != null) {
                     Switch(
                         checked = evaluated.currentValue,
-                        onCheckedChange = onToggle,
+                        onCheckedChange = { target ->
+                            if (evaluated.catalogMetadata?.needsConfirmation(target) == true) {
+                                pendingConfirmTarget = target
+                            } else {
+                                onToggle(target)
+                            }
+                        },
                     )
                 } else {
                     OutlinedButton(
@@ -811,6 +887,7 @@ private fun YokoffingToggleCard(
 private fun BlocklistRecommendationCard(
     tier: YokoffingTier,
     recommendedIds: List<String>,
+    conflictingIds: List<String>,
     removeNextDnsRecommended: Boolean,
     rationale: String,
     activeBlocklistIds: Set<String>,
@@ -821,6 +898,7 @@ private fun BlocklistRecommendationCard(
 ) {
     val displayIds = buildList {
         addAll(recommendedIds)
+        addAll(conflictingIds)
         if (removeNextDnsRecommended) add("nextdns-recommended")
     }.distinct()
 
@@ -849,16 +927,16 @@ private fun BlocklistRecommendationCard(
                     )
                 }
                 StatusPill(
-                    text = if (blocklistsMatched) "Sesuai" else "Beda",
+                    text = if (blocklistsMatched) "Sesuai" else "Belum sesuai",
                     containerColor = if (blocklistsMatched) {
                         MaterialTheme.colorScheme.secondaryContainer
                     } else {
-                        MaterialTheme.colorScheme.errorContainer
+                        MaterialTheme.colorScheme.surfaceVariant
                     },
                     contentColor = if (blocklistsMatched) {
                         MaterialTheme.colorScheme.onSecondaryContainer
                     } else {
-                        MaterialTheme.colorScheme.onErrorContainer
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     },
                 )
             }
@@ -884,13 +962,13 @@ private fun BlocklistRecommendationCard(
                             text = if (shouldBeActive) {
                                 "Saran Yokoffing: Aktifkan"
                             } else {
-                                "Saran Yokoffing: Nonaktifkan (digantikan HaGeZi)"
+                                "Saran Yokoffing: Nonaktifkan (digantikan tier ${tier.shortLabel})"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (active == shouldBeActive) {
                                 MaterialTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.error
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         )
                     }
@@ -1221,6 +1299,7 @@ private fun DomainPackCard(
 private fun ApplyYokoffingDialog(
     tier: YokoffingTier,
     mismatchCount: Int,
+    recommendedLogLocation: String?,
     tldCount: Int,
     blockedTldCount: Int,
     hasEssentialAllowlist: Boolean,
@@ -1229,6 +1308,7 @@ private fun ApplyYokoffingDialog(
 ) {
     var includeTlds by remember { mutableStateOf(tier == YokoffingTier.STRICT) }
     var includeEssentialAllow by remember { mutableStateOf(hasEssentialAllowlist) }
+    val logLocText = recommendedLogLocation?.let { ", dan lokasi log ${formatLocationLabel(it)}" } ?: ""
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1241,9 +1321,12 @@ private fun ApplyYokoffingDialog(
         },
         title = { Text("Terapkan Panduan Yokoffing?") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
-                    text = "Akan menyesuaikan $mismatchCount setelan (toggle Security/Privacy/Parental/Settings, blocklist tier ${tier.label}, dan lokasi log Swiss). Anda tetap dapat menekan Urungkan (Undo) setelahnya.",
+                    text = "Akan menyesuaikan $mismatchCount setelan (toggle Security/Privacy/Parental/Settings, blocklist tier ${tier.label}$logLocText). Anda tetap dapat menekan Urungkan (Undo) setelahnya.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (tldCount > 0) {
