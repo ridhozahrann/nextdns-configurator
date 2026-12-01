@@ -45,5 +45,13 @@ class CatalogIntegrityTest {
             assertTrue("Missing titleEn for ${feature.key}", !feature.titleEn.isNullOrBlank())
             assertTrue("Missing descriptionEn for ${feature.key}", !feature.descriptionEn.isNullOrBlank())
         }
+
+        // Ensure every blocklist provides coverage scope, example domains, and upstream source URL
+        for (blocklist in catalog.blocklists) {
+            assertTrue("Missing scope for ${blocklist.id}", !blocklist.scope.isNullOrBlank())
+            assertTrue("Missing scopeEn for ${blocklist.id}", !blocklist.scopeEn.isNullOrBlank())
+            assertTrue("Missing sampleDomains for ${blocklist.id}", blocklist.sampleDomains.isNotEmpty())
+            assertTrue("Missing sourceUrl for ${blocklist.id}", !blocklist.sourceUrl.isNullOrBlank())
+        }
     }
 }

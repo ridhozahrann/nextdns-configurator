@@ -239,6 +239,15 @@ data class AppStrings(
     val topDomainsByReasonTitlePrefix: String,
     val noTopDomainsForReason: String,
     val clearFiltersAction: String,
+    // Domain Packs & Blocklist Details
+    val packTradeoffBadge: String,
+    val packDomainsIncludedHeader: String,
+    val packConfirmWarningAction: String,
+    val packActiveInList: String,
+    val blocklistScopeLabel: String,
+    val blocklistSampleDomainsLabel: String,
+    val blocklistOpenSource: String,
+    val blocklistTapToInspectHint: String,
 ) {
     companion object {
         val En = AppStrings(
@@ -463,6 +472,14 @@ data class AppStrings(
             topDomainsByReasonTitlePrefix = "Top blocked by",
             noTopDomainsForReason = "No aggregated blocked domains found for this reason in this period.",
             clearFiltersAction = "Clear filters",
+            packTradeoffBadge = "Trade-off",
+            packDomainsIncludedHeader = "Domains in this pack",
+            packConfirmWarningAction = "Enable anyway",
+            packActiveInList = "Active",
+            blocklistScopeLabel = "Coverage",
+            blocklistSampleDomainsLabel = "Example blocked domains",
+            blocklistOpenSource = "View full upstream list",
+            blocklistTapToInspectHint = "Tap any blocklist to inspect coverage, consequences & sample domains",
         )
 
         val Id = AppStrings(
@@ -687,6 +704,14 @@ data class AppStrings(
             topDomainsByReasonTitlePrefix = "Paling sering diblokir oleh",
             noTopDomainsForReason = "Belum ada ringkasan domain terblokir untuk alasan ini pada periode ini.",
             clearFiltersAction = "Hapus filter",
+            packTradeoffBadge = "Ada konsekuensi",
+            packDomainsIncludedHeader = "Daftar domain dalam paket ini",
+            packConfirmWarningAction = "Tetap aktifkan",
+            packActiveInList = "Aktif",
+            blocklistScopeLabel = "Cakupan blokir",
+            blocklistSampleDomainsLabel = "Contoh domain yang diblokir",
+            blocklistOpenSource = "Lihat daftar resmi lengkap",
+            blocklistTapToInspectHint = "Ketuk blocklist untuk lihat cakupan, konsekuensi & contoh domain",
         )
     }
 }

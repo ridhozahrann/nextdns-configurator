@@ -58,6 +58,7 @@ import id.ridhozahrann.nextdns.core.util.validateDomain
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
+import id.ridhozahrann.nextdns.ui.components.DomainPackRow
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
@@ -75,6 +76,7 @@ fun ListsScreen(
     onToggleDomain: (DomainListType, String, Boolean) -> Unit,
     onDeleteDomain: (DomainListType, String) -> Unit,
     onApplyDomainPack: (YokoffingDomainPack, Boolean) -> Unit,
+    onCopyDomain: (String) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -98,6 +100,9 @@ fun ListsScreen(
     }
     val activeDomainSet = remember(allRules) {
         allRules.filter { it.active }.map { it.id.lowercase() }.toSet()
+    }
+    val rulesByLower = remember(allRules) {
+        allRules.associateBy { it.id.lowercase() }
     }
 
     LaunchedEffect(activeType) {
@@ -231,32 +236,24 @@ fun ListsScreen(
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     relevantPacks.forEach { pack ->
                                         GroupDivider()
-                                        val enabled = pack.domains.isNotEmpty() &&
-                                            pack.domains.all { it.lowercase() in activeDomainSet }
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = pack.localizedTitle(isEnglish),
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = FontWeight.Medium,
-                                                )
-                                                Text(
-                                                    text = pack.localizedDescription(isEnglish),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                            Switch(
-                                                checked = enabled,
-                                                onCheckedChange = { onApplyDomainPack(pack, it) },
-                                            )
-                                        }
+                                        DomainPackRow(
+                                            pack = pack,
+                                            activeDomainSet = activeDomainSet,
+                                            onTogglePack = { onApplyDomainPack(pack, it) },
+                                            onToggleSingleDomain = { domain, enable ->
+                                                val existing = rulesByLower[domain.lowercase()]
+                                                if (enable) {
+                                                    if (existing != null) {
+                                                        onToggleDomain(activeType, existing.id, true)
+                                                    } else {
+                                                        onAddDomain(activeType, domain) {}
+                                                    }
+                                                } else if (existing != null) {
+                                                    onToggleDomain(activeType, existing.id, false)
+                                                }
+                                            },
+                                            onCopyDomain = onCopyDomain,
+                                        )
                                     }
                                 }
                             }

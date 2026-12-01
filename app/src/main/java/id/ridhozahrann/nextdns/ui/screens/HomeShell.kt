@@ -225,6 +225,20 @@ fun HomeShell(
                         onOpenTroubleshooter = viewModel::loadRecentBlockedForTroubleshooter,
                         onAllowDomainQuick = viewModel::allowDomainQuick,
                         onResetToSetAndForget = viewModel::applySafePreset,
+                        onToggleSinglePackDomain = { listType, domain, enable ->
+                            val list = if (listType == DomainListType.ALLOWLIST) state.allowlist else state.denylist
+                            val existing = list.firstOrNull { it.id.equals(domain, ignoreCase = true) }
+                            if (enable) {
+                                if (existing != null) {
+                                    viewModel.toggleDomainActive(listType, existing.id, true)
+                                } else {
+                                    viewModel.addDomain(listType, domain)
+                                }
+                            } else if (existing != null) {
+                                viewModel.toggleDomainActive(listType, existing.id, false)
+                            }
+                        },
+                        onCopyDomain = ::copyToClipboard,
                     )
 
                     HomeTab.LOGS -> LogsScreen(
@@ -261,6 +275,7 @@ fun HomeShell(
                         onApplyDomainPack = { pack, enable ->
                             viewModel.applyDomainPack(pack, enable)
                         },
+                        onCopyDomain = ::copyToClipboard,
                     )
 
                     HomeTab.SETTINGS -> SettingsScreen(

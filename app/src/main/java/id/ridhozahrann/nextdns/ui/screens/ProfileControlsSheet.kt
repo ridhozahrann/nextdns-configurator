@@ -287,7 +287,7 @@ fun ProfileControlsSheet(
                         item {
                             SectionHeader(
                                 title = strings.blocklistsHeader,
-                                subtitle = strings.blocklistsSubtitle,
+                                subtitle = strings.blocklistTapToInspectHint,
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             TonalGroup {
@@ -295,58 +295,24 @@ fun ProfileControlsSheet(
                                     val enabled = bl.id in state.privacy.activeBlocklistIds
                                     val title = bl.localizedName(isEnglish)
                                     val impact = bl.localizedImpact(isEnglish)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                Text(
-                                                    text = title,
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    fontWeight = FontWeight.Medium,
+                                    id.ridhozahrann.nextdns.ui.components.BlocklistExpandableRow(
+                                        option = bl,
+                                        enabled = enabled,
+                                        strings = strings,
+                                        onToggle = { next ->
+                                            if (next && bl.confirmOnEnable) {
+                                                pendingConfirm = PendingConfirm(
+                                                    title = "${strings.confirmEnablePrefix} $title?",
+                                                    message = impact.ifBlank { strings.confirmDialogFallback },
+                                                    confirmLabel = strings.yesEnable,
+                                                    isDestructive = false,
+                                                    onConfirm = { onToggleBlocklist(bl.id, true, title) },
                                                 )
-                                                if (bl.isBeta) BetaBadge()
+                                            } else {
+                                                onToggleBlocklist(bl.id, next, title)
                                             }
-                                            Text(
-                                                text = bl.localizedDescription(isEnglish),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            if (impact.isNotBlank()) {
-                                                Text(
-                                                    text = impact,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-                                        Switch(
-                                            checked = enabled,
-                                            onCheckedChange = { next ->
-                                                if (next && bl.confirmOnEnable) {
-                                                    pendingConfirm = PendingConfirm(
-                                                        title = "${strings.confirmEnablePrefix} $title?",
-                                                        message = impact.ifBlank { strings.confirmDialogFallback },
-                                                        confirmLabel = strings.yesEnable,
-                                                        isDestructive = false,
-                                                        onConfirm = { onToggleBlocklist(bl.id, true, title) },
-                                                    )
-                                                } else {
-                                                    onToggleBlocklist(bl.id, next, title)
-                                                }
-                                            },
-                                        )
-                                    }
+                                        },
+                                    )
                                     if (idx < blocklists.lastIndex) GroupDivider()
                                 }
                             }
