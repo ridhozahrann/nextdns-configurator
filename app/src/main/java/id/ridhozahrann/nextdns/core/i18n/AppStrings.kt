@@ -1,718 +1,777 @@
 package id.ridhozahrann.nextdns.core.i18n
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import id.ridhozahrann.nextdns.core.storage.AppLanguage
 
-data class AppStrings(
-    val isEnglish: Boolean,
+@Immutable
+interface AppStrings {
+    val isEnglish: Boolean
     // Navigation
-    val navHome: String,
-    val navLogs: String,
-    val navLists: String,
-    val navSettings: String,
+    val navHome: String
+    val navLogs: String
+    val navLists: String
+    val navSettings: String
     // Sync banner & common actions
-    val savingChanges: String,
-    val savedDefault: String,
-    val saveFailedUnchanged: String,
-    val undo: String,
-    val cancel: String,
-    val save: String,
-    val delete: String,
-    val apply: String,
-    val update: String,
-    val refresh: String,
-    val reload: String,
-    val copy: String,
-    val close: String,
-    val allow: String,
-    val block: String,
-    val enable: String,
-    val disable: String,
-    val yesEnable: String,
-    val yesDisable: String,
-    val change: String,
-    val loadingSession: String,
+    val savingChanges: String
+    val savedDefault: String
+    val saveFailedUnchanged: String
+    val undo: String
+    val cancel: String
+    val save: String
+    val delete: String
+    val apply: String
+    val update: String
+    val refresh: String
+    val reload: String
+    val copy: String
+    val close: String
+    val allow: String
+    val block: String
+    val enable: String
+    val disable: String
+    val yesEnable: String
+    val yesDisable: String
+    val change: String
+    val loadingSession: String
     // Auth
-    val appTitle: String,
-    val authSubtitle: String,
-    val authCardTitle: String,
-    val authCardHint: String,
-    val apiKeyLabel: String,
-    val apiKeyPlaceholder: String,
-    val showKeyDesc: String,
-    val hideKeyDesc: String,
-    val connecting: String,
-    val connectAccount: String,
-    val keystoreNote: String,
+    val appTitle: String
+    val authSubtitle: String
+    val authCardTitle: String
+    val authCardHint: String
+    val apiKeyLabel: String
+    val apiKeyPlaceholder: String
+    val showKeyDesc: String
+    val hideKeyDesc: String
+    val connecting: String
+    val connectAccount: String
+    val keystoreNote: String
     // Top bar & Profile Sheet
-    val defaultProfileName: String,
-    val switchProfileDesc: String,
-    val selectProfileTitle: String,
-    val selectProfileSubtitle: String,
-    val openPhoneDnsSettings: String,
-    val copiedPrefix: String,
+    val defaultProfileName: String
+    val switchProfileDesc: String
+    val selectProfileTitle: String
+    val selectProfileSubtitle: String
+    val openPhoneDnsSettings: String
+    val copiedPrefix: String
     // Home Screen & Troubleshooter
-    val statusProtected: String,
-    val statusCustom: String,
-    val queriesLabel: String,
-    val blockedLabel: String,
-    val dailyAppsSafe: String,
-    val dailyAppsCheckWarningPrefix: String,
-    val protectionLevelHeader: String,
-    val protectionLevelSubtitle: String,
-    val applyPresetPrefix: String,
-    val profileAlreadyMatches: String,
-    val applyingPreset: String,
-    val reviewGuideDetails: String,
-    val guideSyncedCaptionPrefix: String,
-    val troubleshooterTitle: String,
-    val troubleshooterSubtitle: String,
-    val troubleshooterOpenAction: String,
-    val troubleshooterSheetTitle: String,
-    val troubleshooterSheetSubtitle: String,
-    val recentBlockedHeader: String,
-    val noRecentBlocked: String,
-    val commonAppFixesHeader: String,
-    val resetToSetAndForgetTitle: String,
-    val resetToSetAndForgetSubtitle: String,
-    val resetAction: String,
+    val statusProtected: String
+    val statusCustom: String
+    val queriesLabel: String
+    val blockedLabel: String
+    val dailyAppsSafe: String
+    val dailyAppsCheckWarningPrefix: String
+    val protectionLevelHeader: String
+    val protectionLevelSubtitle: String
+    val applyPresetPrefix: String
+    val profileAlreadyMatches: String
+    val applyingPreset: String
+    val reviewGuideDetails: String
+    val guideSyncedCaptionPrefix: String
+    val troubleshooterTitle: String
+    val troubleshooterSubtitle: String
+    val troubleshooterOpenAction: String
+    val troubleshooterSheetTitle: String
+    val troubleshooterSheetSubtitle: String
+    val recentBlockedHeader: String
+    val noRecentBlocked: String
+    val commonAppFixesHeader: String
+    val resetToSetAndForgetTitle: String
+    val resetToSetAndForgetSubtitle: String
+    val resetAction: String
     // Guide Details Sheet
-    val guideDetailsTitle: String,
-    val guideDetailsFilterAll: String,
-    val guideDetailsFilterDiff: String,
-    val guideDetailsFilterLists: String,
-    val matchedStatus: String,
-    val differsStatus: String,
-    val manualOnWebStatus: String,
-    val optionalTag: String,
-    val newFromGitHubTag: String,
-    val suggestionPrefix: String,
-    val webOnlyNote: String,
-    val openGitHubRepo: String,
-    val blocklistsHeader: String,
-    val logLocationHeader: String,
-    val tldPackTitlePrefix: String,
-    val tldPackSubtitleSuffix: String,
-    val blockAll: String,
-    val unblockAll: String,
-    val nativeTrackingTitle: String,
-    val nativeTrackingSubtitle: String,
-    val applyDialogTitle: String,
-    val applyDialogTldTitleSuffix: String,
-    val applyDialogTldSubtitle: String,
-    val applyDialogAllowTitle: String,
-    val applyDialogAllowSubtitle: String,
-    val applyDialogWebNote: String,
-    val applyNow: String,
+    val guideDetailsTitle: String
+    val guideDetailsFilterAll: String
+    val guideDetailsFilterDiff: String
+    val guideDetailsFilterLists: String
+    val matchedStatus: String
+    val differsStatus: String
+    val manualOnWebStatus: String
+    val optionalTag: String
+    val newFromGitHubTag: String
+    val suggestionPrefix: String
+    val webOnlyNote: String
+    val openGitHubRepo: String
+    val blocklistsHeader: String
+    val logLocationHeader: String
+    val tldPackTitlePrefix: String
+    val tldPackSubtitleSuffix: String
+    val blockAll: String
+    val unblockAll: String
+    val nativeTrackingTitle: String
+    val nativeTrackingSubtitle: String
+    val applyDialogTitle: String
+    val applyDialogTldTitleSuffix: String
+    val applyDialogTldSubtitle: String
+    val applyDialogAllowTitle: String
+    val applyDialogAllowSubtitle: String
+    val applyDialogWebNote: String
+    val applyNow: String
     // Logs Screen
-    val searchLogsPlaceholder: String,
-    val clearSearchDesc: String,
-    val querySummaryTitle: String,
-    val totalQueriesLabel: String,
-    val blockedCountLabel: String,
-    val allowedNormalLabel: String,
-    val topBlockedTitle: String,
-    val noMatchingLogs: String,
-    val noMatchingLogsHint: String,
-    val loadMore: String,
-    val loadingMore: String,
-    val logStatusBlocked: String,
-    val logStatusAllowed: String,
-    val logStatusNormal: String,
-    val reasonPrefix: String,
-    val allowInAllowlist: String,
-    val blockInDenylist: String,
-    val quickActionsDesc: String,
+    val searchLogsPlaceholder: String
+    val clearSearchDesc: String
+    val querySummaryTitle: String
+    val totalQueriesLabel: String
+    val blockedCountLabel: String
+    val allowedNormalLabel: String
+    val topBlockedTitle: String
+    val noMatchingLogs: String
+    val noMatchingLogsHint: String
+    val loadMore: String
+    val loadingMore: String
+    val logStatusBlocked: String
+    val logStatusAllowed: String
+    val logStatusNormal: String
+    val reasonPrefix: String
+    val allowInAllowlist: String
+    val blockInDenylist: String
+    val quickActionsDesc: String
     // Lists Screen
-    val denylistLabel: String,
-    val allowlistLabel: String,
-    val searchDomainPlaceholderPrefix: String,
-    val emptyListTitlePrefix: String,
-    val noDomainMatch: String,
-    val emptyDenylistHint: String,
-    val emptyAllowlistHint: String,
-    val activeBlocked: String,
-    val activeAllowed: String,
-    val pausedNotDeleted: String,
-    val deleteDomainDesc: String,
-    val addDomainButton: String,
-    val addToTitlePrefix: String,
-    val addDenylistHint: String,
-    val addAllowlistHint: String,
-    val domainFieldLabel: String,
-    val domainFieldPlaceholder: String,
-    val addAction: String,
-    val quickPacksHeader: String,
-    val quickPacksSubtitle: String,
-    val troubleshootingPacksHeader: String,
-    val troubleshootingPacksSubtitle: String,
-    val viewDomains: String,
-    val hideDomains: String,
-    val essentialBadge: String,
-    val cautionBadge: String,
+    val denylistLabel: String
+    val allowlistLabel: String
+    val searchDomainPlaceholderPrefix: String
+    val emptyListTitlePrefix: String
+    val noDomainMatch: String
+    val emptyDenylistHint: String
+    val emptyAllowlistHint: String
+    val activeBlocked: String
+    val activeAllowed: String
+    val pausedNotDeleted: String
+    val deleteDomainDesc: String
+    val addDomainButton: String
+    val addToTitlePrefix: String
+    val addDenylistHint: String
+    val addAllowlistHint: String
+    val domainFieldLabel: String
+    val domainFieldPlaceholder: String
+    val addAction: String
+    val quickPacksHeader: String
+    val quickPacksSubtitle: String
+    val troubleshootingPacksHeader: String
+    val troubleshootingPacksSubtitle: String
+    val viewDomains: String
+    val hideDomains: String
+    val essentialBadge: String
+    val cautionBadge: String
     // Settings Screen
-    val sectionPreferences: String,
-    val languageLabel: String,
-    val appearanceLabel: String,
-    val showBetaTitle: String,
-    val showBetaSubtitle: String,
-    val sectionDeviceDns: String,
-    val deviceDnsHint: String,
-    val androidDnsSettings: String,
-    val sectionProfileControls: String,
-    val sectionProfileControlsSubtitle: String,
-    val controlSecurity: String,
-    val controlPrivacy: String,
-    val controlParental: String,
-    val controlNextDnsSettings: String,
-    val sectionAccount: String,
-    val manageApiKeyTitle: String,
-    val manageApiKeySubtitle: String,
-    val replaceOrRemove: String,
-    val logoutDialogTitle: String,
-    val logoutDialogMessage: String,
-    val logoutConfirm: String,
+    val sectionPreferences: String
+    val languageLabel: String
+    val appearanceLabel: String
+    val showBetaTitle: String
+    val showBetaSubtitle: String
+    val sectionDeviceDns: String
+    val deviceDnsHint: String
+    val androidDnsSettings: String
+    val sectionProfileControls: String
+    val sectionProfileControlsSubtitle: String
+    val controlSecurity: String
+    val controlPrivacy: String
+    val controlParental: String
+    val controlNextDnsSettings: String
+    val sectionAccount: String
+    val manageApiKeyTitle: String
+    val manageApiKeySubtitle: String
+    val replaceOrRemove: String
+    val logoutDialogTitle: String
+    val logoutDialogMessage: String
+    val logoutConfirm: String
     // Profile Controls Editor
-    val experimentalSectionTitle: String,
-    val experimentalSectionSubtitle: String,
-    val newBadge: String,
-    val betaNote: String,
-    val categoriesHeader: String,
-    val servicesHeader: String,
-    val searchServicesPlaceholder: String,
-    val recreationHeader: String,
-    val recreationSubtitle: String,
-    val recreationDialogTitlePrefix: String,
-    val recreationStartPrefix: String,
-    val recreationEndPrefix: String,
-    val recreationSameTimeError: String,
-    val logRetentionTitle: String,
-    val logLocationTitle: String,
-    val blocklistsSubtitle: String,
-    val nativeTrackingEditorTitle: String,
-    val confirmDialogFallback: String,
-    val confirmEnablePrefix: String,
-    val confirmDisablePrefix: String,
-    val confirmBlockCategoryPrefix: String,
-    val confirmBlockServicePrefix: String,
-    val blockCategoryConfirm: String,
-    val blockServiceConfirm: String,
-    val customTldsHeader: String,
+    val experimentalSectionTitle: String
+    val experimentalSectionSubtitle: String
+    val newBadge: String
+    val betaNote: String
+    val categoriesHeader: String
+    val servicesHeader: String
+    val searchServicesPlaceholder: String
+    val recreationHeader: String
+    val recreationSubtitle: String
+    val recreationDialogTitlePrefix: String
+    val recreationStartPrefix: String
+    val recreationEndPrefix: String
+    val recreationSameTimeError: String
+    val logRetentionTitle: String
+    val logLocationTitle: String
+    val blocklistsSubtitle: String
+    val nativeTrackingEditorTitle: String
+    val confirmDialogFallback: String
+    val confirmEnablePrefix: String
+    val confirmDisablePrefix: String
+    val confirmBlockCategoryPrefix: String
+    val confirmBlockServicePrefix: String
+    val blockCategoryConfirm: String
+    val blockServiceConfirm: String
+    val customTldsHeader: String
     // Profile CRUD
-    val newProfileAction: String,
-    val renameProfileAction: String,
-    val deleteProfileAction: String,
-    val createProfileTitle: String,
-    val renameProfileTitle: String,
-    val profileNameLabel: String,
-    val profileNamePlaceholder: String,
-    val profileNameEmptyError: String,
-    val deleteProfileTitle: String,
-    val deleteProfileMessagePrefix: String,
-    val deleteProfileMessageSuffix: String,
-    val cannotDeleteLastProfile: String,
-    val createAction: String,
+    val newProfileAction: String
+    val renameProfileAction: String
+    val deleteProfileAction: String
+    val createProfileTitle: String
+    val renameProfileTitle: String
+    val profileNameLabel: String
+    val profileNamePlaceholder: String
+    val profileNameEmptyError: String
+    val deleteProfileTitle: String
+    val deleteProfileMessagePrefix: String
+    val deleteProfileMessageSuffix: String
+    val cannotDeleteLastProfile: String
+    val createAction: String
     // Private DNS Device Name Helper
-    val deviceNameLabel: String,
-    val deviceNamePlaceholder: String,
-    val deviceNameHelper: String,
-    val dotHostnameLabel: String,
-    val dohUrlLabel: String,
+    val deviceNameLabel: String
+    val deviceNamePlaceholder: String
+    val deviceNameHelper: String
+    val dotHostnameLabel: String
+    val dohUrlLabel: String
     // Detailed Analytics
-    val analyticsDetailsShow: String,
-    val analyticsDetailsHide: String,
-    val analyticsTimelineTitle: String,
-    val analyticsMonthlyQuotaLabel: String,
-    val analyticsEncryptedLabel: String,
-    val analyticsDnssecLabel: String,
-    val analyticsProtocolsTitle: String,
-    val analyticsReasonsTitle: String,
-    val analyticsReasonsHint: String,
-    val analyticsDevicesTitle: String,
-    val analyticsDevicesHint: String,
-    val analyticsGafamTitle: String,
-    val analyticsNoData: String,
+    val analyticsDetailsShow: String
+    val analyticsDetailsHide: String
+    val analyticsTimelineTitle: String
+    val analyticsMonthlyQuotaLabel: String
+    val analyticsEncryptedLabel: String
+    val analyticsDnssecLabel: String
+    val analyticsProtocolsTitle: String
+    val analyticsReasonsTitle: String
+    val analyticsReasonsHint: String
+    val analyticsDevicesTitle: String
+    val analyticsDevicesHint: String
+    val analyticsGafamTitle: String
+    val analyticsNoData: String
     // Reason & Device Log Filters
-    val filterReasonPrefix: String,
-    val filterDevicePrefix: String,
-    val filterByDeviceAction: String,
-    val topDomainsByReasonTitlePrefix: String,
-    val noTopDomainsForReason: String,
-    val clearFiltersAction: String,
+    val filterReasonPrefix: String
+    val filterDevicePrefix: String
+    val filterByDeviceAction: String
+    val topDomainsByReasonTitlePrefix: String
+    val noTopDomainsForReason: String
+    val clearFiltersAction: String
     // Domain Packs & Blocklist Details
-    val packTradeoffBadge: String,
-    val packDomainsIncludedHeader: String,
-    val packConfirmWarningAction: String,
-    val packActiveInList: String,
-    val blocklistScopeLabel: String,
-    val blocklistSampleDomainsLabel: String,
-    val blocklistOpenSource: String,
-    val blocklistTapToInspectHint: String,
-) {
+    val packTradeoffBadge: String
+    val packDomainsIncludedHeader: String
+    val packConfirmWarningAction: String
+    val packActiveInList: String
+    val blocklistScopeLabel: String
+    val blocklistSampleDomainsLabel: String
+    val blocklistOpenSource: String
+    val blocklistTapToInspectHint: String
+    // Health & Live DNS Connection Check + Calm UX helpers
+    val healthCheckEntryTitle: String
+    val healthCheckSheetTitle: String
+    val healthCheckSheetSubtitle: String
+    val healthScoreGoodLabel: String
+    val healthScoreFairLabel: String
+    val healthScoreNeedsAttentionLabel: String
+    val healthConnectionHeader: String
+    val healthConnectionChecking: String
+    val healthConnectionMatched: String
+    val healthConnectionDifferentProfilePrefix: String
+    val healthConnectionNotUsing: String
+    val healthConnectionNotUsingHint: String
+    val healthAuditHeader: String
+    val healthReassuranceNote: String
+    val listsExplainerDenylist: String
+    val listsExplainerAllowlist: String
+    val listConflictBadge: String
+    val noLogsForReasonHint: String
+    val openNextDnsAccount: String
     companion object {
-        val En = AppStrings(
-            isEnglish = true,
-            navHome = "Home",
-            navLogs = "Logs",
-            navLists = "Lists",
-            navSettings = "Settings",
-            savingChanges = "Saving to NextDNS...",
-            savedDefault = "Saved",
-            saveFailedUnchanged = "Failed to save — settings unchanged",
-            undo = "Undo",
-            cancel = "Cancel",
-            save = "Save",
-            delete = "Delete",
-            apply = "Apply",
-            update = "Sync",
-            refresh = "Refresh",
-            reload = "Reload",
-            copy = "Copy",
-            close = "Close",
-            allow = "Allow",
-            block = "Block",
-            enable = "Enable",
-            disable = "Disable",
-            yesEnable = "Enable",
-            yesDisable = "Disable",
-            change = "Change",
-            loadingSession = "Loading NextDNS session...",
-            appTitle = "NextDNS Configurator",
-            authSubtitle = "Manage your NextDNS security, privacy, and query logs with clear, safe-by-default controls.",
-            authCardTitle = "Sign in with X-Api-Key",
-            authCardHint = "Open my.nextdns.io/account in a browser, scroll to the API section, and copy your key.",
-            apiKeyLabel = "NextDNS X-Api-Key",
-            apiKeyPlaceholder = "e.g. a8f4e42e896ff37f...",
-            showKeyDesc = "Show key",
-            hideKeyDesc = "Hide key",
-            connecting = "Verifying...",
-            connectAccount = "Connect Account",
-            keystoreNote = "Your API key is encrypted with Android Keystore (AES-256-GCM) and stays only on this device.",
-            defaultProfileName = "NextDNS Profile",
-            switchProfileDesc = "Switch profile",
-            selectProfileTitle = "Select NextDNS Profile",
-            selectProfileSubtitle = "Changes apply directly to the selected cloud profile.",
-            openPhoneDnsSettings = "Open Android Network Settings",
-            copiedPrefix = "Copied",
-            statusProtected = "Protected",
-            statusCustom = "Custom setup",
-            queriesLabel = "Queries",
-            blockedLabel = "Blocked",
-            dailyAppsSafe = "WhatsApp, notifications & banking: unobstructed",
-            dailyAppsCheckWarningPrefix = "May affect apps",
-            protectionLevelHeader = "Protection level",
-            protectionLevelSubtitle = "Referenced from yokoffing/NextDNS-Config",
-            applyPresetPrefix = "Apply",
-            profileAlreadyMatches = "Profile matches this preset",
-            applyingPreset = "Applying preset...",
-            reviewGuideDetails = "Review individual settings & packs",
-            guideSyncedCaptionPrefix = "Yokoffing Guide",
-            troubleshooterTitle = "Something not loading?",
-            troubleshooterSubtitle = "Inspect recently blocked domains and allow them in one tap.",
-            troubleshooterOpenAction = "Check",
-            troubleshooterSheetTitle = "Instant Troubleshooter",
-            troubleshooterSheetSubtitle = "If an app, notification, or link stopped working, allow the blocked domain below.",
-            recentBlockedHeader = "Recently blocked",
-            noRecentBlocked = "No recently blocked domains found.",
-            commonAppFixesHeader = "Common app allowlists",
-            resetToSetAndForgetTitle = "Reset to Set & Forget",
-            resetToSetAndForgetSubtitle = "Restore the safest balanced Yokoffing preset.",
-            resetAction = "Reset",
-            guideDetailsTitle = "Yokoffing Guide Details",
-            guideDetailsFilterAll = "All",
-            guideDetailsFilterDiff = "Not matched",
-            guideDetailsFilterLists = "Lists & TLDs",
-            matchedStatus = "Matched",
-            differsStatus = "Not matched",
-            manualOnWebStatus = "Web only",
-            optionalTag = "Optional",
-            newFromGitHubTag = "New on GitHub",
-            suggestionPrefix = "Guide",
-            webOnlyNote = "Not exposed in NextDNS public REST API yet. Adjust in the NextDNS web dashboard.",
-            openGitHubRepo = "Open GitHub",
-            blocklistsHeader = "Blocklists",
-            logLocationHeader = "Log storage location",
-            tldPackTitlePrefix = "High-risk TLDs",
-            tldPackSubtitleSuffix = "Optional — skip for set-and-forget.",
-            blockAll = "Block all",
-            unblockAll = "Unblock all",
-            nativeTrackingTitle = "Native tracking protection",
-            nativeTrackingSubtitle = "Only select device brands you use. Optional with HaGeZi.",
-            applyDialogTitle = "Apply Yokoffing preset?",
-            applyDialogTldTitleSuffix = "high-risk TLDs",
-            applyDialogTldSubtitle = "Optional; skip for minimal maintenance.",
-            applyDialogAllowTitle = "Allow nextdns.io",
-            applyDialogAllowSubtitle = "Prevents third-party blocklists from blocking NextDNS itself.",
-            applyDialogWebNote = "Web-only options are left untouched so your profile stays predictable.",
-            applyNow = "Apply preset",
-            searchLogsPlaceholder = "Search domain in DNS logs...",
-            clearSearchDesc = "Clear",
-            querySummaryTitle = "Query summary",
-            totalQueriesLabel = "Total",
-            blockedCountLabel = "Blocked",
-            allowedNormalLabel = "Allowed",
-            topBlockedTitle = "Top blocked domains",
-            noMatchingLogs = "No matching logs",
-            noMatchingLogsHint = "Make sure query logging is enabled in Settings or adjust filters.",
-            loadMore = "Load more",
-            loadingMore = "Loading...",
-            logStatusBlocked = "Blocked",
-            logStatusAllowed = "Allowed",
-            logStatusNormal = "Normal",
-            reasonPrefix = "Reason",
-            allowInAllowlist = "Allow domain",
-            blockInDenylist = "Block domain",
-            quickActionsDesc = "Domain actions",
-            denylistLabel = "Denylist",
-            allowlistLabel = "Allowlist",
-            searchDomainPlaceholderPrefix = "Search in",
-            emptyListTitlePrefix = "No domains in",
-            noDomainMatch = "No matching domains",
-            emptyDenylistHint = "Add domains you always want blocked.",
-            emptyAllowlistHint = "Add trusted domains so filters never block them.",
-            activeBlocked = "Active (blocked)",
-            activeAllowed = "Active (allowed)",
-            pausedNotDeleted = "Paused (kept in list)",
-            deleteDomainDesc = "Delete domain",
-            addDomainButton = "Add domain",
-            addToTitlePrefix = "Add to",
-            addDenylistHint = "Enter a domain to block (supports wildcards like *.ads.example.com).",
-            addAllowlistHint = "Enter a domain to always allow even if listed in blocklists.",
-            domainFieldLabel = "Domain name",
-            domainFieldPlaceholder = "e.g. tracker.example.com",
-            addAction = "Add",
-            quickPacksHeader = "Quick domain packs",
-            quickPacksSubtitle = "Curated packs from Yokoffing's NextDNS guide.",
-            troubleshootingPacksHeader = "App troubleshooting allowlists",
-            troubleshootingPacksSubtitle = "Enable only if a specific app or device feature breaks.",
-            viewDomains = "Show",
-            hideDomains = "Hide",
-            essentialBadge = "Recommended",
-            cautionBadge = "Strict",
-            sectionPreferences = "Preferences",
-            languageLabel = "Language",
-            appearanceLabel = "Appearance",
-            showBetaTitle = "Show beta & experimental toggles",
-            showBetaSubtitle = "Displays BETA features and newly detected API boolean keys.",
-            sectionDeviceDns = "Device Private DNS",
-            deviceDnsHint = "This app configures your NextDNS cloud profile. To route DNS on this phone, set Private DNS in Android network settings to:",
-            androidDnsSettings = "Network settings",
-            sectionProfileControls = "Manual profile controls",
-            sectionProfileControlsSubtitle = "Fine-tune individual NextDNS sections",
-            controlSecurity = "Security",
-            controlPrivacy = "Privacy & blocklists",
-            controlParental = "Parental control",
-            controlNextDnsSettings = "Logs, performance & Web3",
-            sectionAccount = "Account",
-            manageApiKeyTitle = "Manage X-Api-Key",
-            manageApiKeySubtitle = "Encrypted in Android Keystore. Replace or remove anytime.",
-            replaceOrRemove = "Sign out",
-            logoutDialogTitle = "Remove API key?",
-            logoutDialogMessage = "X-Api-Key will be removed from this device's encrypted storage. You can sign back in anytime.",
-            logoutConfirm = "Remove & sign out",
-            experimentalSectionTitle = "Newly detected API toggles",
-            experimentalSectionSubtitle = "New boolean keys returned by the NextDNS API can be toggled right away.",
-            newBadge = "NEW",
-            betaNote = "BETA: experimental NextDNS feature; may occasionally cause false positives.",
-            categoriesHeader = "Blocked categories",
-            servicesHeader = "Blocked apps & services",
-            searchServicesPlaceholder = "Search apps (e.g. TikTok, YouTube, Roblox)...",
-            recreationHeader = "Recreation time",
-            recreationSubtitle = "Allow blocked apps/categories during scheduled hours",
-            recreationDialogTitlePrefix = "Recreation time —",
-            recreationStartPrefix = "Start",
-            recreationEndPrefix = "End",
-            recreationSameTimeError = "Start and end time cannot be the same.",
-            logRetentionTitle = "Log retention",
-            logLocationTitle = "Log storage location",
-            blocklistsSubtitle = "Third-party ad & tracker blocklists",
-            nativeTrackingEditorTitle = "Native tracking protection",
-            confirmDialogFallback = "This change affects network filtering or protection.",
-            confirmEnablePrefix = "Enable",
-            confirmDisablePrefix = "Disable",
-            confirmBlockCategoryPrefix = "Block category",
-            confirmBlockServicePrefix = "Block",
-            blockCategoryConfirm = "Block category",
-            blockServiceConfirm = "Block service",
-            customTldsHeader = "Blocked TLDs",
-            newProfileAction = "New profile",
-            renameProfileAction = "Rename",
-            deleteProfileAction = "Delete profile",
-            createProfileTitle = "Create NextDNS profile",
-            renameProfileTitle = "Rename profile",
-            profileNameLabel = "Profile name",
-            profileNamePlaceholder = "e.g. Home Wi-Fi, Phone",
-            profileNameEmptyError = "Profile name cannot be empty.",
-            deleteProfileTitle = "Delete profile?",
-            deleteProfileMessagePrefix = "Permanently delete profile",
-            deleteProfileMessageSuffix = "All settings, blocklists, and logs for this profile will be permanently deleted.",
-            cannotDeleteLastProfile = "You must keep at least one profile in your account.",
-            createAction = "Create",
-            deviceNameLabel = "Device name (optional)",
-            deviceNamePlaceholder = "e.g. Pixel 9, Work Phone",
-            deviceNameHelper = "Spaces become \"--\" in the DoT hostname so this phone appears by name in Logs & Analytics.",
-            dotHostnameLabel = "Private DNS (DoT)",
-            dohUrlLabel = "DNS-over-HTTPS (DoH)",
-            analyticsDetailsShow = "Details",
-            analyticsDetailsHide = "Hide",
-            analyticsTimelineTitle = "Query activity",
-            analyticsMonthlyQuotaLabel = "Free-tier monthly quota",
-            analyticsEncryptedLabel = "Encrypted DNS",
-            analyticsDnssecLabel = "DNSSEC Validated",
-            analyticsProtocolsTitle = "DNS Protocols",
-            analyticsReasonsTitle = "Top blocking reasons",
-            analyticsReasonsHint = "Tap a reason to filter logs & blocked domains",
-            analyticsDevicesTitle = "Active devices",
-            analyticsDevicesHint = "Tap a device to filter logs",
-            analyticsGafamTitle = "Major platforms (GAFAM)",
-            analyticsNoData = "No analytics data for this range yet.",
-            filterReasonPrefix = "Reason",
-            filterDevicePrefix = "Device",
-            filterByDeviceAction = "Filter by this device",
-            topDomainsByReasonTitlePrefix = "Top blocked by",
-            noTopDomainsForReason = "No aggregated blocked domains found for this reason in this period.",
-            clearFiltersAction = "Clear filters",
-            packTradeoffBadge = "Trade-off",
-            packDomainsIncludedHeader = "Domains in this pack",
-            packConfirmWarningAction = "Enable anyway",
-            packActiveInList = "Active",
-            blocklistScopeLabel = "Coverage",
-            blocklistSampleDomainsLabel = "Example blocked domains",
-            blocklistOpenSource = "View full upstream list",
-            blocklistTapToInspectHint = "Tap any blocklist to inspect coverage, consequences & sample domains",
-        )
+        val En: AppStrings = object : AppStrings {
+            override val isEnglish = true
+            override val navHome = "Home"
+            override val navLogs = "Logs"
+            override val navLists = "Lists"
+            override val navSettings = "Settings"
+            override val savingChanges = "Saving to NextDNS..."
+            override val savedDefault = "Saved"
+            override val saveFailedUnchanged = "Failed to save — settings unchanged"
+            override val undo = "Undo"
+            override val cancel = "Cancel"
+            override val save = "Save"
+            override val delete = "Delete"
+            override val apply = "Apply"
+            override val update = "Sync"
+            override val refresh = "Refresh"
+            override val reload = "Reload"
+            override val copy = "Copy"
+            override val close = "Close"
+            override val allow = "Allow"
+            override val block = "Block"
+            override val enable = "Enable"
+            override val disable = "Disable"
+            override val yesEnable = "Enable"
+            override val yesDisable = "Disable"
+            override val change = "Change"
+            override val loadingSession = "Loading NextDNS session..."
+            override val appTitle = "NextDNS Configurator"
+            override val authSubtitle = "Manage your NextDNS security, privacy, and query logs with clear, safe-by-default controls."
+            override val authCardTitle = "Sign in with X-Api-Key"
+            override val authCardHint = "Open my.nextdns.io/account in a browser, scroll to the API section, and copy your key."
+            override val apiKeyLabel = "NextDNS X-Api-Key"
+            override val apiKeyPlaceholder = "e.g. a8f4e42e896ff37f..."
+            override val showKeyDesc = "Show key"
+            override val hideKeyDesc = "Hide key"
+            override val connecting = "Verifying..."
+            override val connectAccount = "Connect Account"
+            override val keystoreNote = "Your API key is encrypted with Android Keystore (AES-256-GCM) and stays only on this device."
+            override val defaultProfileName = "NextDNS Profile"
+            override val switchProfileDesc = "Switch profile"
+            override val selectProfileTitle = "Select NextDNS Profile"
+            override val selectProfileSubtitle = "Changes apply directly to the selected cloud profile."
+            override val openPhoneDnsSettings = "Open Android Network Settings"
+            override val copiedPrefix = "Copied"
+            override val statusProtected = "Protected"
+            override val statusCustom = "Custom setup"
+            override val queriesLabel = "Queries"
+            override val blockedLabel = "Blocked"
+            override val dailyAppsSafe = "WhatsApp, notifications & banking: unobstructed"
+            override val dailyAppsCheckWarningPrefix = "May affect apps"
+            override val protectionLevelHeader = "Protection level"
+            override val protectionLevelSubtitle = "Referenced from yokoffing/NextDNS-Config"
+            override val applyPresetPrefix = "Apply"
+            override val profileAlreadyMatches = "Profile matches this preset"
+            override val applyingPreset = "Applying preset..."
+            override val reviewGuideDetails = "Review individual settings & packs"
+            override val guideSyncedCaptionPrefix = "Yokoffing Guide"
+            override val troubleshooterTitle = "Something not loading?"
+            override val troubleshooterSubtitle = "Inspect recently blocked domains and allow them in one tap."
+            override val troubleshooterOpenAction = "Check"
+            override val troubleshooterSheetTitle = "Instant Troubleshooter"
+            override val troubleshooterSheetSubtitle = "If an app, notification, or link stopped working, allow the blocked domain below."
+            override val recentBlockedHeader = "Recently blocked"
+            override val noRecentBlocked = "No recently blocked domains found."
+            override val commonAppFixesHeader = "Common app allowlists"
+            override val resetToSetAndForgetTitle = "Reset to Set & Forget"
+            override val resetToSetAndForgetSubtitle = "Restore the safest balanced Yokoffing preset."
+            override val resetAction = "Reset"
+            override val guideDetailsTitle = "Yokoffing Guide Details"
+            override val guideDetailsFilterAll = "All"
+            override val guideDetailsFilterDiff = "Not matched"
+            override val guideDetailsFilterLists = "Lists & TLDs"
+            override val matchedStatus = "Matched"
+            override val differsStatus = "Not matched"
+            override val manualOnWebStatus = "Web only"
+            override val optionalTag = "Optional"
+            override val newFromGitHubTag = "New on GitHub"
+            override val suggestionPrefix = "Guide"
+            override val webOnlyNote = "Not exposed in NextDNS public REST API yet. Adjust in the NextDNS web dashboard."
+            override val openGitHubRepo = "Open GitHub"
+            override val blocklistsHeader = "Blocklists"
+            override val logLocationHeader = "Log storage location"
+            override val tldPackTitlePrefix = "High-risk TLDs"
+            override val tldPackSubtitleSuffix = "Optional — skip for set-and-forget."
+            override val blockAll = "Block all"
+            override val unblockAll = "Unblock all"
+            override val nativeTrackingTitle = "Native tracking protection"
+            override val nativeTrackingSubtitle = "Only select device brands you use. Optional with HaGeZi."
+            override val applyDialogTitle = "Apply Yokoffing preset?"
+            override val applyDialogTldTitleSuffix = "high-risk TLDs"
+            override val applyDialogTldSubtitle = "Optional; skip for minimal maintenance."
+            override val applyDialogAllowTitle = "Allow nextdns.io"
+            override val applyDialogAllowSubtitle = "Prevents third-party blocklists from blocking NextDNS itself."
+            override val applyDialogWebNote = "Web-only options are left untouched so your profile stays predictable."
+            override val applyNow = "Apply preset"
+            override val searchLogsPlaceholder = "Search domain in DNS logs..."
+            override val clearSearchDesc = "Clear"
+            override val querySummaryTitle = "Query summary"
+            override val totalQueriesLabel = "Total"
+            override val blockedCountLabel = "Blocked"
+            override val allowedNormalLabel = "Allowed"
+            override val topBlockedTitle = "Top blocked domains"
+            override val noMatchingLogs = "No matching logs"
+            override val noMatchingLogsHint = "Make sure query logging is enabled in Settings or adjust filters."
+            override val loadMore = "Load more"
+            override val loadingMore = "Loading..."
+            override val logStatusBlocked = "Blocked"
+            override val logStatusAllowed = "Allowed"
+            override val logStatusNormal = "Normal"
+            override val reasonPrefix = "Reason"
+            override val allowInAllowlist = "Allow domain"
+            override val blockInDenylist = "Block domain"
+            override val quickActionsDesc = "Domain actions"
+            override val denylistLabel = "Denylist"
+            override val allowlistLabel = "Allowlist"
+            override val searchDomainPlaceholderPrefix = "Search in"
+            override val emptyListTitlePrefix = "No domains in"
+            override val noDomainMatch = "No matching domains"
+            override val emptyDenylistHint = "Add domains you always want blocked."
+            override val emptyAllowlistHint = "Add trusted domains so filters never block them."
+            override val activeBlocked = "Active (blocked)"
+            override val activeAllowed = "Active (allowed)"
+            override val pausedNotDeleted = "Paused (kept in list)"
+            override val deleteDomainDesc = "Delete domain"
+            override val addDomainButton = "Add domain"
+            override val addToTitlePrefix = "Add to"
+            override val addDenylistHint = "Enter a domain to block (supports wildcards like *.ads.example.com)."
+            override val addAllowlistHint = "Enter a domain to always allow even if listed in blocklists."
+            override val domainFieldLabel = "Domain name"
+            override val domainFieldPlaceholder = "e.g. tracker.example.com"
+            override val addAction = "Add"
+            override val quickPacksHeader = "Quick domain packs"
+            override val quickPacksSubtitle = "Curated packs from Yokoffing's NextDNS guide."
+            override val troubleshootingPacksHeader = "App troubleshooting allowlists"
+            override val troubleshootingPacksSubtitle = "Enable only if a specific app or device feature breaks."
+            override val viewDomains = "Show"
+            override val hideDomains = "Hide"
+            override val essentialBadge = "Recommended"
+            override val cautionBadge = "Strict"
+            override val sectionPreferences = "Preferences"
+            override val languageLabel = "Language"
+            override val appearanceLabel = "Appearance"
+            override val showBetaTitle = "Show beta & experimental toggles"
+            override val showBetaSubtitle = "Displays BETA features and newly detected API boolean keys."
+            override val sectionDeviceDns = "Device Private DNS"
+            override val deviceDnsHint = "This app configures your NextDNS cloud profile. To route DNS on this phone, set Private DNS in Android network settings to:"
+            override val androidDnsSettings = "Network settings"
+            override val sectionProfileControls = "Manual profile controls"
+            override val sectionProfileControlsSubtitle = "Fine-tune individual NextDNS sections"
+            override val controlSecurity = "Security"
+            override val controlPrivacy = "Privacy & blocklists"
+            override val controlParental = "Parental control"
+            override val controlNextDnsSettings = "Logs, performance & Web3"
+            override val sectionAccount = "Account"
+            override val manageApiKeyTitle = "Manage X-Api-Key"
+            override val manageApiKeySubtitle = "Encrypted in Android Keystore. Replace or remove anytime."
+            override val replaceOrRemove = "Sign out"
+            override val logoutDialogTitle = "Remove API key?"
+            override val logoutDialogMessage = "X-Api-Key will be removed from this device's encrypted storage. You can sign back in anytime."
+            override val logoutConfirm = "Remove & sign out"
+            override val experimentalSectionTitle = "Newly detected API toggles"
+            override val experimentalSectionSubtitle = "New boolean keys returned by the NextDNS API can be toggled right away."
+            override val newBadge = "NEW"
+            override val betaNote = "BETA: experimental NextDNS feature; may occasionally cause false positives."
+            override val categoriesHeader = "Blocked categories"
+            override val servicesHeader = "Blocked apps & services"
+            override val searchServicesPlaceholder = "Search apps (e.g. TikTok, YouTube, Roblox)..."
+            override val recreationHeader = "Recreation time"
+            override val recreationSubtitle = "Allow blocked apps/categories during scheduled hours"
+            override val recreationDialogTitlePrefix = "Recreation time —"
+            override val recreationStartPrefix = "Start"
+            override val recreationEndPrefix = "End"
+            override val recreationSameTimeError = "Start and end time cannot be the same."
+            override val logRetentionTitle = "Log retention"
+            override val logLocationTitle = "Log storage location"
+            override val blocklistsSubtitle = "Third-party ad & tracker blocklists"
+            override val nativeTrackingEditorTitle = "Native tracking protection"
+            override val confirmDialogFallback = "This change affects network filtering or protection."
+            override val confirmEnablePrefix = "Enable"
+            override val confirmDisablePrefix = "Disable"
+            override val confirmBlockCategoryPrefix = "Block category"
+            override val confirmBlockServicePrefix = "Block"
+            override val blockCategoryConfirm = "Block category"
+            override val blockServiceConfirm = "Block service"
+            override val customTldsHeader = "Blocked TLDs"
+            override val newProfileAction = "New profile"
+            override val renameProfileAction = "Rename"
+            override val deleteProfileAction = "Delete profile"
+            override val createProfileTitle = "Create NextDNS profile"
+            override val renameProfileTitle = "Rename profile"
+            override val profileNameLabel = "Profile name"
+            override val profileNamePlaceholder = "e.g. Home Wi-Fi, Phone"
+            override val profileNameEmptyError = "Profile name cannot be empty."
+            override val deleteProfileTitle = "Delete profile?"
+            override val deleteProfileMessagePrefix = "Permanently delete profile"
+            override val deleteProfileMessageSuffix = "All settings, blocklists, and logs for this profile will be permanently deleted."
+            override val cannotDeleteLastProfile = "You must keep at least one profile in your account."
+            override val createAction = "Create"
+            override val deviceNameLabel = "Device name (optional)"
+            override val deviceNamePlaceholder = "e.g. Pixel 9, Work Phone"
+            override val deviceNameHelper = "Spaces become \"--\" in the DoT hostname so this phone appears by name in Logs & Analytics."
+            override val dotHostnameLabel = "Private DNS (DoT)"
+            override val dohUrlLabel = "DNS-over-HTTPS (DoH)"
+            override val analyticsDetailsShow = "Details"
+            override val analyticsDetailsHide = "Hide"
+            override val analyticsTimelineTitle = "Query activity"
+            override val analyticsMonthlyQuotaLabel = "Free-tier monthly quota"
+            override val analyticsEncryptedLabel = "Encrypted DNS"
+            override val analyticsDnssecLabel = "DNSSEC Validated"
+            override val analyticsProtocolsTitle = "DNS Protocols"
+            override val analyticsReasonsTitle = "Top blocking reasons"
+            override val analyticsReasonsHint = "Tap a reason to filter logs & blocked domains"
+            override val analyticsDevicesTitle = "Active devices"
+            override val analyticsDevicesHint = "Tap a device to filter logs"
+            override val analyticsGafamTitle = "Major platforms (GAFAM)"
+            override val analyticsNoData = "No analytics data for this range yet."
+            override val filterReasonPrefix = "Reason"
+            override val filterDevicePrefix = "Device"
+            override val filterByDeviceAction = "Filter by this device"
+            override val topDomainsByReasonTitlePrefix = "Top blocked by"
+            override val noTopDomainsForReason = "No aggregated blocked domains found for this reason in this period."
+            override val clearFiltersAction = "Clear filters"
+            override val packTradeoffBadge = "Trade-off"
+            override val packDomainsIncludedHeader = "Domains in this pack"
+            override val packConfirmWarningAction = "Enable anyway"
+            override val packActiveInList = "Active"
+            override val blocklistScopeLabel = "Coverage"
+            override val blocklistSampleDomainsLabel = "Example blocked domains"
+            override val blocklistOpenSource = "View full upstream list"
+            override val blocklistTapToInspectHint = "Tap any blocklist to inspect coverage, consequences & sample domains"
+            override val healthCheckEntryTitle = "Health & connection check"
+            override val healthCheckSheetTitle = "Configuration health check"
+            override val healthCheckSheetSubtitle = "Verify this phone is actively using this profile and review daily-app safety."
+            override val healthScoreGoodLabel = "Great & safe"
+            override val healthScoreFairLabel = "Good, minor tips"
+            override val healthScoreNeedsAttentionLabel = "Needs attention"
+            override val healthConnectionHeader = "This phone's live DNS"
+            override val healthConnectionChecking = "Checking live connection via test.nextdns.io..."
+            override val healthConnectionMatched = "Active & protected by this profile"
+            override val healthConnectionDifferentProfilePrefix = "Connected to NextDNS, but using another profile:"
+            override val healthConnectionNotUsing = "This phone is not using NextDNS yet"
+            override val healthConnectionNotUsingHint = "Changes here update your NextDNS cloud profile. Copy the Private DNS hostname below into Android Network Settings."
+            override val healthAuditHeader = "Profile configuration audit"
+            override val healthReassuranceNote = "No need to overthink: every change can be undone or restored to Set & Forget anytime without harming your phone."
+            override val listsExplainerDenylist = "Denylist always blocks domains. Turning a switch off only pauses it safely."
+            override val listsExplainerAllowlist = "Allowlist always allows domains (overrides blocklists). Turning off only pauses it safely."
+            override val listConflictBadge = "Also in Allowlist"
+            override val noLogsForReasonHint = "No entries on this page match this reason. Check Top Blocked Domains above or tap Load more."
+            override val openNextDnsAccount = "Open my.nextdns.io/account"
+        }
 
-        val Id = AppStrings(
-            isEnglish = false,
-            navHome = "Beranda",
-            navLogs = "Log",
-            navLists = "Daftar",
-            navSettings = "Setelan",
-            savingChanges = "Menyimpan ke NextDNS...",
-            savedDefault = "Tersimpan",
-            saveFailedUnchanged = "Gagal disimpan — setelan tidak berubah",
-            undo = "Urungkan",
-            cancel = "Batal",
-            save = "Simpan",
-            delete = "Hapus",
-            apply = "Terapkan",
-            update = "Sinkron",
-            refresh = "Segarkan",
-            reload = "Muat ulang",
-            copy = "Salin",
-            close = "Tutup",
-            allow = "Izinkan",
-            block = "Blokir",
-            enable = "Aktifkan",
-            disable = "Matikan",
-            yesEnable = "Aktifkan",
-            yesDisable = "Matikan",
-            change = "Ubah",
-            loadingSession = "Memuat sesi NextDNS...",
-            appTitle = "NextDNS Configurator",
-            authSubtitle = "Kelola keamanan, privasi, dan log DNS profil NextDNS Anda dengan penjelasan yang jelas dan aman.",
-            authCardTitle = "Masuk dengan X-Api-Key",
-            authCardHint = "Buka my.nextdns.io/account di browser, gulir ke bagian API, lalu salin kunci akun Anda.",
-            apiKeyLabel = "X-Api-Key NextDNS",
-            apiKeyPlaceholder = "Contoh: a8f4e42e896ff37f...",
-            showKeyDesc = "Tampilkan kunci",
-            hideKeyDesc = "Sembunyikan kunci",
-            connecting = "Memverifikasi...",
-            connectAccount = "Hubungkan Akun",
-            keystoreNote = "API Key dienkripsi memakai Android Keystore (AES-256-GCM) dan hanya tersimpan di perangkat ini.",
-            defaultProfileName = "Profil NextDNS",
-            switchProfileDesc = "Ganti profil",
-            selectProfileTitle = "Pilih Profil NextDNS",
-            selectProfileSubtitle = "Perubahan diterapkan langsung ke profil cloud yang dipilih.",
-            openPhoneDnsSettings = "Buka Setelan Jaringan HP",
-            copiedPrefix = "Disalin",
-            statusProtected = "Terlindungi",
-            statusCustom = "Setelan kustom",
-            queriesLabel = "Kueri",
-            blockedLabel = "Diblokir",
-            dailyAppsSafe = "WhatsApp, notifikasi & perbankan: aman dan lancar",
-            dailyAppsCheckWarningPrefix = "Perlu perhatian",
-            protectionLevelHeader = "Tingkat perlindungan",
-            protectionLevelSubtitle = "Berdasarkan panduan yokoffing/NextDNS-Config",
-            applyPresetPrefix = "Terapkan",
-            profileAlreadyMatches = "Profil sudah sesuai preset ini",
-            applyingPreset = "Menerapkan preset...",
-            reviewGuideDetails = "Lihat rincian setelan & paket",
-            guideSyncedCaptionPrefix = "Panduan Yokoffing",
-            troubleshooterTitle = "Ada aplikasi tidak bisa memuat?",
-            troubleshooterSubtitle = "Cek domain yang baru diblokir dan izinkan dalam satu ketukan.",
-            troubleshooterOpenAction = "Periksa",
-            troubleshooterSheetTitle = "Pemecah Masalah Cepat",
-            troubleshooterSheetSubtitle = "Jika aplikasi, notifikasi, atau tautan terganggu, izinkan domain terblokir di bawah ini.",
-            recentBlockedHeader = "Baru saja diblokir",
-            noRecentBlocked = "Belum ada domain yang terblokir baru-baru ini.",
-            commonAppFixesHeader = "Allowlist aplikasi umum",
-            resetToSetAndForgetTitle = "Kembalikan ke Set & Forget",
-            resetToSetAndForgetSubtitle = "Pulihkan preset Yokoffing yang paling aman dan seimbang.",
-            resetAction = "Pulihkan",
-            guideDetailsTitle = "Rincian Panduan Yokoffing",
-            guideDetailsFilterAll = "Semua",
-            guideDetailsFilterDiff = "Belum sesuai",
-            guideDetailsFilterLists = "Daftar & TLD",
-            matchedStatus = "Sesuai",
-            differsStatus = "Belum sesuai",
-            manualOnWebStatus = "Manual di Web",
-            optionalTag = "Opsional",
-            newFromGitHubTag = "Baru di GitHub",
-            suggestionPrefix = "Saran",
-            webOnlyNote = "Belum tersedia di REST API publik NextDNS. Atur lewat dashboard web NextDNS.",
-            openGitHubRepo = "Buka GitHub",
-            blocklistsHeader = "Daftar blokir (Blocklists)",
-            logLocationHeader = "Lokasi simpan log",
-            tldPackTitlePrefix = "TLD rawan penyalahgunaan",
-            tldPackSubtitleSuffix = "Opsional — lewati bila ingin set-and-forget.",
-            blockAll = "Blokir semua",
-            unblockAll = "Buka semua",
-            nativeTrackingTitle = "Native tracking protection",
-            nativeTrackingSubtitle = "Pilih hanya merek perangkat yang Anda gunakan. Opsional dengan HaGeZi.",
-            applyDialogTitle = "Terapkan preset Yokoffing?",
-            applyDialogTldTitleSuffix = "TLD berisiko",
-            applyDialogTldSubtitle = "Opsional; lewati untuk pemakaian santai.",
-            applyDialogAllowTitle = "Izinkan nextdns.io",
-            applyDialogAllowSubtitle = "Mencegah akses NextDNS ikut terblokir oleh blocklist ketat.",
-            applyDialogWebNote = "Opsi khusus web tidak diubah agar profil tetap aman dan terprediksi.",
-            applyNow = "Terapkan",
-            searchLogsPlaceholder = "Cari domain di log DNS...",
-            clearSearchDesc = "Bersihkan",
-            querySummaryTitle = "Ringkasan kueri",
-            totalQueriesLabel = "Total",
-            blockedCountLabel = "Diblokir",
-            allowedNormalLabel = "Normal/Izin",
-            topBlockedTitle = "Paling sering diblokir",
-            noMatchingLogs = "Belum ada log yang cocok",
-            noMatchingLogsHint = "Pastikan pencatatan log aktif di Setelan atau ubah filter.",
-            loadMore = "Muat lebih banyak",
-            loadingMore = "Memuat...",
-            logStatusBlocked = "Diblokir",
-            logStatusAllowed = "Diizinkan",
-            logStatusNormal = "Normal",
-            reasonPrefix = "Alasan",
-            allowInAllowlist = "Izinkan domain",
-            blockInDenylist = "Blokir domain",
-            quickActionsDesc = "Aksi domain",
-            denylistLabel = "Denylist",
-            allowlistLabel = "Allowlist",
-            searchDomainPlaceholderPrefix = "Cari di",
-            emptyListTitlePrefix = "Belum ada domain di",
-            noDomainMatch = "Tidak ada domain yang cocok",
-            emptyDenylistHint = "Tambahkan domain yang ingin selalu diblokir.",
-            emptyAllowlistHint = "Tambahkan domain tepercaya agar tidak ikut terblokir.",
-            activeBlocked = "Aktif diblokir",
-            activeAllowed = "Aktif diizinkan",
-            pausedNotDeleted = "Dijeda (tetap tersimpan)",
-            deleteDomainDesc = "Hapus domain",
-            addDomainButton = "Tambah domain",
-            addToTitlePrefix = "Tambah ke",
-            addDenylistHint = "Masukkan domain untuk diblokir (mendukung wildcard *.ads.example.com).",
-            addAllowlistHint = "Masukkan domain yang selalu diizinkan meski ada di blocklist.",
-            domainFieldLabel = "Nama domain",
-            domainFieldPlaceholder = "contoh: tracker.example.com",
-            addAction = "Tambahkan",
-            quickPacksHeader = "Paket domain cepat",
-            quickPacksSubtitle = "Paket kurasi dari panduan Yokoffing.",
-            troubleshootingPacksHeader = "Allowlist troubleshooting aplikasi",
-            troubleshootingPacksSubtitle = "Aktifkan hanya jika aplikasi atau fitur perangkat tertentu terganggu.",
-            viewDomains = "Lihat",
-            hideDomains = "Tutup",
-            essentialBadge = "Disarankan",
-            cautionBadge = "Ketat",
-            sectionPreferences = "Preferensi",
-            languageLabel = "Bahasa",
-            appearanceLabel = "Tampilan",
-            showBetaTitle = "Tampilkan fitur Beta & eksperimental",
-            showBetaSubtitle = "Menampilkan fitur BETA dan key boolean baru dari API.",
-            sectionDeviceDns = "Private DNS perangkat",
-            deviceDnsHint = "Aplikasi ini mengatur profil cloud NextDNS. Untuk mengaktifkan di HP ini, masukkan hostname berikut pada Setelan Jaringan > DNS Pribadi:",
-            androidDnsSettings = "Setelan jaringan",
-            sectionProfileControls = "Kontrol profil manual",
-            sectionProfileControlsSubtitle = "Atur bagian NextDNS satu per satu",
-            controlSecurity = "Keamanan",
-            controlPrivacy = "Privasi & blocklist",
-            controlParental = "Kontrol orang tua",
-            controlNextDnsSettings = "Log, performa & Web3",
-            sectionAccount = "Akun",
-            manageApiKeyTitle = "Kelola X-Api-Key",
-            manageApiKeySubtitle = "Terenkripsi di Android Keystore. Ganti atau hapus kapan saja.",
-            replaceOrRemove = "Keluar",
-            logoutDialogTitle = "Hapus API Key?",
-            logoutDialogMessage = "X-Api-Key akan dihapus dari penyimpanan terenkripsi perangkat ini. Anda bisa masuk kembali kapan saja.",
-            logoutConfirm = "Hapus & keluar",
-            experimentalSectionTitle = "Toggle API baru terdeteksi",
-            experimentalSectionSubtitle = "Key boolean baru dari API NextDNS dapat langsung dikontrol.",
-            newBadge = "BARU",
-            betaNote = "BETA: fitur eksperimental NextDNS; terkadang dapat memicu false positive.",
-            categoriesHeader = "Kategori yang diblokir",
-            servicesHeader = "Aplikasi & layanan yang diblokir",
-            searchServicesPlaceholder = "Cari aplikasi (mis. TikTok, YouTube, Roblox)...",
-            recreationHeader = "Jadwal waktu bebas",
-            recreationSubtitle = "Izinkan aplikasi/kategori yang diblokir pada jam tertentu",
-            recreationDialogTitlePrefix = "Jadwal bebas —",
-            recreationStartPrefix = "Mulai",
-            recreationEndPrefix = "Selesai",
-            recreationSameTimeError = "Jam mulai dan selesai tidak boleh sama.",
-            logRetentionTitle = "Masa simpan log",
-            logLocationTitle = "Lokasi server log",
-            blocklistsSubtitle = "Daftar blokir iklan & pelacak pihak ketiga",
-            nativeTrackingEditorTitle = "Native tracking protection",
-            confirmDialogFallback = "Perubahan ini berdampak langsung pada akses atau perlindungan jaringan.",
-            confirmEnablePrefix = "Aktifkan",
-            confirmDisablePrefix = "Matikan",
-            confirmBlockCategoryPrefix = "Blokir kategori",
-            confirmBlockServicePrefix = "Blokir",
-            blockCategoryConfirm = "Blokir kategori",
-            blockServiceConfirm = "Blokir layanan",
-            customTldsHeader = "TLD diblokir",
-            newProfileAction = "Profil baru",
-            renameProfileAction = "Ubah nama",
-            deleteProfileAction = "Hapus profil",
-            createProfileTitle = "Buat profil NextDNS",
-            renameProfileTitle = "Ubah nama profil",
-            profileNameLabel = "Nama profil",
-            profileNamePlaceholder = "Contoh: Wi-Fi Rumah, HP Pribadi",
-            profileNameEmptyError = "Nama profil tidak boleh kosong.",
-            deleteProfileTitle = "Hapus profil?",
-            deleteProfileMessagePrefix = "Hapus permanen profil",
-            deleteProfileMessageSuffix = "Semua setelan, blocklist, dan log pada profil ini akan dihapus permanen.",
-            cannotDeleteLastProfile = "Minimal harus ada satu profil di akun Anda.",
-            createAction = "Buat",
-            deviceNameLabel = "Nama perangkat (opsional)",
-            deviceNamePlaceholder = "Contoh: HP Pribadi, Pixel 9",
-            deviceNameHelper = "Spasi diubah menjadi \"--\" pada hostname DoT agar HP ini dikenali berdasarkan nama di Log & Analitik.",
-            dotHostnameLabel = "Private DNS (DoT)",
-            dohUrlLabel = "DNS-over-HTTPS (DoH)",
-            analyticsDetailsShow = "Detail",
-            analyticsDetailsHide = "Tutup",
-            analyticsTimelineTitle = "Aktivitas kueri",
-            analyticsMonthlyQuotaLabel = "Kuota bulanan paket gratis",
-            analyticsEncryptedLabel = "DNS Terenkripsi",
-            analyticsDnssecLabel = "Validasi DNSSEC",
-            analyticsProtocolsTitle = "Protokol DNS",
-            analyticsReasonsTitle = "Alasan blokir teratas",
-            analyticsReasonsHint = "Ketuk alasan untuk memfilter log & domain terblokir",
-            analyticsDevicesTitle = "Perangkat aktif",
-            analyticsDevicesHint = "Ketuk perangkat untuk memfilter log",
-            analyticsGafamTitle = "Platform besar (GAFAM)",
-            analyticsNoData = "Belum ada data analitik untuk rentang waktu ini.",
-            filterReasonPrefix = "Alasan",
-            filterDevicePrefix = "Perangkat",
-            filterByDeviceAction = "Filter perangkat ini",
-            topDomainsByReasonTitlePrefix = "Paling sering diblokir oleh",
-            noTopDomainsForReason = "Belum ada ringkasan domain terblokir untuk alasan ini pada periode ini.",
-            clearFiltersAction = "Hapus filter",
-            packTradeoffBadge = "Ada konsekuensi",
-            packDomainsIncludedHeader = "Daftar domain dalam paket ini",
-            packConfirmWarningAction = "Tetap aktifkan",
-            packActiveInList = "Aktif",
-            blocklistScopeLabel = "Cakupan blokir",
-            blocklistSampleDomainsLabel = "Contoh domain yang diblokir",
-            blocklistOpenSource = "Lihat daftar resmi lengkap",
-            blocklistTapToInspectHint = "Ketuk blocklist untuk lihat cakupan, konsekuensi & contoh domain",
-        )
+        val Id: AppStrings = object : AppStrings {
+            override val isEnglish = false
+            override val navHome = "Beranda"
+            override val navLogs = "Log"
+            override val navLists = "Daftar"
+            override val navSettings = "Setelan"
+            override val savingChanges = "Menyimpan ke NextDNS..."
+            override val savedDefault = "Tersimpan"
+            override val saveFailedUnchanged = "Gagal disimpan — setelan tidak berubah"
+            override val undo = "Urungkan"
+            override val cancel = "Batal"
+            override val save = "Simpan"
+            override val delete = "Hapus"
+            override val apply = "Terapkan"
+            override val update = "Sinkron"
+            override val refresh = "Segarkan"
+            override val reload = "Muat ulang"
+            override val copy = "Salin"
+            override val close = "Tutup"
+            override val allow = "Izinkan"
+            override val block = "Blokir"
+            override val enable = "Aktifkan"
+            override val disable = "Matikan"
+            override val yesEnable = "Aktifkan"
+            override val yesDisable = "Matikan"
+            override val change = "Ubah"
+            override val loadingSession = "Memuat sesi NextDNS..."
+            override val appTitle = "NextDNS Configurator"
+            override val authSubtitle = "Kelola keamanan, privasi, dan log DNS profil NextDNS Anda dengan penjelasan yang jelas dan aman."
+            override val authCardTitle = "Masuk dengan X-Api-Key"
+            override val authCardHint = "Buka my.nextdns.io/account di browser, gulir ke bagian API, lalu salin kunci akun Anda."
+            override val apiKeyLabel = "X-Api-Key NextDNS"
+            override val apiKeyPlaceholder = "Contoh: a8f4e42e896ff37f..."
+            override val showKeyDesc = "Tampilkan kunci"
+            override val hideKeyDesc = "Sembunyikan kunci"
+            override val connecting = "Memverifikasi..."
+            override val connectAccount = "Hubungkan Akun"
+            override val keystoreNote = "API Key dienkripsi memakai Android Keystore (AES-256-GCM) dan hanya tersimpan di perangkat ini."
+            override val defaultProfileName = "Profil NextDNS"
+            override val switchProfileDesc = "Ganti profil"
+            override val selectProfileTitle = "Pilih Profil NextDNS"
+            override val selectProfileSubtitle = "Perubahan diterapkan langsung ke profil cloud yang dipilih."
+            override val openPhoneDnsSettings = "Buka Setelan Jaringan HP"
+            override val copiedPrefix = "Disalin"
+            override val statusProtected = "Terlindungi"
+            override val statusCustom = "Setelan kustom"
+            override val queriesLabel = "Kueri"
+            override val blockedLabel = "Diblokir"
+            override val dailyAppsSafe = "WhatsApp, notifikasi & perbankan: aman dan lancar"
+            override val dailyAppsCheckWarningPrefix = "Perlu perhatian"
+            override val protectionLevelHeader = "Tingkat perlindungan"
+            override val protectionLevelSubtitle = "Berdasarkan panduan yokoffing/NextDNS-Config"
+            override val applyPresetPrefix = "Terapkan"
+            override val profileAlreadyMatches = "Profil sudah sesuai preset ini"
+            override val applyingPreset = "Menerapkan preset..."
+            override val reviewGuideDetails = "Lihat rincian setelan & paket"
+            override val guideSyncedCaptionPrefix = "Panduan Yokoffing"
+            override val troubleshooterTitle = "Ada aplikasi tidak bisa memuat?"
+            override val troubleshooterSubtitle = "Cek domain yang baru diblokir dan izinkan dalam satu ketukan."
+            override val troubleshooterOpenAction = "Periksa"
+            override val troubleshooterSheetTitle = "Pemecah Masalah Cepat"
+            override val troubleshooterSheetSubtitle = "Jika aplikasi, notifikasi, atau tautan terganggu, izinkan domain terblokir di bawah ini."
+            override val recentBlockedHeader = "Baru saja diblokir"
+            override val noRecentBlocked = "Belum ada domain yang terblokir baru-baru ini."
+            override val commonAppFixesHeader = "Allowlist aplikasi umum"
+            override val resetToSetAndForgetTitle = "Kembalikan ke Set & Forget"
+            override val resetToSetAndForgetSubtitle = "Pulihkan preset Yokoffing yang paling aman dan seimbang."
+            override val resetAction = "Pulihkan"
+            override val guideDetailsTitle = "Rincian Panduan Yokoffing"
+            override val guideDetailsFilterAll = "Semua"
+            override val guideDetailsFilterDiff = "Belum sesuai"
+            override val guideDetailsFilterLists = "Daftar & TLD"
+            override val matchedStatus = "Sesuai"
+            override val differsStatus = "Belum sesuai"
+            override val manualOnWebStatus = "Manual di Web"
+            override val optionalTag = "Opsional"
+            override val newFromGitHubTag = "Baru di GitHub"
+            override val suggestionPrefix = "Saran"
+            override val webOnlyNote = "Belum tersedia di REST API publik NextDNS. Atur lewat dashboard web NextDNS."
+            override val openGitHubRepo = "Buka GitHub"
+            override val blocklistsHeader = "Daftar blokir (Blocklists)"
+            override val logLocationHeader = "Lokasi simpan log"
+            override val tldPackTitlePrefix = "TLD rawan penyalahgunaan"
+            override val tldPackSubtitleSuffix = "Opsional — lewati bila ingin set-and-forget."
+            override val blockAll = "Blokir semua"
+            override val unblockAll = "Buka semua"
+            override val nativeTrackingTitle = "Native tracking protection"
+            override val nativeTrackingSubtitle = "Pilih hanya merek perangkat yang Anda gunakan. Opsional dengan HaGeZi."
+            override val applyDialogTitle = "Terapkan preset Yokoffing?"
+            override val applyDialogTldTitleSuffix = "TLD berisiko"
+            override val applyDialogTldSubtitle = "Opsional; lewati untuk pemakaian santai."
+            override val applyDialogAllowTitle = "Izinkan nextdns.io"
+            override val applyDialogAllowSubtitle = "Mencegah akses NextDNS ikut terblokir oleh blocklist ketat."
+            override val applyDialogWebNote = "Opsi khusus web tidak diubah agar profil tetap aman dan terprediksi."
+            override val applyNow = "Terapkan"
+            override val searchLogsPlaceholder = "Cari domain di log DNS..."
+            override val clearSearchDesc = "Bersihkan"
+            override val querySummaryTitle = "Ringkasan kueri"
+            override val totalQueriesLabel = "Total"
+            override val blockedCountLabel = "Diblokir"
+            override val allowedNormalLabel = "Normal/Izin"
+            override val topBlockedTitle = "Paling sering diblokir"
+            override val noMatchingLogs = "Belum ada log yang cocok"
+            override val noMatchingLogsHint = "Pastikan pencatatan log aktif di Setelan atau ubah filter."
+            override val loadMore = "Muat lebih banyak"
+            override val loadingMore = "Memuat..."
+            override val logStatusBlocked = "Diblokir"
+            override val logStatusAllowed = "Diizinkan"
+            override val logStatusNormal = "Normal"
+            override val reasonPrefix = "Alasan"
+            override val allowInAllowlist = "Izinkan domain"
+            override val blockInDenylist = "Blokir domain"
+            override val quickActionsDesc = "Aksi domain"
+            override val denylistLabel = "Denylist"
+            override val allowlistLabel = "Allowlist"
+            override val searchDomainPlaceholderPrefix = "Cari di"
+            override val emptyListTitlePrefix = "Belum ada domain di"
+            override val noDomainMatch = "Tidak ada domain yang cocok"
+            override val emptyDenylistHint = "Tambahkan domain yang ingin selalu diblokir."
+            override val emptyAllowlistHint = "Tambahkan domain tepercaya agar tidak ikut terblokir."
+            override val activeBlocked = "Aktif diblokir"
+            override val activeAllowed = "Aktif diizinkan"
+            override val pausedNotDeleted = "Dijeda (tetap tersimpan)"
+            override val deleteDomainDesc = "Hapus domain"
+            override val addDomainButton = "Tambah domain"
+            override val addToTitlePrefix = "Tambah ke"
+            override val addDenylistHint = "Masukkan domain untuk diblokir (mendukung wildcard *.ads.example.com)."
+            override val addAllowlistHint = "Masukkan domain yang selalu diizinkan meski ada di blocklist."
+            override val domainFieldLabel = "Nama domain"
+            override val domainFieldPlaceholder = "contoh: tracker.example.com"
+            override val addAction = "Tambahkan"
+            override val quickPacksHeader = "Paket domain cepat"
+            override val quickPacksSubtitle = "Paket kurasi dari panduan Yokoffing."
+            override val troubleshootingPacksHeader = "Allowlist troubleshooting aplikasi"
+            override val troubleshootingPacksSubtitle = "Aktifkan hanya jika aplikasi atau fitur perangkat tertentu terganggu."
+            override val viewDomains = "Lihat"
+            override val hideDomains = "Tutup"
+            override val essentialBadge = "Disarankan"
+            override val cautionBadge = "Ketat"
+            override val sectionPreferences = "Preferensi"
+            override val languageLabel = "Bahasa"
+            override val appearanceLabel = "Tampilan"
+            override val showBetaTitle = "Tampilkan fitur Beta & eksperimental"
+            override val showBetaSubtitle = "Menampilkan fitur BETA dan key boolean baru dari API."
+            override val sectionDeviceDns = "Private DNS perangkat"
+            override val deviceDnsHint = "Aplikasi ini mengatur profil cloud NextDNS. Untuk mengaktifkan di HP ini, masukkan hostname berikut pada Setelan Jaringan > DNS Pribadi:"
+            override val androidDnsSettings = "Setelan jaringan"
+            override val sectionProfileControls = "Kontrol profil manual"
+            override val sectionProfileControlsSubtitle = "Atur bagian NextDNS satu per satu"
+            override val controlSecurity = "Keamanan"
+            override val controlPrivacy = "Privasi & blocklist"
+            override val controlParental = "Kontrol orang tua"
+            override val controlNextDnsSettings = "Log, performa & Web3"
+            override val sectionAccount = "Akun"
+            override val manageApiKeyTitle = "Kelola X-Api-Key"
+            override val manageApiKeySubtitle = "Terenkripsi di Android Keystore. Ganti atau hapus kapan saja."
+            override val replaceOrRemove = "Keluar"
+            override val logoutDialogTitle = "Hapus API Key?"
+            override val logoutDialogMessage = "X-Api-Key akan dihapus dari penyimpanan terenkripsi perangkat ini. Anda bisa masuk kembali kapan saja."
+            override val logoutConfirm = "Hapus & keluar"
+            override val experimentalSectionTitle = "Toggle API baru terdeteksi"
+            override val experimentalSectionSubtitle = "Key boolean baru dari API NextDNS dapat langsung dikontrol."
+            override val newBadge = "BARU"
+            override val betaNote = "BETA: fitur eksperimental NextDNS; terkadang dapat memicu false positive."
+            override val categoriesHeader = "Kategori yang diblokir"
+            override val servicesHeader = "Aplikasi & layanan yang diblokir"
+            override val searchServicesPlaceholder = "Cari aplikasi (mis. TikTok, YouTube, Roblox)..."
+            override val recreationHeader = "Jadwal waktu bebas"
+            override val recreationSubtitle = "Izinkan aplikasi/kategori yang diblokir pada jam tertentu"
+            override val recreationDialogTitlePrefix = "Jadwal bebas —"
+            override val recreationStartPrefix = "Mulai"
+            override val recreationEndPrefix = "Selesai"
+            override val recreationSameTimeError = "Jam mulai dan selesai tidak boleh sama."
+            override val logRetentionTitle = "Masa simpan log"
+            override val logLocationTitle = "Lokasi server log"
+            override val blocklistsSubtitle = "Daftar blokir iklan & pelacak pihak ketiga"
+            override val nativeTrackingEditorTitle = "Native tracking protection"
+            override val confirmDialogFallback = "Perubahan ini berdampak langsung pada akses atau perlindungan jaringan."
+            override val confirmEnablePrefix = "Aktifkan"
+            override val confirmDisablePrefix = "Matikan"
+            override val confirmBlockCategoryPrefix = "Blokir kategori"
+            override val confirmBlockServicePrefix = "Blokir"
+            override val blockCategoryConfirm = "Blokir kategori"
+            override val blockServiceConfirm = "Blokir layanan"
+            override val customTldsHeader = "TLD diblokir"
+            override val newProfileAction = "Profil baru"
+            override val renameProfileAction = "Ubah nama"
+            override val deleteProfileAction = "Hapus profil"
+            override val createProfileTitle = "Buat profil NextDNS"
+            override val renameProfileTitle = "Ubah nama profil"
+            override val profileNameLabel = "Nama profil"
+            override val profileNamePlaceholder = "Contoh: Wi-Fi Rumah, HP Pribadi"
+            override val profileNameEmptyError = "Nama profil tidak boleh kosong."
+            override val deleteProfileTitle = "Hapus profil?"
+            override val deleteProfileMessagePrefix = "Hapus permanen profil"
+            override val deleteProfileMessageSuffix = "Semua setelan, blocklist, dan log pada profil ini akan dihapus permanen."
+            override val cannotDeleteLastProfile = "Minimal harus ada satu profil di akun Anda."
+            override val createAction = "Buat"
+            override val deviceNameLabel = "Nama perangkat (opsional)"
+            override val deviceNamePlaceholder = "Contoh: HP Pribadi, Pixel 9"
+            override val deviceNameHelper = "Spasi diubah menjadi \"--\" pada hostname DoT agar HP ini dikenali berdasarkan nama di Log & Analitik."
+            override val dotHostnameLabel = "Private DNS (DoT)"
+            override val dohUrlLabel = "DNS-over-HTTPS (DoH)"
+            override val analyticsDetailsShow = "Detail"
+            override val analyticsDetailsHide = "Tutup"
+            override val analyticsTimelineTitle = "Aktivitas kueri"
+            override val analyticsMonthlyQuotaLabel = "Kuota bulanan paket gratis"
+            override val analyticsEncryptedLabel = "DNS Terenkripsi"
+            override val analyticsDnssecLabel = "Validasi DNSSEC"
+            override val analyticsProtocolsTitle = "Protokol DNS"
+            override val analyticsReasonsTitle = "Alasan blokir teratas"
+            override val analyticsReasonsHint = "Ketuk alasan untuk memfilter log & domain terblokir"
+            override val analyticsDevicesTitle = "Perangkat aktif"
+            override val analyticsDevicesHint = "Ketuk perangkat untuk memfilter log"
+            override val analyticsGafamTitle = "Platform besar (GAFAM)"
+            override val analyticsNoData = "Belum ada data analitik untuk rentang waktu ini."
+            override val filterReasonPrefix = "Alasan"
+            override val filterDevicePrefix = "Perangkat"
+            override val filterByDeviceAction = "Filter perangkat ini"
+            override val topDomainsByReasonTitlePrefix = "Paling sering diblokir oleh"
+            override val noTopDomainsForReason = "Belum ada ringkasan domain terblokir untuk alasan ini pada periode ini."
+            override val clearFiltersAction = "Hapus filter"
+            override val packTradeoffBadge = "Ada konsekuensi"
+            override val packDomainsIncludedHeader = "Daftar domain dalam paket ini"
+            override val packConfirmWarningAction = "Tetap aktifkan"
+            override val packActiveInList = "Aktif"
+            override val blocklistScopeLabel = "Cakupan blokir"
+            override val blocklistSampleDomainsLabel = "Contoh domain yang diblokir"
+            override val blocklistOpenSource = "Lihat daftar resmi lengkap"
+            override val blocklistTapToInspectHint = "Ketuk blocklist untuk lihat cakupan, konsekuensi & contoh domain"
+            override val healthCheckEntryTitle = "Cek koneksi & kesehatan profil"
+            override val healthCheckSheetTitle = "Cek kesehatan konfigurasi"
+            override val healthCheckSheetSubtitle = "Pastikan HP ini benar-benar memakai profil aktif dan aman untuk aplikasi harian."
+            override val healthScoreGoodLabel = "Bagus & aman"
+            override val healthScoreFairLabel = "Bagus, ada saran ringan"
+            override val healthScoreNeedsAttentionLabel = "Perlu perhatian"
+            override val healthConnectionHeader = "Koneksi DNS HP ini"
+            override val healthConnectionChecking = "Memeriksa koneksi langsung via test.nextdns.io..."
+            override val healthConnectionMatched = "Aktif & terlindungi oleh profil ini"
+            override val healthConnectionDifferentProfilePrefix = "Terhubung ke NextDNS, tapi memakai profil lain:"
+            override val healthConnectionNotUsing = "HP ini belum memakai NextDNS"
+            override val healthConnectionNotUsingHint = "Perubahan di aplikasi ini berlaku di cloud NextDNS. Salin hostname Private DNS di bawah lalu tempel di Setelan Jaringan > DNS Pribadi HP Anda."
+            override val healthAuditHeader = "Audit keamanan & kenyamanan profil"
+            override val healthReassuranceNote = "Tenang, tidak perlu overthinking: semua perubahan di sini bisa di-Undo atau dikembalikan ke mode Aman (Set & Forget) kapan saja tanpa merusak HP."
+            override val listsExplainerDenylist = "Denylist memblokir domain tertentu. Mematikan switch hanya menjeda sementara tanpa menghapus."
+            override val listsExplainerAllowlist = "Allowlist selalu mengizinkan domain (menang atas blocklist). Mematikan switch hanya menjeda sementara."
+            override val listConflictBadge = "Juga ada di Allowlist"
+            override val noLogsForReasonHint = "Belum ada log di halaman ini yang cocok dengan alasan tersebut. Lihat daftar Paling sering diblokir di atas atau ketuk Muat lebih banyak."
+            override val openNextDnsAccount = "Buka my.nextdns.io/account"
+        }
     }
 }
 

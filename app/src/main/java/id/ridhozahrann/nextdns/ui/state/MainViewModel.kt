@@ -27,10 +27,12 @@ import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.model.AnalyticsRange
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DetailedAnalytics
+import id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
+import id.ridhozahrann.nextdns.data.model.HealthFixAction
 import id.ridhozahrann.nextdns.data.model.LogReason
 import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
@@ -130,6 +132,9 @@ data class AppUiState(
     val selectedYokoffingTier: YokoffingTier = YokoffingTier.SET_AND_FORGET,
     val isSyncingGuide: Boolean = false,
     val isApplyingGuidePreset: Boolean = false,
+    val dnsConnectionTest: DnsConnectionTestResult? = null,
+    val isTestingDnsConnection: Boolean = false,
+    val dnsConnectionError: String? = null,
 )
 
 class MainViewModel(
@@ -150,8 +155,10 @@ class MainViewModel(
     private var syncClearJob: Job? = null
     private var profileLoadJob: Job? = null
     private var logsLoadJob: Job? = null
+    private var loadMoreLogsJob: Job? = null
     private var detailedAnalyticsJob: Job? = null
     private var reasonDomainsJob: Job? = null
+    private var dnsTestJob: Job? = null
     private var guideSyncJob: Job? = null
 
     private val _uiState = MutableStateFlow(
@@ -277,6 +284,7 @@ class MainViewModel(
         pendingBaselines.clear()
         profileLoadJob?.cancel()
         logsLoadJob?.cancel()
+        loadMoreLogsJob?.cancel()
         detailedAnalyticsJob?.cancel()
         reasonDomainsJob?.cancel()
         prefsStore.activeProfileId = profile.id
@@ -475,8 +483,10 @@ class MainViewModel(
         pendingBaselines.clear()
         profileLoadJob?.cancel()
         logsLoadJob?.cancel()
+        loadMoreLogsJob?.cancel()
         detailedAnalyticsJob?.cancel()
         reasonDomainsJob?.cancel()
+        dnsTestJob?.cancel()
         scope.launch {
             keyStore.deleteApiKey()
             prefsStore.activeProfileId = null
@@ -1025,6 +1035,76 @@ class MainViewModel(
             includeTlds = false,
             includeEssentialAllowlist = true,
         )
+    }
+
+    fun checkDnsConnection() {
+        dnsTestJob?.cancel()
+        dnsTestJob = scope.launch {
+            _uiState.update {
+                it.copy(
+                    isTestingDnsConnection = true,
+                    dnsConnectionError = null,
+                )
+            }
+            try {
+                val result = repository.testDnsConnection()
+                _uiState.update {
+                    it.copy(
+                        isTestingDnsConnection = false,
+                        dnsConnectionTest = result,
+                        dnsConnectionError = null,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NextDnsException) {
+                _uiState.update {
+                    it.copy(
+                        isTestingDnsConnection = false,
+                        dnsConnectionError = e.localizedMessage(isEn()),
+                    )
+                }
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isTestingDnsConnection = false,
+                        dnsConnectionError = if (isEn()) {
+                            "Could not check DNS connection. Check your internet."
+                        } else {
+                            "Gagal memeriksa koneksi DNS. Periksa internet Anda."
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    fun applyHealthFix(action: HealthFixAction) {
+        when (action) {
+            is HealthFixAction.EnableToggle -> {
+                toggleSectionBoolean(action.section, action.key, true, action.displayTitle)
+            }
+            is HealthFixAction.DisableToggle -> {
+                toggleSectionBoolean(action.section, action.key, false, action.displayTitle)
+            }
+            HealthFixAction.ApplySafeBlocklists -> {
+                setYokoffingTier(YokoffingTier.SET_AND_FORGET)
+                applyYokoffingBlocklistTier(YokoffingTier.SET_AND_FORGET)
+            }
+            HealthFixAction.AllowNextDnsDomain -> {
+                allowDomainQuick("nextdns.io")
+            }
+            is HealthFixAction.RemoveFromDenylist -> {
+                action.domains.forEach { domain ->
+                    deleteDomain(DomainListType.DENYLIST, domain)
+                }
+            }
+            is HealthFixAction.PauseInAllowlist -> {
+                action.domains.forEach { domain ->
+                    toggleDomainActive(DomainListType.ALLOWLIST, domain, false)
+                }
+            }
+        }
     }
 
     fun loadRecentBlockedForTroubleshooter() {
@@ -1932,6 +2012,12 @@ class MainViewModel(
         if (existingRule != null) {
             if (!existingRule.active && active) {
                 toggleDomainActive(type, existingRule.id, true)
+                val label = type.localizedLabel(isEn())
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Reactivated ${existingRule.id} in $label" else "${existingRule.id} diaktifkan kembali di $label",
+                    ),
+                )
                 return
             }
             val label = type.localizedLabel(isEn())
@@ -2242,8 +2328,9 @@ class MainViewModel(
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
         logsLoadJob?.cancel()
+        loadMoreLogsJob?.cancel()
         logsLoadJob = scope.launch {
-            _uiState.update { it.copy(isLoadingLogs = true) }
+            _uiState.update { it.copy(isLoadingLogs = true, isLoadingMoreLogs = false) }
             try {
                 val state = _uiState.value
                 val page = repository.getLogs(
@@ -2303,7 +2390,8 @@ class MainViewModel(
         val apiKey = currentApiKey ?: return
         val profileId = state.activeProfile?.id ?: return
 
-        scope.launch {
+        loadMoreLogsJob?.cancel()
+        loadMoreLogsJob = scope.launch {
             _uiState.update { it.copy(isLoadingMoreLogs = true) }
             try {
                 val page = repository.getLogs(

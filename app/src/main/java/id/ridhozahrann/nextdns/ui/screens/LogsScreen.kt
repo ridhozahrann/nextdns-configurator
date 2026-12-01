@@ -314,7 +314,7 @@ fun LogsScreen(
 
                 displayedLogs.isEmpty() -> {
                     item(key = "logs_empty") {
-                        TonalGroup {
+                        TonalGroup(modifier = Modifier.padding(bottom = 12.dp)) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -328,7 +328,11 @@ fun LogsScreen(
                                     fontWeight = FontWeight.Medium,
                                 )
                                 Text(
-                                    text = strings.noMatchingLogsHint,
+                                    text = if (state.logReasonFilter != null) {
+                                        strings.noLogsForReasonHint
+                                    } else {
+                                        strings.noMatchingLogsHint
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -377,24 +381,24 @@ fun LogsScreen(
                             }
                         }
                     }
+                }
+            }
 
-                    if (state.nextCursor != null) {
-                        item(key = "logs_load_more") {
-                            OutlinedButton(
-                                onClick = onLoadMore,
-                                enabled = !state.isLoadingMoreLogs,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                if (state.isLoadingMoreLogs) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                    )
-                                } else {
-                                    Text(strings.loadMore)
-                                }
-                            }
+            if (state.nextCursor != null && !(state.isLoadingLogs && state.logs.isEmpty())) {
+                item(key = "logs_load_more") {
+                    OutlinedButton(
+                        onClick = onLoadMore,
+                        enabled = !state.isLoadingMoreLogs,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (state.isLoadingMoreLogs) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Text(strings.loadMore)
                         }
                     }
                 }

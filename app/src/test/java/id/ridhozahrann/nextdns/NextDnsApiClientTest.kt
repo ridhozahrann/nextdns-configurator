@@ -244,4 +244,34 @@ class NextDnsApiClientTest {
         assertEquals(1, domains.size)
         assertEquals(12345L, domains.first().queries)
     }
+
+    @Test
+    fun `testDnsConnection queries test endpoint without X-Api-Key and parses ok and unconfigured`() = runTest {
+        val testClient = NextDnsApiClient(
+            baseUrl = server.url("/").toString(),
+            testEndpointUrl = server.url("/test-nextdns").toString(),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"status":"ok","protocol":"DOT","profile":"abc123","server":"vultr-sin-1","deviceName":"HP Ridho","anycast":true}"""),
+        )
+        val okResult = testClient.testDnsConnection()
+        val okReq = server.takeRequest()
+        assertEquals("/test-nextdns", okReq.path)
+        assertEquals(null, okReq.getHeader("X-Api-Key"))
+        assertTrue(okResult.isUsingNextDns)
+        assertTrue(okResult.matchesProfile("abc123"))
+        assertEquals("DOT", okResult.protocol)
+        assertEquals("HP Ridho", okResult.deviceName)
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"status":"unconfigured"}"""),
+        )
+        val offResult = testClient.testDnsConnection()
+        assertFalse(offResult.isUsingNextDns)
+        assertFalse(offResult.matchesProfile("abc123"))
+    }
 }

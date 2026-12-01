@@ -565,10 +565,53 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `checkDnsConnection updates live state and applyHealthFix executes one-tap fixes`() = runTest {
+        val repo = FakeRepository().apply {
+            dnsConnectionResult = id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult(
+                status = "ok",
+                protocol = "DOT",
+                profileId = "prof1",
+                server = "vultr-sin-1",
+                deviceName = "Pixel 9",
+            )
+            initialDenylist = listOf(DomainRule("whatsapp.net", active = true))
+            initialAllowlist = listOf(DomainRule("pubads.g.doubleclick.net", active = true))
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.checkDnsConnection()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.dnsConnectionTest?.matchesProfile("prof1") == true)
+        assertFalse(vm.uiState.value.isTestingDnsConnection)
+
+        vm.applyHealthFix(id.ridhozahrann.nextdns.data.model.HealthFixAction.AllowNextDnsDomain)
+        vm.applyHealthFix(id.ridhozahrann.nextdns.data.model.HealthFixAction.RemoveFromDenylist(listOf("whatsapp.net")))
+        vm.applyHealthFix(id.ridhozahrann.nextdns.data.model.HealthFixAction.PauseInAllowlist(listOf("pubads.g.doubleclick.net")))
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.allowlist.any { it.id == "nextdns.io" && it.active })
+        assertFalse(vm.uiState.value.denylist.any { it.id == "whatsapp.net" })
+        assertTrue(vm.uiState.value.allowlist.any { it.id == "pubads.g.doubleclick.net" && !it.active })
+
+        vm.dispose()
+    }
+
     private class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var initialPrivacy = PrivacyConfig.EMPTY
         var initialSettings = SettingsConfig.EMPTY
+        var initialDenylist = emptyList<DomainRule>()
+        var initialAllowlist = emptyList<DomainRule>()
+        var dnsConnectionResult = id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult(status = "unconfigured")
         var logsEntries = emptyList<DnsLogEntry>()
         val securityPatches = mutableListOf<Map<String, Boolean>>()
         val settingsPatches = mutableListOf<Pair<String, Boolean>>()
@@ -649,7 +692,8 @@ class MainViewModelTest {
         override suspend fun setParentalService(apiKey: String, profileId: String, serviceId: String, active: Boolean) = Unit
         override suspend fun setParentalCategory(apiKey: String, profileId: String, categoryId: String, active: Boolean) = Unit
         override suspend fun patchRecreation(apiKey: String, profileId: String, recreation: RecreationConfig) = Unit
-        override suspend fun getDomainList(apiKey: String, profileId: String, type: DomainListType) = emptyList<DomainRule>()
+        override suspend fun getDomainList(apiKey: String, profileId: String, type: DomainListType) =
+            if (type == DomainListType.DENYLIST) initialDenylist else initialAllowlist
         override suspend fun addDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) {
             addedDomains.add(type to domain)
         }
@@ -707,5 +751,7 @@ class MainViewModelTest {
             detailedAnalyticsCalls.add(range)
             return id.ridhozahrann.nextdns.data.model.DetailedAnalytics(range = range)
         }
+
+        override suspend fun testDnsConnection() = dnsConnectionResult
     }
 }

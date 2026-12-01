@@ -52,6 +52,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.ui.graphics.Color
+import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.validateDomain
@@ -87,6 +92,10 @@ fun ListsScreen(
 
     val activeType = state.activeListType
     val allRules = if (activeType == DomainListType.DENYLIST) state.denylist else state.allowlist
+    val oppositeRules = if (activeType == DomainListType.DENYLIST) state.allowlist else state.denylist
+    val oppositeActiveLower = remember(oppositeRules) {
+        oppositeRules.filter { it.active }.map { it.id.lowercase() }.toSet()
+    }
     val filteredRules = remember(allRules, state.listSearchQuery) {
         val q = state.listSearchQuery.trim()
         if (q.isEmpty()) allRules else allRules.filter { it.id.contains(q, ignoreCase = true) }
@@ -139,31 +148,44 @@ fun ListsScreen(
                 verticalArrangement = Arrangement.Top,
             ) {
                 item(key = "lists_segmented") {
-                    val types = DomainListType.entries
-                    SingleChoiceSegmentedButtonRow(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        types.forEachIndexed { idx, type ->
-                            val count = if (type == DomainListType.DENYLIST) {
-                                state.denylist.size
-                            } else {
-                                state.allowlist.size
+                        val types = DomainListType.entries
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            types.forEachIndexed { idx, type ->
+                                val count = if (type == DomainListType.DENYLIST) {
+                                    state.denylist.size
+                                } else {
+                                    state.allowlist.size
+                                }
+                                SegmentedButton(
+                                    shape = SegmentedButtonDefaults.itemShape(idx, types.size),
+                                    selected = activeType == type,
+                                    onClick = { onSelectListType(type) },
+                                    label = {
+                                        Text(
+                                            text = "${type.localizedLabel(isEnglish)} ($count)",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
                             }
-                            SegmentedButton(
-                                shape = SegmentedButtonDefaults.itemShape(idx, types.size),
-                                selected = activeType == type,
-                                onClick = { onSelectListType(type) },
-                                label = {
-                                    Text(
-                                        text = "${type.localizedLabel(isEnglish)} ($count)",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                            )
                         }
+                        Text(
+                            text = if (activeType == DomainListType.DENYLIST) {
+                                strings.listsExplainerDenylist
+                            } else {
+                                strings.listsExplainerAllowlist
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
                     }
                 }
 
@@ -307,6 +329,9 @@ fun ListsScreen(
                                 isLast -> RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
                                 else -> RoundedCornerShape(0.dp)
                             }
+                            val hasConflict = activeType == DomainListType.DENYLIST &&
+                                rule.active &&
+                                rule.id.lowercase() in oppositeActiveLower
                             Surface(
                                 shape = shape,
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -316,6 +341,7 @@ fun ListsScreen(
                                     DomainRuleRow(
                                         rule = rule,
                                         listType = activeType,
+                                        hasAllowlistConflict = hasConflict,
                                         strings = strings,
                                         onToggleActive = { onToggleDomain(activeType, rule.id, it) },
                                         onDelete = { onDeleteDomain(activeType, rule.id) },
@@ -339,6 +365,7 @@ fun ListsScreen(
     if (showAddDialog) {
         AddDomainDialog(
             listType = activeType,
+            oppositeActiveDomainsLower = oppositeActiveLower,
             strings = strings,
             onDismiss = { showAddDialog = false },
             onAdd = { rawDomain, onError ->
@@ -355,6 +382,7 @@ fun ListsScreen(
 private fun DomainRuleRow(
     rule: DomainRule,
     listType: DomainListType,
+    hasAllowlistConflict: Boolean,
     strings: AppStrings,
     onToggleActive: (Boolean) -> Unit,
     onDelete: () -> Unit,
@@ -366,7 +394,10 @@ private fun DomainRuleRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
                 text = rule.id,
                 style = MaterialTheme.typography.bodyLarge,
@@ -384,6 +415,19 @@ private fun DomainRuleRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (hasAllowlistConflict) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                ) {
+                    Text(
+                        text = strings.listConflictBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
         }
         Switch(
             checked = rule.active,
@@ -402,6 +446,7 @@ private fun DomainRuleRow(
 @Composable
 private fun AddDomainDialog(
     listType: DomainListType,
+    oppositeActiveDomainsLower: Set<String>,
     strings: AppStrings,
     onDismiss: () -> Unit,
     onAdd: (rawDomain: String, onError: (String) -> Unit) -> Unit,
@@ -410,6 +455,10 @@ private fun AddDomainDialog(
     val isEnglish = strings.isEnglish
     var rawInput by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val safetyHint = remember(rawInput, listType, oppositeActiveDomainsLower) {
+        ProfileHealthAuditor.analyzeDomainInput(rawInput, listType, oppositeActiveDomainsLower)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -439,6 +488,35 @@ private fun AddDomainDialog(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (safetyHint != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (safetyHint.isWarning) {
+                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Icon(
+                                imageVector = if (safetyHint.isWarning) Icons.Rounded.WarningAmber else Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = if (safetyHint.isWarning) Color(0xFFE65100) else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = safetyHint.localizedMessage(isEnglish),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {

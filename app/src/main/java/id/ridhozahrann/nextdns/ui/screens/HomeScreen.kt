@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
@@ -76,8 +78,11 @@ import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.guide.YokoffingToggleItem
 import id.ridhozahrann.nextdns.data.model.DomainListType
+import id.ridhozahrann.nextdns.data.model.HealthFixAction
+import id.ridhozahrann.nextdns.data.model.ProfileHealthReport
 import id.ridhozahrann.nextdns.ui.components.DomainPackRow
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
+import id.ridhozahrann.nextdns.ui.components.HealthCheckSheet
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.components.StatusDot
@@ -145,6 +150,8 @@ fun HomeScreen(
     onResetToSetAndForget: () -> Unit,
     onToggleSinglePackDomain: (DomainListType, String, Boolean) -> Unit = { _, _, _ -> },
     onCopyDomain: (String) -> Unit = {},
+    onCheckDnsConnection: () -> Unit = {},
+    onApplyHealthFix: (HealthFixAction) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -154,6 +161,7 @@ fun HomeScreen(
     var showApplyDialog by remember { mutableStateOf(false) }
     var showTroubleshooterSheet by remember { mutableStateOf(false) }
     var showGuideDetailsSheet by remember { mutableStateOf(false) }
+    var showHealthSheet by remember { mutableStateOf(false) }
 
     val evaluation = remember(
         state.yokoffingGuide,
@@ -164,6 +172,24 @@ fun HomeScreen(
         selectedTier,
     ) {
         evaluateGuideProfile(state, selectedTier)
+    }
+
+    val healthReport = remember(
+        state.security,
+        state.privacy,
+        state.parentalControl,
+        state.settings,
+        state.denylist,
+        state.allowlist,
+    ) {
+        ProfileHealthAuditor.audit(
+            security = state.security,
+            privacy = state.privacy,
+            parentalControl = state.parentalControl,
+            settings = state.settings,
+            denylist = state.denylist,
+            allowlist = state.allowlist,
+        )
     }
 
     PullToRefreshBox(
@@ -198,7 +224,12 @@ fun HomeScreen(
                             state = state,
                             selectedTier = selectedTier,
                             totalDiffCount = evaluation.totalDiffCount,
+                            healthReport = healthReport,
                             strings = strings,
+                            onOpenHealthCheck = {
+                                onCheckDnsConnection()
+                                showHealthSheet = true
+                            },
                         )
                     }
 
@@ -282,6 +313,21 @@ fun HomeScreen(
             onDismiss = { showGuideDetailsSheet = false },
         )
     }
+
+    if (showHealthSheet) {
+        HealthCheckSheet(
+            state = state,
+            report = healthReport,
+            onRetestConnection = onCheckDnsConnection,
+            onApplyFix = onApplyHealthFix,
+            onCopyHostname = onCopyDomain,
+            onResetToSetAndForget = {
+                showHealthSheet = false
+                onResetToSetAndForget()
+            },
+            onDismiss = { showHealthSheet = false },
+        )
+    }
 }
 
 @Composable
@@ -335,7 +381,9 @@ private fun QuietStatusSection(
     state: AppUiState,
     selectedTier: YokoffingTier,
     totalDiffCount: Int,
+    healthReport: ProfileHealthReport,
     strings: AppStrings,
+    onOpenHealthCheck: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
     val numberFmt = remember(isEnglish) {
@@ -371,6 +419,15 @@ private fun QuietStatusSection(
                 add(if (isEnglish) "Block Bypass Methods" else "Blokir Metode Bypass")
             }
         }
+    }
+
+    val (healthColor, healthLabel) = when {
+        healthReport.warningCount == 0 && healthReport.score >= 90 ->
+            Color(0xFF2E7D32) to strings.healthScoreGoodLabel
+        healthReport.warningCount == 0 ->
+            MaterialTheme.colorScheme.primary to strings.healthScoreFairLabel
+        else ->
+            Color(0xFFE65100) to strings.healthScoreNeedsAttentionLabel
     }
 
     TonalGroup {
@@ -435,6 +492,52 @@ private fun QuietStatusSection(
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        GroupDivider()
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenHealthCheck)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.VerifiedUser,
+                contentDescription = null,
+                tint = healthColor,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = strings.healthCheckEntryTitle,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = healthColor.copy(alpha = 0.12f),
+            ) {
+                Text(
+                    text = "${healthReport.score}/100 · $healthLabel",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = healthColor,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
