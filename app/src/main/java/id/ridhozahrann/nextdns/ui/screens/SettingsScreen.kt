@@ -11,15 +11,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material.icons.rounded.Http
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -27,6 +31,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -49,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
+import id.ridhozahrann.nextdns.core.util.buildDohUrl
+import id.ridhozahrann.nextdns.core.util.buildPrivateDnsHostname
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
 import id.ridhozahrann.nextdns.data.model.RecreationWindow
@@ -56,6 +63,7 @@ import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.openNetworkSettings
+import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 
 @Composable
@@ -64,6 +72,7 @@ fun SettingsScreen(
     onSelectLanguage: (AppLanguage) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetShowBeta: (Boolean) -> Unit,
+    onPrivateDnsDeviceNameChange: (String) -> Unit = {},
     onCopyHostname: (String) -> Unit,
     onToggleSectionBoolean: (section: String, key: String, newValue: Boolean, displayTitle: String?) -> Unit,
     onToggleBlocklist: (blocklistId: String, enabled: Boolean, title: String) -> Unit,
@@ -79,15 +88,24 @@ fun SettingsScreen(
     val context = LocalContext.current
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
+    val listState = rememberLazyListState()
 
     var activeCategory by remember { mutableStateOf<ProfileControlCategory?>(null) }
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     val profileId = state.activeProfile?.id
-    val privateDnsHostname = profileId?.let { "$it.dns.nextdns.io" } ?: "xxxxxx.dns.nextdns.io"
+    val privateDnsHostname = profileId?.let {
+        buildPrivateDnsHostname(it, state.privateDnsDeviceName)
+    } ?: "xxxxxx.dns.nextdns.io"
+    val dohUrl = profileId?.let {
+        buildDohUrl(it, state.privateDnsDeviceName)
+    } ?: "https://dns.nextdns.io/xxxxxx"
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalLazyScrollbar(listState),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
@@ -193,10 +211,45 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(title = strings.sectionDeviceDns)
                 TonalGroup {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = state.privateDnsDeviceName,
+                            onValueChange = onPrivateDnsDeviceNameChange,
+                            label = { Text(strings.deviceNameLabel) },
+                            placeholder = { Text(strings.deviceNamePlaceholder) },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Rounded.Smartphone, contentDescription = null)
+                            },
+                            trailingIcon = {
+                                if (state.privateDnsDeviceName.isNotEmpty()) {
+                                    IconButton(onClick = { onPrivateDnsDeviceNameChange("") }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = strings.clearSearchDesc,
+                                        )
+                                    }
+                                }
+                            },
+                            supportingText = {
+                                Text(strings.deviceNameHelper)
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    GroupDivider()
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+                            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -205,10 +258,18 @@ fun SettingsScreen(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                         )
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = strings.dotHostnameLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                             Text(
                                 text = privateDnsHostname,
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -220,6 +281,48 @@ fun SettingsScreen(
                         }
                         IconButton(
                             onClick = { onCopyHostname(privateDnsHostname) },
+                            enabled = profileId != null,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = strings.copy,
+                            )
+                        }
+                    }
+
+                    GroupDivider()
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Http,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = strings.dohUrlLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = dohUrl,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(
+                            onClick = { onCopyHostname(dohUrl) },
                             enabled = profileId != null,
                         ) {
                             Icon(

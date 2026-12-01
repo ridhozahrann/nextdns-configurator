@@ -24,11 +24,14 @@ import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideRepository
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
+import id.ridhozahrann.nextdns.data.model.AnalyticsRange
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
+import id.ridhozahrann.nextdns.data.model.DetailedAnalytics
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
+import id.ridhozahrann.nextdns.data.model.LogReason
 import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
@@ -37,6 +40,7 @@ import id.ridhozahrann.nextdns.data.model.RecreationConfig
 import id.ridhozahrann.nextdns.data.model.RecreationWindow
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.data.model.SettingsConfig
+import id.ridhozahrann.nextdns.data.model.TopDomainStat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -83,6 +87,8 @@ data class AppUiState(
     val authError: String? = null,
     val profiles: List<NextDnsProfile> = emptyList(),
     val activeProfile: NextDnsProfile? = null,
+    val isMutatingProfile: Boolean = false,
+    val privateDnsDeviceName: String = "",
     val isAdvancedMode: Boolean = false,
     val showBetaFeatures: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
@@ -106,7 +112,17 @@ data class AppUiState(
     val isLoadingMoreLogs: Boolean = false,
     val logStatusFilter: LogStatusFilter = LogStatusFilter.ALL,
     val logSearchQuery: String = "",
+    val logDeviceFilterId: String? = null,
+    val logDeviceFilterLabel: String? = null,
+    val logReasonFilter: LogReason? = null,
+    val topDomainsByReason: List<TopDomainStat> = emptyList(),
+    val isLoadingTopDomainsByReason: Boolean = false,
     val analytics: AnalyticsStatusSummary = AnalyticsStatusSummary.EMPTY,
+    val isDetailedAnalyticsExpanded: Boolean = false,
+    val analyticsRange: AnalyticsRange = AnalyticsRange.LAST_24H,
+    val detailedAnalytics: DetailedAnalytics = DetailedAnalytics.EMPTY,
+    val isLoadingDetailedAnalytics: Boolean = false,
+    val hasLoadedDetailedAnalytics: Boolean = false,
     val recentBlockedLogs: List<DnsLogEntry> = emptyList(),
     val isLoadingRecentBlocked: Boolean = false,
     val catalog: FeatureCatalog = FeatureCatalog.EMPTY,
@@ -134,10 +150,13 @@ class MainViewModel(
     private var syncClearJob: Job? = null
     private var profileLoadJob: Job? = null
     private var logsLoadJob: Job? = null
+    private var detailedAnalyticsJob: Job? = null
+    private var reasonDomainsJob: Job? = null
     private var guideSyncJob: Job? = null
 
     private val _uiState = MutableStateFlow(
         AppUiState(
+            privateDnsDeviceName = prefsStore.privateDnsDeviceName,
             isAdvancedMode = prefsStore.isAdvancedMode,
             showBetaFeatures = prefsStore.showBetaFeatures,
             themeMode = prefsStore.themeMode,
@@ -258,6 +277,8 @@ class MainViewModel(
         pendingBaselines.clear()
         profileLoadJob?.cancel()
         logsLoadJob?.cancel()
+        detailedAnalyticsJob?.cancel()
+        reasonDomainsJob?.cancel()
         prefsStore.activeProfileId = profile.id
         _uiState.update {
             it.copy(
@@ -274,11 +295,179 @@ class MainViewModel(
                 allowlist = emptyList(),
                 logs = emptyList(),
                 nextCursor = null,
+                logDeviceFilterId = null,
+                logDeviceFilterLabel = null,
+                logReasonFilter = null,
+                topDomainsByReason = emptyList(),
+                isLoadingTopDomainsByReason = false,
                 analytics = AnalyticsStatusSummary.EMPTY,
+                detailedAnalytics = DetailedAnalytics.EMPTY,
+                isLoadingDetailedAnalytics = false,
+                hasLoadedDetailedAnalytics = false,
                 recentBlockedLogs = emptyList(),
             )
         }
         loadAllForActiveProfile()
+    }
+
+    fun createProfile(
+        rawName: String,
+        onError: (String) -> Unit = {},
+        onSuccess: () -> Unit = {},
+    ) {
+        val name = rawName.trim()
+        if (name.isEmpty()) {
+            onError(s().profileNameEmptyError)
+            return
+        }
+        val apiKey = currentApiKey ?: return
+        if (_uiState.value.isMutatingProfile) return
+
+        scope.launch {
+            _uiState.update { it.copy(isMutatingProfile = true) }
+            markSaving()
+            try {
+                val created = repository.createProfile(apiKey, name)
+                val updatedProfiles = _uiState.value.profiles + created
+                _uiState.update {
+                    it.copy(
+                        isMutatingProfile = false,
+                        profiles = updatedProfiles,
+                    )
+                }
+                markSaved(if (isEn()) "Profile created" else "Profil dibuat")
+                onSuccess()
+                selectProfile(created)
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Profile \"${created.name}\" created" else "Profil \"${created.name}\" berhasil dibuat",
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NextDnsException) {
+                _uiState.update { it.copy(isMutatingProfile = false) }
+                markError()
+                val msg = e.localizedMessage(isEn())
+                onError(msg)
+                _events.tryEmit(UiEvent.ShowSnackbar(msg))
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isMutatingProfile = false) }
+                markError()
+                val msg = if (isEn()) "Failed to create profile." else "Gagal membuat profil baru."
+                onError(msg)
+                _events.tryEmit(UiEvent.ShowSnackbar(msg))
+            }
+        }
+    }
+
+    fun renameProfile(
+        profile: NextDnsProfile,
+        rawName: String,
+        onError: (String) -> Unit = {},
+        onSuccess: () -> Unit = {},
+    ) {
+        val name = rawName.trim()
+        if (name.isEmpty()) {
+            onError(s().profileNameEmptyError)
+            return
+        }
+        if (name == profile.name) {
+            onSuccess()
+            return
+        }
+        val apiKey = currentApiKey ?: return
+        if (_uiState.value.isMutatingProfile) return
+
+        scope.launch {
+            _uiState.update { it.copy(isMutatingProfile = true) }
+            markSaving()
+            try {
+                repository.renameProfile(apiKey, profile.id, name)
+                val renamed = profile.copy(name = name)
+                _uiState.update { state ->
+                    state.copy(
+                        isMutatingProfile = false,
+                        profiles = state.profiles.map { if (it.id == profile.id) renamed else it },
+                        activeProfile = if (state.activeProfile?.id == profile.id) renamed else state.activeProfile,
+                    )
+                }
+                markSaved(if (isEn()) "Profile renamed" else "Nama profil diperbarui")
+                onSuccess()
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Renamed profile to \"$name\"" else "Nama profil diubah menjadi \"$name\"",
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NextDnsException) {
+                _uiState.update { it.copy(isMutatingProfile = false) }
+                markError()
+                val msg = e.localizedMessage(isEn())
+                onError(msg)
+                _events.tryEmit(UiEvent.ShowSnackbar(msg))
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isMutatingProfile = false) }
+                markError()
+                val msg = if (isEn()) "Failed to rename profile." else "Gagal mengubah nama profil."
+                onError(msg)
+                _events.tryEmit(UiEvent.ShowSnackbar(msg))
+            }
+        }
+    }
+
+    fun deleteProfile(
+        profile: NextDnsProfile,
+        onSuccess: () -> Unit = {},
+    ) {
+        val currentProfiles = _uiState.value.profiles
+        if (currentProfiles.size <= 1) {
+            _events.tryEmit(UiEvent.ShowSnackbar(s().cannotDeleteLastProfile))
+            return
+        }
+        val apiKey = currentApiKey ?: return
+        if (_uiState.value.isMutatingProfile) return
+
+        scope.launch {
+            _uiState.update { it.copy(isMutatingProfile = true) }
+            markSaving()
+            try {
+                repository.deleteProfile(apiKey, profile.id)
+                val remaining = _uiState.value.profiles.filterNot { it.id == profile.id }
+                val wasActive = _uiState.value.activeProfile?.id == profile.id
+                _uiState.update { state ->
+                    state.copy(
+                        isMutatingProfile = false,
+                        profiles = remaining,
+                    )
+                }
+                markSaved(if (isEn()) "Profile deleted" else "Profil dihapus")
+                onSuccess()
+                if (wasActive && remaining.isNotEmpty()) {
+                    selectProfile(remaining.first())
+                }
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Profile \"${profile.name}\" deleted" else "Profil \"${profile.name}\" dihapus",
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NextDnsException) {
+                _uiState.update { it.copy(isMutatingProfile = false) }
+                markError()
+                _events.tryEmit(UiEvent.ShowSnackbar(e.localizedMessage(isEn())))
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isMutatingProfile = false) }
+                markError()
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to delete profile." else "Gagal menghapus profil.",
+                    ),
+                )
+            }
+        }
     }
 
     fun logout() {
@@ -286,6 +475,8 @@ class MainViewModel(
         pendingBaselines.clear()
         profileLoadJob?.cancel()
         logsLoadJob?.cancel()
+        detailedAnalyticsJob?.cancel()
+        reasonDomainsJob?.cancel()
         scope.launch {
             keyStore.deleteApiKey()
             prefsStore.activeProfileId = null
@@ -293,6 +484,7 @@ class MainViewModel(
             _uiState.update {
                 AppUiState(
                     authStage = AuthStage.UNAUTHENTICATED,
+                    privateDnsDeviceName = it.privateDnsDeviceName,
                     isAdvancedMode = it.isAdvancedMode,
                     showBetaFeatures = it.showBetaFeatures,
                     themeMode = it.themeMode,
@@ -303,6 +495,12 @@ class MainViewModel(
                 )
             }
         }
+    }
+
+    fun setPrivateDnsDeviceName(rawName: String) {
+        val cleaned = rawName.take(64)
+        prefsStore.privateDnsDeviceName = cleaned
+        _uiState.update { it.copy(privateDnsDeviceName = cleaned) }
     }
 
     fun setAdvancedMode(enabled: Boolean) {
@@ -335,6 +533,9 @@ class MainViewModel(
 
     fun refreshProfileData() {
         loadAllForActiveProfile()
+        if (_uiState.value.isDetailedAnalyticsExpanded) {
+            loadDetailedAnalytics()
+        }
     }
 
     private fun isCurrentProfile(profileId: String): Boolean =
@@ -376,12 +577,17 @@ class MainViewModel(
                                 profileId = profileId,
                                 status = _uiState.value.logStatusFilter.apiValue,
                                 search = _uiState.value.logSearchQuery,
+                                device = _uiState.value.logDeviceFilterId,
                             )
                         }
                     }
                     val analyticsDeferred = async {
                         runCatchingCancellable {
-                            repository.getAnalyticsSummary(apiKey, profileId)
+                            repository.getAnalyticsSummary(
+                                apiKey = apiKey,
+                                profileId = profileId,
+                                device = _uiState.value.logDeviceFilterId,
+                            )
                         }
                     }
 
@@ -1380,6 +1586,8 @@ class MainViewModel(
         if (_uiState.value.isApplyingGuidePreset) return
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
+        debouncer.cancelAll()
+        pendingBaselines.clear()
         val state = _uiState.value
         val guide = state.yokoffingGuide
 
@@ -1720,7 +1928,12 @@ class MainViewModel(
         val profileId = _uiState.value.activeProfile?.id ?: return
 
         val existing = domainListFor(type)
-        if (existing.any { it.id.equals(domain, ignoreCase = true) }) {
+        val existingRule = existing.firstOrNull { it.id.equals(domain, ignoreCase = true) }
+        if (existingRule != null) {
+            if (!existingRule.active && active) {
+                toggleDomainActive(type, existingRule.id, true)
+                return
+            }
             val label = type.localizedLabel(isEn())
             onDuplicateError(
                 if (isEn()) "$domain is already in $label." else "$domain sudah ada di $label.",
@@ -1860,7 +2073,14 @@ class MainViewModel(
     }
 
     fun setLogStatusFilter(filter: LogStatusFilter) {
-        _uiState.update { it.copy(logStatusFilter = filter) }
+        val clearReason = filter != LogStatusFilter.BLOCKED && filter != LogStatusFilter.ALL
+        _uiState.update {
+            it.copy(
+                logStatusFilter = filter,
+                logReasonFilter = if (clearReason) null else it.logReasonFilter,
+                topDomainsByReason = if (clearReason) emptyList() else it.topDomainsByReason,
+            )
+        }
         reloadLogs()
     }
 
@@ -1868,6 +2088,153 @@ class MainViewModel(
         _uiState.update { it.copy(logSearchQuery = query) }
         debouncer.run("logs:search") {
             reloadLogs()
+        }
+    }
+
+    fun setLogDeviceFilter(deviceId: String?, deviceLabel: String? = null) {
+        val normalizedId = deviceId?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedLabel = deviceLabel?.trim()?.takeIf { it.isNotEmpty() } ?: normalizedId
+        if (_uiState.value.logDeviceFilterId == normalizedId) return
+        _uiState.update {
+            it.copy(
+                logDeviceFilterId = normalizedId,
+                logDeviceFilterLabel = if (normalizedId != null) normalizedLabel else null,
+            )
+        }
+        reloadLogs()
+        if (_uiState.value.isDetailedAnalyticsExpanded) {
+            loadDetailedAnalytics()
+        }
+        _uiState.value.logReasonFilter?.let { loadTopDomainsForReason(it) }
+    }
+
+    fun setLogReasonFilter(reason: LogReason?) {
+        val prevStatus = _uiState.value.logStatusFilter
+        val nextStatus = if (reason != null && prevStatus != LogStatusFilter.BLOCKED) {
+            LogStatusFilter.BLOCKED
+        } else {
+            prevStatus
+        }
+        _uiState.update {
+            it.copy(
+                logReasonFilter = reason,
+                logStatusFilter = nextStatus,
+                topDomainsByReason = if (reason == null) emptyList() else it.topDomainsByReason,
+                isLoadingTopDomainsByReason = reason != null,
+            )
+        }
+        if (nextStatus != prevStatus) {
+            reloadLogs()
+        }
+        if (reason != null) {
+            loadTopDomainsForReason(reason)
+        } else {
+            reasonDomainsJob?.cancel()
+        }
+    }
+
+    fun clearLogFilters() {
+        reasonDomainsJob?.cancel()
+        val hadDevice = _uiState.value.logDeviceFilterId != null
+        _uiState.update {
+            it.copy(
+                logStatusFilter = LogStatusFilter.ALL,
+                logSearchQuery = "",
+                logDeviceFilterId = null,
+                logDeviceFilterLabel = null,
+                logReasonFilter = null,
+                topDomainsByReason = emptyList(),
+                isLoadingTopDomainsByReason = false,
+            )
+        }
+        reloadLogs()
+        if (hadDevice && _uiState.value.isDetailedAnalyticsExpanded) {
+            loadDetailedAnalytics()
+        }
+    }
+
+    fun toggleDetailedAnalyticsExpanded() {
+        val nextExpanded = !_uiState.value.isDetailedAnalyticsExpanded
+        _uiState.update { it.copy(isDetailedAnalyticsExpanded = nextExpanded) }
+        if (nextExpanded && !_uiState.value.hasLoadedDetailedAnalytics && !_uiState.value.isLoadingDetailedAnalytics) {
+            loadDetailedAnalytics()
+        }
+    }
+
+    fun setAnalyticsRange(range: AnalyticsRange) {
+        if (_uiState.value.analyticsRange == range && _uiState.value.hasLoadedDetailedAnalytics) return
+        _uiState.update { it.copy(analyticsRange = range) }
+        loadDetailedAnalytics()
+        _uiState.value.logReasonFilter?.let { loadTopDomainsForReason(it) }
+    }
+
+    fun loadDetailedAnalytics() {
+        val apiKey = currentApiKey ?: return
+        val profileId = _uiState.value.activeProfile?.id ?: return
+        val range = _uiState.value.analyticsRange
+        val device = _uiState.value.logDeviceFilterId
+        detailedAnalyticsJob?.cancel()
+        detailedAnalyticsJob = scope.launch {
+            _uiState.update { it.copy(isLoadingDetailedAnalytics = true) }
+            try {
+                val detailed = repository.getDetailedAnalytics(
+                    apiKey = apiKey,
+                    profileId = profileId,
+                    range = range,
+                    device = device,
+                )
+                if (!isCurrentProfile(profileId)) return@launch
+                _uiState.update {
+                    it.copy(
+                        isLoadingDetailedAnalytics = false,
+                        hasLoadedDetailedAnalytics = true,
+                        detailedAnalytics = detailed,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
+                _uiState.update { it.copy(isLoadingDetailedAnalytics = false) }
+            }
+        }
+    }
+
+    private fun loadTopDomainsForReason(reason: LogReason) {
+        val apiKey = currentApiKey ?: return
+        val profileId = _uiState.value.activeProfile?.id ?: return
+        val from = _uiState.value.analyticsRange.apiFrom
+        val device = _uiState.value.logDeviceFilterId
+        reasonDomainsJob?.cancel()
+        reasonDomainsJob = scope.launch {
+            _uiState.update { it.copy(isLoadingTopDomainsByReason = true) }
+            try {
+                val domains = repository.getTopDomainsByReason(
+                    apiKey = apiKey,
+                    profileId = profileId,
+                    reasonId = reason.id,
+                    from = from,
+                    device = device,
+                    limit = 10,
+                )
+                if (!isCurrentProfile(profileId)) return@launch
+                _uiState.update {
+                    it.copy(
+                        isLoadingTopDomainsByReason = false,
+                        topDomainsByReason = domains,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
+                _uiState.update {
+                    it.copy(
+                        isLoadingTopDomainsByReason = false,
+                        topDomainsByReason = emptyList(),
+                    )
+                }
+            }
         }
     }
 
@@ -1884,9 +2251,14 @@ class MainViewModel(
                     profileId = profileId,
                     status = state.logStatusFilter.apiValue,
                     search = state.logSearchQuery,
+                    device = state.logDeviceFilterId,
                 )
                 val analytics = runCatchingCancellable {
-                    repository.getAnalyticsSummary(apiKey, profileId)
+                    repository.getAnalyticsSummary(
+                        apiKey = apiKey,
+                        profileId = profileId,
+                        device = state.logDeviceFilterId,
+                    )
                 }.getOrDefault(_uiState.value.analytics)
 
                 if (!isCurrentProfile(profileId)) return@launch
@@ -1898,6 +2270,9 @@ class MainViewModel(
                         nextCursor = page.nextCursor,
                         analytics = analytics,
                     )
+                }
+                if (_uiState.value.isDetailedAnalyticsExpanded) {
+                    loadDetailedAnalytics()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1936,6 +2311,7 @@ class MainViewModel(
                     profileId = profileId,
                     status = state.logStatusFilter.apiValue,
                     search = state.logSearchQuery,
+                    device = state.logDeviceFilterId,
                     cursor = cursor,
                 )
                 if (!isCurrentProfile(profileId)) return@launch

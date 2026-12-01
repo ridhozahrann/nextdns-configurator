@@ -200,11 +200,11 @@ object YokoffingMarkdownParser {
         KnownToggleSpec(
             id = "sec_dga",
             section = "security",
-            apiKey = "dga",
+            apiKey = null,
             headingAliases = setOf("domain generation algorithms", "domain generation algorithms (dga)"),
             title = "Domain Generation Algorithms (DGA)",
-            rationale = "Memblokir domain acak milik malware. (Catatan: NextDNS menandai field DGA terpisah sebagai deprecated pada API baru.)",
-            rationaleEn = "Blocks algorithmically generated malware domains.",
+            rationale = "Memblokir domain acak milik malware. (Catatan: NextDNS menandai field DGA terpisah sebagai deprecated pada API dan selalu mengembalikan false.)",
+            rationaleEn = "Blocks algorithmically generated malware domains. (Note: NextDNS deprecated the separate DGA API field and always returns false.)",
         ),
         KnownToggleSpec(
             id = "sec_csam",

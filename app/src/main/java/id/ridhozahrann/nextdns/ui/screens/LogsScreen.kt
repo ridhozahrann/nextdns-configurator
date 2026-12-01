@@ -1,8 +1,13 @@
 package id.ridhozahrann.nextdns.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,13 +16,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -28,18 +40,30 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -47,21 +71,31 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
+import id.ridhozahrann.nextdns.core.util.formatCompactCount
 import id.ridhozahrann.nextdns.core.util.formatLogTimestamp
+import id.ridhozahrann.nextdns.data.model.AnalyticsMetricItem
+import id.ridhozahrann.nextdns.data.model.AnalyticsRange
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
+import id.ridhozahrann.nextdns.data.model.DetailedAnalytics
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.DomainListType
+import id.ridhozahrann.nextdns.data.model.LogReason
 import id.ridhozahrann.nextdns.data.model.LogStatusFilter
+import id.ridhozahrann.nextdns.data.model.StatusSeriesBucket
+import id.ridhozahrann.nextdns.data.model.TopDomainStat
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.components.StatusDot
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
+import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import java.text.NumberFormat
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val CalmGreen = Color(0xFF2E7D32)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LogsScreen(
     state: AppUiState,
@@ -71,12 +105,34 @@ fun LogsScreen(
     onLoadMore: () -> Unit,
     onQuickAddDomain: (DomainListType, String) -> Unit,
     onCopyDomain: (String) -> Unit,
+    onToggleDetailedAnalytics: () -> Unit = {},
+    onSelectAnalyticsRange: (AnalyticsRange) -> Unit = {},
+    onSelectDeviceFilter: (deviceId: String?, deviceLabel: String?) -> Unit = { _, _ -> },
+    onSelectReasonFilter: (LogReason?) -> Unit = {},
+    onClearFilters: () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
+    val listState = rememberLazyListState()
 
     val activeAllowDomains = remember(state.allowlist) {
         state.allowlist.filter { it.active }.map { it.id.lowercase() }.toSet()
+    }
+
+    val displayedLogs = remember(state.logs, state.logReasonFilter) {
+        val reason = state.logReasonFilter ?: return@remember state.logs
+        state.logs.filter { entry ->
+            entry.effectiveReasonDetails().any { detail ->
+                detail.id.equals(reason.id, ignoreCase = true) ||
+                    detail.name.equals(reason.name, ignoreCase = true)
+            }
+        }
+    }
+
+    LaunchedEffect(state.logStatusFilter, state.logDeviceFilterId, state.logReasonFilter) {
+        if (listState.firstVisibleItemIndex > 0) {
+            listState.animateScrollToItem(0)
+        }
     }
 
     PullToRefreshBox(
@@ -85,11 +141,14 @@ fun LogsScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalLazyScrollbar(listState),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.Top,
         ) {
-            item {
+            item(key = "logs_search") {
                 OutlinedTextField(
                     value = state.logSearchQuery,
                     onValueChange = onSearchChange,
@@ -109,13 +168,17 @@ fun LogsScreen(
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
                 )
             }
 
-            item {
+            item(key = "logs_status_chips") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     LogStatusFilter.entries.forEach { filter ->
@@ -134,19 +197,123 @@ fun LogsScreen(
                 }
             }
 
-            if (state.analytics.totalQueries > 0) {
-                item {
-                    AnalyticsSummaryGroup(analytics = state.analytics, strings = strings)
+            if (state.logDeviceFilterId != null || state.logReasonFilter != null) {
+                item(key = "active_context_filters") {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        state.logDeviceFilterId?.let {
+                            InputChip(
+                                selected = true,
+                                onClick = { onSelectDeviceFilter(null, null) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Devices,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = "${strings.filterDevicePrefix}: ${state.logDeviceFilterLabel ?: it}",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = strings.clearSearchDesc,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                            )
+                        }
+                        state.logReasonFilter?.let { reason ->
+                            InputChip(
+                                selected = true,
+                                onClick = { onSelectReasonFilter(null) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FilterList,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = "${strings.filterReasonPrefix}: ${reason.name}",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = strings.clearSearchDesc,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                            )
+                        }
+                        TextButton(onClick = onClearFilters) {
+                            Text(strings.clearFiltersAction)
+                        }
+                    }
+                }
+            }
+
+            if (state.analytics.totalQueries > 0L || state.isDetailedAnalyticsExpanded) {
+                item(key = "analytics_summary") {
+                    Box(modifier = Modifier.padding(bottom = 14.dp)) {
+                        AnalyticsSummaryGroup(
+                            analytics = state.analytics,
+                            isExpanded = state.isDetailedAnalyticsExpanded,
+                            range = state.analyticsRange,
+                            detailed = state.detailedAnalytics,
+                            isLoadingDetailed = state.isLoadingDetailedAnalytics,
+                            hasLoadedDetailed = state.hasLoadedDetailedAnalytics,
+                            activeDeviceId = state.logDeviceFilterId,
+                            activeReasonId = state.logReasonFilter?.id,
+                            strings = strings,
+                            onToggleExpanded = onToggleDetailedAnalytics,
+                            onSelectRange = onSelectAnalyticsRange,
+                            onSelectReason = onSelectReasonFilter,
+                            onSelectDevice = onSelectDeviceFilter,
+                        )
+                    }
+                }
+            }
+
+            state.logReasonFilter?.let { activeReason ->
+                item(key = "top_domains_by_reason") {
+                    Box(modifier = Modifier.padding(bottom = 14.dp)) {
+                        TopDomainsByReasonGroup(
+                            reason = activeReason,
+                            domains = state.topDomainsByReason,
+                            isLoading = state.isLoadingTopDomainsByReason,
+                            activeAllowDomains = activeAllowDomains,
+                            strings = strings,
+                            onAllowDomain = { domain ->
+                                onQuickAddDomain(DomainListType.ALLOWLIST, domain)
+                            },
+                            onCopyDomain = onCopyDomain,
+                        )
+                    }
                 }
             }
 
             when {
                 state.isLoadingLogs && state.logs.isEmpty() -> {
-                    item { SkeletonList(count = 4) }
+                    item(key = "logs_skeleton") { SkeletonList(count = 4) }
                 }
 
-                state.logs.isEmpty() -> {
-                    item {
+                displayedLogs.isEmpty() -> {
+                    item(key = "logs_empty") {
                         TonalGroup {
                             Column(
                                 modifier = Modifier
@@ -171,9 +338,27 @@ fun LogsScreen(
                 }
 
                 else -> {
-                    item {
-                        TonalGroup {
-                            state.logs.forEachIndexed { idx, entry ->
+                    // Render each log row as an individual LazyColumn item with grouped tonal corners
+                    // so recycling and scrollbar geometry stay silky smooth even with hundreds of logs.
+                    itemsIndexed(
+                        items = displayedLogs,
+                        key = { idx, entry -> "${entry.timestamp ?: ""}_${entry.domain}_$idx" },
+                    ) { idx, entry ->
+                        val isLast = idx == displayedLogs.lastIndex
+                        val shape = when {
+                            displayedLogs.size == 1 -> RoundedCornerShape(20.dp)
+                            idx == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                            isLast -> RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+                            else -> RoundedCornerShape(0.dp)
+                        }
+                        Surface(
+                            shape = shape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = if (isLast) 12.dp else 0.dp),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 LogEntryRow(
                                     entry = entry,
                                     strings = strings,
@@ -181,8 +366,12 @@ fun LogsScreen(
                                     onQuickAllow = { onQuickAddDomain(DomainListType.ALLOWLIST, entry.domain) },
                                     onQuickBlock = { onQuickAddDomain(DomainListType.DENYLIST, entry.domain) },
                                     onCopyDomain = { onCopyDomain(entry.domain) },
+                                    onSelectReason = onSelectReasonFilter,
+                                    onSelectDevice = { devId, devName ->
+                                        onSelectDeviceFilter(devId, devName)
+                                    },
                                 )
-                                if (idx < state.logs.lastIndex) {
+                                if (!isLast) {
                                     GroupDivider()
                                 }
                             }
@@ -190,7 +379,7 @@ fun LogsScreen(
                     }
 
                     if (state.nextCursor != null) {
-                        item {
+                        item(key = "logs_load_more") {
                             OutlinedButton(
                                 onClick = onLoadMore,
                                 enabled = !state.isLoadingMoreLogs,
@@ -211,24 +400,67 @@ fun LogsScreen(
                 }
             }
 
-            item {
+            item(key = "logs_bottom_spacer") {
                 Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AnalyticsSummaryGroup(
     analytics: AnalyticsStatusSummary,
+    isExpanded: Boolean,
+    range: AnalyticsRange,
+    detailed: DetailedAnalytics,
+    isLoadingDetailed: Boolean,
+    hasLoadedDetailed: Boolean,
+    activeDeviceId: String?,
+    activeReasonId: String?,
     strings: AppStrings,
+    onToggleExpanded: () -> Unit,
+    onSelectRange: (AnalyticsRange) -> Unit,
+    onSelectReason: (LogReason) -> Unit,
+    onSelectDevice: (deviceId: String?, deviceLabel: String?) -> Unit,
 ) {
     val isEnglish = strings.isEnglish
     val fmt = remember(isEnglish) {
         NumberFormat.getIntegerInstance(if (isEnglish) Locale.ENGLISH else Locale.forLanguageTag("id-ID"))
     }
+    val displaySummary = if (isExpanded && hasLoadedDetailed && detailed.summary.totalQueries > 0L) {
+        detailed.summary
+    } else {
+        analytics
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeader(title = strings.querySummaryTitle)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            SectionHeader(
+                title = strings.querySummaryTitle,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onToggleExpanded,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = if (isExpanded) strings.analyticsDetailsHide else strings.analyticsDetailsShow,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
         TonalGroup {
             Row(
                 modifier = Modifier
@@ -238,21 +470,21 @@ private fun AnalyticsSummaryGroup(
             ) {
                 MetricCol(
                     label = strings.totalQueriesLabel,
-                    value = fmt.format(analytics.totalQueries),
+                    value = fmt.format(displaySummary.totalQueries),
                 )
                 MetricCol(
                     label = strings.blockedCountLabel,
-                    value = "${fmt.format(analytics.blockedQueries)} (${analytics.blockedPercent}%)",
+                    value = "${fmt.format(displaySummary.blockedQueries)} (${displaySummary.blockedPercent}%)",
                     valueColor = MaterialTheme.colorScheme.error,
                 )
                 MetricCol(
                     label = strings.allowedNormalLabel,
-                    value = fmt.format(analytics.allowedQueries + analytics.defaultQueries),
-                    valueColor = Color(0xFF2E7D32),
+                    value = fmt.format(displaySummary.allowedQueries + displaySummary.defaultQueries),
+                    valueColor = CalmGreen,
                 )
             }
 
-            if (analytics.topBlockedDomains.isNotEmpty()) {
+            if (displaySummary.topBlockedDomains.isNotEmpty()) {
                 GroupDivider()
                 Column(
                     modifier = Modifier
@@ -265,7 +497,7 @@ private fun AnalyticsSummaryGroup(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    analytics.topBlockedDomains.take(3).forEach { top ->
+                    displaySummary.topBlockedDomains.take(3).forEach { top ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -284,6 +516,507 @@ private fun AnalyticsSummaryGroup(
                                 fontFamily = FontFamily.Monospace,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = isExpanded) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    GroupDivider()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        val ranges = AnalyticsRange.entries
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            ranges.forEachIndexed { idx, item ->
+                                SegmentedButton(
+                                    shape = SegmentedButtonDefaults.itemShape(idx, ranges.size),
+                                    selected = range == item,
+                                    onClick = { onSelectRange(item) },
+                                    label = {
+                                        Text(
+                                            text = item.localizedLabel(isEnglish),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+
+                        if (isLoadingDetailed) {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(4.dp)),
+                            )
+                        }
+
+                        if (!isLoadingDetailed && hasLoadedDetailed && !detailed.hasAnyData) {
+                            Text(
+                                text = strings.analyticsNoData,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            // 1. Stacked time-series chart
+                            if (detailed.series.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = strings.analyticsTimelineTitle,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    AnalyticsTimelineChart(
+                                        series = detailed.series,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(104.dp),
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        LegendDot(
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                            label = strings.logStatusNormal,
+                                        )
+                                        LegendDot(
+                                            color = MaterialTheme.colorScheme.error,
+                                            label = strings.logStatusBlocked,
+                                        )
+                                        LegendDot(
+                                            color = CalmGreen,
+                                            label = strings.logStatusAllowed,
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 2. 30-day Free Tier 300k Quota Indicator
+                            if (range == AnalyticsRange.LAST_30D && displaySummary.totalQueries > 0L) {
+                                val quota = DetailedAnalytics.FREE_TIER_MONTHLY_QUOTA
+                                val fraction = (displaySummary.totalQueries.toFloat() / quota.toFloat()).coerceIn(0f, 1f)
+                                val pct = ((displaySummary.totalQueries * 100.0) / quota).toInt()
+                                val barColor = when {
+                                    pct >= 90 -> MaterialTheme.colorScheme.error
+                                    pct >= 70 -> Color(0xFFEF6C00)
+                                    else -> MaterialTheme.colorScheme.primary
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = strings.analyticsMonthlyQuotaLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = "${formatCompactCount(displaySummary.totalQueries, isEnglish)} / 300K ($pct%)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = barColor,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { fraction },
+                                        color = barColor,
+                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(3.dp)),
+                                    )
+                                }
+                            }
+
+                            // 3. Encryption & DNSSEC pills
+                            val hasSecuritySplit = (detailed.encryptedQueries + detailed.unencryptedQueries) > 0L ||
+                                (detailed.dnssecValidatedQueries + detailed.dnssecNotValidatedQueries) > 0L
+                            if (hasSecuritySplit) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = strings.analyticsEncryptedLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Text(
+                                                text = "${detailed.encryptedPercent}%",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = CalmGreen,
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = strings.analyticsDnssecLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Text(
+                                                text = "${detailed.dnssecPercent}%",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 4. Top Blocking Reasons (tappable -> Feature #7)
+                            if (detailed.topReasons.isNotEmpty()) {
+                                MetricBarsSection(
+                                    title = strings.analyticsReasonsTitle,
+                                    hint = strings.analyticsReasonsHint,
+                                    items = detailed.topReasons.take(6),
+                                    barColor = MaterialTheme.colorScheme.error.copy(alpha = 0.78f),
+                                    selectedId = activeReasonId,
+                                    isEnglish = isEnglish,
+                                    onItemClick = { item ->
+                                        onSelectReason(LogReason(id = item.id, name = item.name))
+                                    },
+                                )
+                            }
+
+                            // 5. Active Devices (tappable -> Device filter)
+                            if (detailed.devices.isNotEmpty()) {
+                                MetricBarsSection(
+                                    title = strings.analyticsDevicesTitle,
+                                    hint = strings.analyticsDevicesHint,
+                                    items = detailed.devices.take(6),
+                                    barColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
+                                    selectedId = activeDeviceId,
+                                    isEnglish = isEnglish,
+                                    onItemClick = { item ->
+                                        if (activeDeviceId == item.id) {
+                                            onSelectDevice(null, null)
+                                        } else {
+                                            onSelectDevice(item.id, item.name)
+                                        }
+                                    },
+                                )
+                            }
+
+                            // 6. Protocols
+                            if (detailed.protocols.isNotEmpty()) {
+                                MetricBarsSection(
+                                    title = strings.analyticsProtocolsTitle,
+                                    hint = null,
+                                    items = detailed.protocols.take(4),
+                                    barColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.8f),
+                                    selectedId = null,
+                                    isEnglish = isEnglish,
+                                    onItemClick = null,
+                                )
+                            }
+
+                            // 7. GAFAM Destinations
+                            if (detailed.gafamDestinations.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = strings.analyticsGafamTitle,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        detailed.gafamDestinations.take(6).forEach { dest ->
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                            ) {
+                                                Text(
+                                                    text = "${dest.name.replaceFirstChar { it.titlecase(Locale.ROOT) }} · ${formatCompactCount(dest.queries, isEnglish)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnalyticsTimelineChart(
+    series: List<StatusSeriesBucket>,
+    modifier: Modifier = Modifier,
+) {
+    val defaultColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+    val blockedColor = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+    val allowedColor = CalmGreen.copy(alpha = 0.85f)
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
+
+    Canvas(modifier = modifier) {
+        if (series.isEmpty()) return@Canvas
+        val maxTotal = series.maxOfOrNull { it.total }?.coerceAtLeast(1L) ?: 1L
+        val count = series.size
+        val gapPx = if (count > 24) 2.dp.toPx() else 4.dp.toPx()
+        val barWidth = ((size.width - gapPx * (count - 1)) / count).coerceAtLeast(2.dp.toPx())
+        val corner = CornerRadius(barWidth.coerceAtMost(4.dp.toPx()) / 2f)
+
+        // Subtle baseline
+        drawLine(
+            color = trackColor,
+            start = Offset(0f, size.height),
+            end = Offset(size.width, size.height),
+            strokeWidth = 1.dp.toPx(),
+        )
+
+        series.forEachIndexed { idx, bucket ->
+            val x = idx * (barWidth + gapPx)
+            val totalHeight = (bucket.total.toFloat() / maxTotal.toFloat()) * (size.height - 4.dp.toPx())
+            if (totalHeight <= 0.5f) {
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset(x, size.height - 2.dp.toPx()),
+                    size = Size(barWidth, 2.dp.toPx()),
+                    cornerRadius = corner,
+                )
+                return@forEachIndexed
+            }
+
+            var currentBottom = size.height
+            val segments = listOf(
+                bucket.defaultCount to defaultColor,
+                bucket.allowedCount to allowedColor,
+                bucket.blockedCount to blockedColor,
+            )
+            segments.forEach { (segValue, segColor) ->
+                if (segValue > 0L) {
+                    val segHeight = (segValue.toFloat() / bucket.total.toFloat()) * totalHeight
+                    val top = (currentBottom - segHeight).coerceAtLeast(0f)
+                    drawRoundRect(
+                        color = segColor,
+                        topLeft = Offset(x, top),
+                        size = Size(barWidth, (currentBottom - top).coerceAtLeast(1f)),
+                        cornerRadius = corner,
+                    )
+                    currentBottom = top
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        StatusDot(color = color)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun MetricBarsSection(
+    title: String,
+    hint: String?,
+    items: List<AnalyticsMetricItem>,
+    barColor: Color,
+    selectedId: String?,
+    isEnglish: Boolean,
+    onItemClick: ((AnalyticsMetricItem) -> Unit)?,
+) {
+    val maxVal = items.maxOfOrNull { it.queries }?.coerceAtLeast(1L) ?: 1L
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!hint.isNullOrBlank()) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                )
+            }
+        }
+        items.forEach { item ->
+            val isSelected = selectedId != null && selectedId.equals(item.id, ignoreCase = true)
+            val fraction = (item.queries.toFloat() / maxVal.toFloat()).coerceIn(0.03f, 1f)
+            val rowModifier = if (onItemClick != null) {
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onItemClick(item) }
+                    .padding(horizontal = 6.dp, vertical = 5.dp)
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 3.dp)
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f) else Color.Transparent,
+            ) {
+                Column(
+                    modifier = rowModifier,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = item.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = formatCompactCount(item.queries, isEnglish),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        color = barColor,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopDomainsByReasonGroup(
+    reason: LogReason,
+    domains: List<TopDomainStat>,
+    isLoading: Boolean,
+    activeAllowDomains: Set<String>,
+    strings: AppStrings,
+    onAllowDomain: (String) -> Unit,
+    onCopyDomain: (String) -> Unit,
+) {
+    val isEnglish = strings.isEnglish
+    val fmt = remember(isEnglish) {
+        NumberFormat.getIntegerInstance(if (isEnglish) Locale.ENGLISH else Locale.forLanguageTag("id-ID"))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeader(title = "${strings.topDomainsByReasonTitlePrefix} ${reason.name}")
+        TonalGroup {
+            when {
+                isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    }
+                }
+
+                domains.isEmpty() -> {
+                    Text(
+                        text = strings.noTopDomainsForReason,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+
+                else -> {
+                    domains.forEachIndexed { idx, stat ->
+                        val isAllowed = stat.domain.lowercase() in activeAllowDomains
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onCopyDomain(stat.domain) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stat.domain,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${fmt.format(stat.queries)}×",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (!isAllowed) {
+                                FilledTonalButton(
+                                    onClick = { onAllowDomain(stat.domain) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text(
+                                        text = strings.allow,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
+                        }
+                        if (idx < domains.lastIndex) {
+                            GroupDivider()
                         }
                     }
                 }
@@ -314,6 +1047,7 @@ private fun MetricCol(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LogEntryRow(
     entry: DnsLogEntry,
@@ -322,15 +1056,19 @@ private fun LogEntryRow(
     onQuickAllow: () -> Unit,
     onQuickBlock: () -> Unit,
     onCopyDomain: () -> Unit,
+    onSelectReason: (LogReason) -> Unit,
+    onSelectDevice: (deviceId: String, deviceName: String?) -> Unit,
 ) {
     val isEnglish = strings.isEnglish
     var menuExpanded by remember { mutableStateOf(false) }
 
     val (dotColor, statusText) = when {
         entry.isBlocked -> MaterialTheme.colorScheme.error to strings.logStatusBlocked
-        entry.isAllowed -> Color(0xFF2E7D32) to strings.logStatusAllowed
+        entry.isAllowed -> CalmGreen to strings.logStatusAllowed
         else -> MaterialTheme.colorScheme.outlineVariant to strings.logStatusNormal
     }
+
+    val reasonDetails = remember(entry) { entry.effectiveReasonDetails() }
 
     Row(
         modifier = Modifier
@@ -343,7 +1081,7 @@ private fun LogEntryRow(
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
                 text = entry.domain,
@@ -365,14 +1103,38 @@ private fun LogEntryRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (entry.reasons.isNotEmpty()) {
-                Text(
-                    text = "${strings.reasonPrefix} ${entry.reasons.joinToString(", ")}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (entry.isBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (reasonDetails.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    reasonDetails.forEach { reason ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (entry.isBlocked) {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onSelectReason(reason) },
+                        ) {
+                            Text(
+                                text = reason.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (entry.isBlocked) {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -415,6 +1177,16 @@ private fun LogEntryRow(
                         onQuickBlock()
                     },
                 )
+                if (!entry.deviceId.isNullOrBlank()) {
+                    DropdownMenuItem(
+                        text = { Text(strings.filterByDeviceAction) },
+                        leadingIcon = { Icon(Icons.Rounded.Devices, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onSelectDevice(entry.deviceId, entry.deviceName)
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(strings.copy) },
                     leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },

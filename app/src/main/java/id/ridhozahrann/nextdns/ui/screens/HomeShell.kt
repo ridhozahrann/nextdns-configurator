@@ -135,11 +135,18 @@ fun HomeShell(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 if (activeProfile != null) {
+                                    val sub = if (state.privateDnsDeviceName.isNotBlank()) {
+                                        "${activeProfile.id} · ${state.privateDnsDeviceName}"
+                                    } else {
+                                        activeProfile.id
+                                    }
                                     Text(
-                                        text = activeProfile.id,
+                                        text = sub,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontFamily = FontFamily.Monospace,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -234,6 +241,11 @@ fun HomeShell(
                             }
                         },
                         onCopyDomain = ::copyToClipboard,
+                        onToggleDetailedAnalytics = viewModel::toggleDetailedAnalyticsExpanded,
+                        onSelectAnalyticsRange = viewModel::setAnalyticsRange,
+                        onSelectDeviceFilter = viewModel::setLogDeviceFilter,
+                        onSelectReasonFilter = viewModel::setLogReasonFilter,
+                        onClearFilters = viewModel::clearLogFilters,
                     )
 
                     HomeTab.LISTS -> ListsScreen(
@@ -256,6 +268,7 @@ fun HomeShell(
                         onSelectLanguage = viewModel::setAppLanguage,
                         onSetThemeMode = viewModel::setThemeMode,
                         onSetShowBeta = viewModel::setShowBetaFeatures,
+                        onPrivateDnsDeviceNameChange = viewModel::setPrivateDnsDeviceName,
                         onCopyHostname = ::copyToClipboard,
                         onToggleSectionBoolean = { section, key, nextVal, title ->
                             viewModel.toggleSectionBoolean(section, key, nextVal, title)
@@ -289,8 +302,13 @@ fun HomeShell(
         ProfileSwitcherSheet(
             profiles = state.profiles,
             activeProfile = state.activeProfile,
+            deviceName = state.privateDnsDeviceName,
+            isMutating = state.isMutatingProfile,
             onSelectProfile = viewModel::selectProfile,
             onCopyHostname = ::copyToClipboard,
+            onCreateProfile = viewModel::createProfile,
+            onRenameProfile = viewModel::renameProfile,
+            onDeleteProfile = viewModel::deleteProfile,
             onDismiss = { showProfileSheet = false },
         )
     }

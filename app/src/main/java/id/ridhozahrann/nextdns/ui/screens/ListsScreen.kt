@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -32,11 +35,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +61,7 @@ import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
+import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,6 +78,7 @@ fun ListsScreen(
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
+    val listState = rememberLazyListState()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var packsExpanded by remember { mutableStateOf(false) }
@@ -93,7 +100,14 @@ fun ListsScreen(
         allRules.filter { it.active }.map { it.id.lowercase() }.toSet()
     }
 
+    LaunchedEffect(activeType) {
+        if (listState.firstVisibleItemIndex > 0) {
+            listState.scrollToItem(0)
+        }
+    }
+
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showAddDialog = true },
@@ -112,13 +126,20 @@ fun ListsScreen(
                 .padding(innerPadding),
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalLazyScrollbar(listState),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.Top,
             ) {
-                item {
+                item(key = "lists_segmented") {
                     val types = DomainListType.entries
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                    ) {
                         types.forEachIndexed { idx, type ->
                             val count = if (type == DomainListType.DENYLIST) {
                                 state.denylist.size
@@ -141,7 +162,7 @@ fun ListsScreen(
                     }
                 }
 
-                item {
+                item(key = "lists_search") {
                     OutlinedTextField(
                         value = state.listSearchQuery,
                         onValueChange = onSearchChange,
@@ -163,13 +184,15 @@ fun ListsScreen(
                         },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
                     )
                 }
 
                 if (relevantPacks.isNotEmpty()) {
-                    item {
-                        TonalGroup {
+                    item(key = "lists_packs") {
+                        TonalGroup(modifier = Modifier.padding(bottom = 14.dp)) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -243,11 +266,11 @@ fun ListsScreen(
 
                 when {
                     state.isLoadingLists && allRules.isEmpty() -> {
-                        item { SkeletonList(count = 4) }
+                        item(key = "lists_skeleton") { SkeletonList(count = 4) }
                     }
 
                     filteredRules.isEmpty() -> {
-                        item {
+                        item(key = "lists_empty") {
                             TonalGroup {
                                 Column(
                                     modifier = Modifier
@@ -276,9 +299,23 @@ fun ListsScreen(
                     }
 
                     else -> {
-                        item {
-                            TonalGroup {
-                                filteredRules.forEachIndexed { idx, rule ->
+                        itemsIndexed(
+                            items = filteredRules,
+                            key = { _, rule -> "${activeType.name}:${rule.id}" },
+                        ) { idx, rule ->
+                            val isLast = idx == filteredRules.lastIndex
+                            val shape = when {
+                                filteredRules.size == 1 -> RoundedCornerShape(20.dp)
+                                idx == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                                isLast -> RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+                                else -> RoundedCornerShape(0.dp)
+                            }
+                            Surface(
+                                shape = shape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
                                     DomainRuleRow(
                                         rule = rule,
                                         listType = activeType,
@@ -286,7 +323,7 @@ fun ListsScreen(
                                         onToggleActive = { onToggleDomain(activeType, rule.id, it) },
                                         onDelete = { onDeleteDomain(activeType, rule.id) },
                                     )
-                                    if (idx < filteredRules.lastIndex) {
+                                    if (!isLast) {
                                         GroupDivider()
                                     }
                                 }
@@ -295,7 +332,7 @@ fun ListsScreen(
                     }
                 }
 
-                item {
+                item(key = "lists_bottom_spacer") {
                     Spacer(modifier = Modifier.height(72.dp))
                 }
             }

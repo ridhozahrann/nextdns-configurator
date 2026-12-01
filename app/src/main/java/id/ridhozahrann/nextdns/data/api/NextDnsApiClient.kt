@@ -1,7 +1,9 @@
 package id.ridhozahrann.nextdns.data.api
 
 import id.ridhozahrann.nextdns.core.errors.NextDnsException
+import id.ridhozahrann.nextdns.data.model.AnalyticsRange
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
+import id.ridhozahrann.nextdns.data.model.DetailedAnalytics
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.LogsPage
@@ -11,7 +13,11 @@ import id.ridhozahrann.nextdns.data.model.PrivacyConfig
 import id.ridhozahrann.nextdns.data.model.RecreationConfig
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.data.model.SettingsConfig
+import id.ridhozahrann.nextdns.data.model.TopDomainStat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -35,6 +41,9 @@ import java.util.concurrent.TimeUnit
 
 interface NextDnsRepository {
     suspend fun getProfiles(apiKey: String): List<NextDnsProfile>
+    suspend fun createProfile(apiKey: String, name: String): NextDnsProfile
+    suspend fun renameProfile(apiKey: String, profileId: String, name: String)
+    suspend fun deleteProfile(apiKey: String, profileId: String)
 
     suspend fun getSecurity(apiKey: String, profileId: String): SecurityConfig
     suspend fun patchSecurity(apiKey: String, profileId: String, updates: Map<String, Boolean>)
@@ -65,11 +74,33 @@ interface NextDnsRepository {
         profileId: String,
         status: String? = null,
         search: String? = null,
+        device: String? = null,
         cursor: String? = null,
         limit: Int = 50,
     ): LogsPage
 
-    suspend fun getAnalyticsSummary(apiKey: String, profileId: String): AnalyticsStatusSummary
+    suspend fun getAnalyticsSummary(
+        apiKey: String,
+        profileId: String,
+        from: String? = null,
+        device: String? = null,
+    ): AnalyticsStatusSummary
+
+    suspend fun getTopDomainsByReason(
+        apiKey: String,
+        profileId: String,
+        reasonId: String,
+        from: String? = "-7d",
+        device: String? = null,
+        limit: Int = 10,
+    ): List<TopDomainStat>
+
+    suspend fun getDetailedAnalytics(
+        apiKey: String,
+        profileId: String,
+        range: AnalyticsRange,
+        device: String? = null,
+    ): DetailedAnalytics
 }
 
 class NextDnsApiClient(
@@ -86,6 +117,37 @@ class NextDnsApiClient(
         return data.mapNotNull { item ->
             (item as? JsonObject)?.let(NextDnsProfile::fromJsonObject)
         }.filter { it.id.isNotBlank() }
+    }
+
+    override suspend fun createProfile(apiKey: String, name: String): NextDnsProfile {
+        val trimmed = name.trim()
+        val body = buildJsonObject { put("name", trimmed) }
+        val root = executeJson(apiKey, "POST", "/profiles", body) as? JsonObject
+        val data = (root?.get("data") as? JsonObject) ?: root
+        val id = (data?.get("id") as? JsonPrimitive)?.content?.trim().orEmpty()
+        if (id.isEmpty()) {
+            throw NextDnsException(
+                userMessage = "Profil berhasil diminta, tetapi ID profil tidak dikembalikan oleh NextDNS.",
+                userMessageEn = "Profile creation succeeded, but NextDNS did not return a profile ID.",
+            )
+        }
+        val returnedName = (data?.get("name") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+            ?: trimmed
+        return NextDnsProfile(id = id, name = returnedName)
+    }
+
+    override suspend fun renameProfile(apiKey: String, profileId: String, name: String) {
+        val body = buildJsonObject { put("name", name.trim()) }
+        executeJson(apiKey, "PATCH", "/profiles/${encodeSegment(profileId)}", body)
+    }
+
+    override suspend fun deleteProfile(apiKey: String, profileId: String) {
+        try {
+            executeJson(apiKey, "DELETE", "/profiles/${encodeSegment(profileId)}")
+        } catch (e: NextDnsException) {
+            if (isNotFoundError(e)) return
+            throw e
+        }
     }
 
     override suspend fun getSecurity(apiKey: String, profileId: String): SecurityConfig {
@@ -119,14 +181,14 @@ class NextDnsApiClient(
             try {
                 executeJson(apiKey, "POST", "/profiles/$p/security/tlds", body)
             } catch (e: NextDnsException) {
-                if (e.statusCode == 400 && e.errorCode == "duplicate") return
+                if (isDuplicateError(e)) return
                 throw e
             }
         } else {
             try {
                 executeJson(apiKey, "DELETE", "/profiles/$p/security/tlds/$t")
             } catch (e: NextDnsException) {
-                if (e.statusCode == 404) return
+                if (isNotFoundError(e)) return
                 throw e
             }
         }
@@ -161,11 +223,16 @@ class NextDnsApiClient(
             try {
                 executeJson(apiKey, "POST", "/profiles/$p/privacy/blocklists", body)
             } catch (e: NextDnsException) {
-                if (e.statusCode == 400 && e.errorCode == "duplicate") return
+                if (isDuplicateError(e)) return
                 throw e
             }
         } else {
-            executeJson(apiKey, "DELETE", "/profiles/$p/privacy/blocklists/$b")
+            try {
+                executeJson(apiKey, "DELETE", "/profiles/$p/privacy/blocklists/$b")
+            } catch (e: NextDnsException) {
+                if (isNotFoundError(e)) return
+                throw e
+            }
         }
     }
 
@@ -182,11 +249,16 @@ class NextDnsApiClient(
             try {
                 executeJson(apiKey, "POST", "/profiles/$p/privacy/natives", body)
             } catch (e: NextDnsException) {
-                if (e.statusCode == 400 && e.errorCode == "duplicate") return
+                if (isDuplicateError(e)) return
                 throw e
             }
         } else {
-            executeJson(apiKey, "DELETE", "/profiles/$p/privacy/natives/$n")
+            try {
+                executeJson(apiKey, "DELETE", "/profiles/$p/privacy/natives/$n")
+            } catch (e: NextDnsException) {
+                if (isNotFoundError(e)) return
+                throw e
+            }
         }
     }
 
@@ -241,7 +313,7 @@ class NextDnsApiClient(
             try {
                 executeJson(apiKey, "POST", "/profiles/$p/parentalControl/$subPath", postBody)
             } catch (e: NextDnsException) {
-                if (e.statusCode == 400) {
+                if (e.statusCode == 400 || isDuplicateError(e)) {
                     val patchBody = buildJsonObject { put("active", true) }
                     executeJson(
                         apiKey,
@@ -254,7 +326,12 @@ class NextDnsApiClient(
                 }
             }
         } else {
-            executeJson(apiKey, "DELETE", "/profiles/$p/parentalControl/$subPath/$encodedItem")
+            try {
+                executeJson(apiKey, "DELETE", "/profiles/$p/parentalControl/$subPath/$encodedItem")
+            } catch (e: NextDnsException) {
+                if (isNotFoundError(e)) return
+                throw e
+            }
         }
     }
 
@@ -305,12 +382,20 @@ class NextDnsApiClient(
             put("id", domain)
             put("active", true)
         }
-        executeJson(
-            apiKey,
-            "POST",
-            "/profiles/${encodeSegment(profileId)}/${type.endpointSegment}",
-            body,
-        )
+        try {
+            executeJson(
+                apiKey,
+                "POST",
+                "/profiles/${encodeSegment(profileId)}/${type.endpointSegment}",
+                body,
+            )
+        } catch (e: NextDnsException) {
+            if (isDuplicateError(e)) {
+                patchDomainActive(apiKey, profileId, type, domain, true)
+                return
+            }
+            throw e
+        }
     }
 
     override suspend fun patchDomainActive(
@@ -335,11 +420,16 @@ class NextDnsApiClient(
         type: DomainListType,
         domain: String,
     ) {
-        executeJson(
-            apiKey,
-            "DELETE",
-            "/profiles/${encodeSegment(profileId)}/${type.endpointSegment}/${encodeSegment(domain)}",
-        )
+        try {
+            executeJson(
+                apiKey,
+                "DELETE",
+                "/profiles/${encodeSegment(profileId)}/${type.endpointSegment}/${encodeSegment(domain)}",
+            )
+        } catch (e: NextDnsException) {
+            if (isNotFoundError(e)) return
+            throw e
+        }
     }
 
     override suspend fun getSettings(apiKey: String, profileId: String): SettingsConfig {
@@ -411,6 +501,7 @@ class NextDnsApiClient(
         profileId: String,
         status: String?,
         search: String?,
+        device: String?,
         cursor: String?,
         limit: Int,
     ): LogsPage {
@@ -425,6 +516,9 @@ class NextDnsApiClient(
         if (!search.isNullOrBlank()) {
             urlBuilder.addQueryParameter("search", search.trim())
         }
+        if (!device.isNullOrBlank()) {
+            urlBuilder.addQueryParameter("device", device.trim())
+        }
         if (!cursor.isNullOrBlank()) {
             urlBuilder.addQueryParameter("cursor", cursor)
         }
@@ -437,17 +531,22 @@ class NextDnsApiClient(
     override suspend fun getAnalyticsSummary(
         apiKey: String,
         profileId: String,
+        from: String?,
+        device: String?,
     ): AnalyticsStatusSummary {
-        val p = encodeSegment(profileId)
-        val statusRoot = executeJson(apiKey, "GET", "/profiles/$p/analytics/status") as? JsonObject
+        val statusUrl = buildAnalyticsUrl(profileId, "status", from = from, device = device)
+        val statusRoot = executeUrl(apiKey, "GET", statusUrl) as? JsonObject
         val statusData = statusRoot?.get("data") as? JsonArray ?: JsonArray(emptyList())
 
-        val topBlockedArray = runCatching {
-            val domainsRoot = executeJson(
-                apiKey,
-                "GET",
-                "/profiles/$p/analytics/domains?status=blocked&limit=5",
-            ) as? JsonObject
+        val topBlockedArray = runCatchingCancellable {
+            val domainsUrl = buildAnalyticsUrl(
+                profileId = profileId,
+                endpoint = "domains",
+                from = from,
+                device = device,
+                extra = mapOf("status" to "blocked", "limit" to "5"),
+            )
+            val domainsRoot = executeUrl(apiKey, "GET", domainsUrl) as? JsonObject
             domainsRoot?.get("data") as? JsonArray
         }.getOrNull()
 
@@ -455,6 +554,178 @@ class NextDnsApiClient(
             statusArray = statusData,
             topBlockedArray = topBlockedArray,
         )
+    }
+
+    override suspend fun getTopDomainsByReason(
+        apiKey: String,
+        profileId: String,
+        reasonId: String,
+        from: String?,
+        device: String?,
+        limit: Int,
+    ): List<TopDomainStat> {
+        val url = buildAnalyticsUrl(
+            profileId = profileId,
+            endpoint = "domains",
+            from = from,
+            device = device,
+            extra = mapOf(
+                "status" to "blocked",
+                "reason" to reasonId,
+                "limit" to limit.toString(),
+            ),
+        )
+        val root = executeUrl(apiKey, "GET", url) as? JsonObject ?: return emptyList()
+        return AnalyticsStatusSummary.parseTopDomains(root["data"] as? JsonArray)
+    }
+
+    override suspend fun getDetailedAnalytics(
+        apiKey: String,
+        profileId: String,
+        range: AnalyticsRange,
+        device: String?,
+    ): DetailedAnalytics = coroutineScope {
+        val from = range.apiFrom
+        val summaryDeferred = async {
+            runCatchingCancellable { getAnalyticsSummary(apiKey, profileId, from = from, device = device) }
+        }
+        val seriesDeferred = async {
+            runCatchingCancellable {
+                val url = buildAnalyticsUrl(
+                    profileId = profileId,
+                    endpoint = "status;series",
+                    from = from,
+                    device = device,
+                    extra = mapOf("interval" to range.seriesInterval),
+                )
+                val root = executeUrl(apiKey, "GET", url) as? JsonObject
+                DetailedAnalytics.parseStatusSeries(root?.get("data") as? JsonArray)
+            }
+        }
+        val reasonsDeferred = async {
+            runCatchingCancellable {
+                val url = buildAnalyticsUrl(
+                    profileId = profileId,
+                    endpoint = "reasons",
+                    from = from,
+                    device = device,
+                    extra = mapOf("limit" to "8"),
+                )
+                val root = executeUrl(apiKey, "GET", url) as? JsonObject
+                DetailedAnalytics.parseMetricItems(root?.get("data") as? JsonArray)
+            }
+        }
+        val devicesDeferred = async {
+            runCatchingCancellable {
+                val url = buildAnalyticsUrl(
+                    profileId = profileId,
+                    endpoint = "devices",
+                    from = from,
+                    device = null,
+                    extra = mapOf("limit" to "8"),
+                )
+                val root = executeUrl(apiKey, "GET", url) as? JsonObject
+                DetailedAnalytics.parseMetricItems(root?.get("data") as? JsonArray)
+            }
+        }
+        val protocolsDeferred = async {
+            runCatchingCancellable {
+                val url = buildAnalyticsUrl(
+                    profileId = profileId,
+                    endpoint = "protocols",
+                    from = from,
+                    device = device,
+                )
+                val root = executeUrl(apiKey, "GET", url) as? JsonObject
+                DetailedAnalytics.parseMetricItems(
+                    root?.get("data") as? JsonArray,
+                    idKeys = listOf("protocol", "id", "name"),
+                    nameKeys = listOf("protocol", "name", "id"),
+                )
+            }
+        }
+        val encryptionDeferred = async {
+            runCatchingCancellable {
+                val url = buildAnalyticsUrl(profileId, "encryption", from = from, device = device)
+                val root = executeUrl(apiKey, "GET", url) as? JsonObject
+                DetailedAnalytics.parseBooleanSplit(root?.get("data") as? JsonArray, "encrypted")
+            }
+        }
+        val dnssecDeferred = async {
+            runCatchingCancellable {
+                val url = buildAnalyticsUrl(profileId, "dnssec", from = from, device = device)
+                val root = executeUrl(apiKey, "GET", url) as? JsonObject
+                DetailedAnalytics.parseBooleanSplit(root?.get("data") as? JsonArray, "validated")
+            }
+        }
+        val gafamDeferred = async {
+            runCatchingCancellable {
+                val url = buildAnalyticsUrl(
+                    profileId = profileId,
+                    endpoint = "destinations",
+                    from = from,
+                    device = device,
+                    extra = mapOf("type" to "gafam"),
+                )
+                val root = executeUrl(apiKey, "GET", url) as? JsonObject
+                DetailedAnalytics.parseMetricItems(
+                    root?.get("data") as? JsonArray,
+                    idKeys = listOf("company", "id", "name"),
+                    nameKeys = listOf("company", "name", "id"),
+                )
+            }
+        }
+
+        val (enc, unenc) = encryptionDeferred.await().getOrDefault(0L to 0L)
+        val (dnssecOk, dnssecNo) = dnssecDeferred.await().getOrDefault(0L to 0L)
+
+        DetailedAnalytics(
+            range = range,
+            summary = summaryDeferred.await().getOrDefault(AnalyticsStatusSummary.EMPTY),
+            series = seriesDeferred.await().getOrDefault(emptyList()),
+            topReasons = reasonsDeferred.await().getOrDefault(emptyList()),
+            devices = devicesDeferred.await().getOrDefault(emptyList()),
+            protocols = protocolsDeferred.await().getOrDefault(emptyList()),
+            encryptedQueries = enc,
+            unencryptedQueries = unenc,
+            dnssecValidatedQueries = dnssecOk,
+            dnssecNotValidatedQueries = dnssecNo,
+            gafamDestinations = gafamDeferred.await().getOrDefault(emptyList()),
+        )
+    }
+
+    private fun buildAnalyticsUrl(
+        profileId: String,
+        endpoint: String,
+        from: String? = null,
+        device: String? = null,
+        extra: Map<String, String> = emptyMap(),
+    ): String {
+        val builder = "${baseUrl.trimEnd('/')}/profiles/${encodeSegment(profileId)}/analytics/$endpoint"
+            .toHttpUrl()
+            .newBuilder()
+        if (!from.isNullOrBlank()) {
+            builder.addQueryParameter("from", from)
+        }
+        if (!device.isNullOrBlank()) {
+            builder.addQueryParameter("device", device)
+        }
+        extra.forEach { (k, v) -> builder.addQueryParameter(k, v) }
+        return builder.build().toString()
+    }
+
+    private fun isDuplicateError(e: NextDnsException): Boolean =
+        e.errorCode.equals("duplicate", ignoreCase = true)
+
+    private fun isNotFoundError(e: NextDnsException): Boolean =
+        e.statusCode == 404 || e.errorCode.equals("notFound", ignoreCase = true)
+
+    private suspend inline fun <T> runCatchingCancellable(block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        Result.failure(t)
     }
 
     private suspend fun executeDataObject(
@@ -515,15 +786,22 @@ class NextDnsApiClient(
                         if (statusCode == 204 || rawBody.isNullOrBlank()) {
                             return@withContext null
                         }
-                        return@withContext runCatching {
+                        val parsed = runCatching {
                             json.parseToJsonElement(rawBody)
                         }.getOrElse {
                             throw NextDnsException(
                                 statusCode = statusCode,
                                 userMessage = "Respons dari NextDNS tidak dapat dibaca.",
+                                userMessageEn = "Unable to parse response from NextDNS.",
                                 cause = it,
                             )
                         }
+                        // NextDNS REST API can report user/validation errors inside HTTP 200 OK `{"errors":[...]}`.
+                        val errorsArr = (parsed as? JsonObject)?.get("errors") as? JsonArray
+                        if (errorsArr != null && errorsArr.isNotEmpty()) {
+                            throw NextDnsException.fromResponse(statusCode, rawBody)
+                        }
+                        return@withContext parsed
                     }
 
                     val err = NextDnsException.fromResponse(statusCode, rawBody)
@@ -548,6 +826,7 @@ class NextDnsApiClient(
             } catch (e: SocketTimeoutException) {
                 val err = NextDnsException(
                     userMessage = "Koneksi ke NextDNS habis waktu. Periksa internet Anda dan coba lagi.",
+                    userMessageEn = "Connection to NextDNS timed out. Check your internet and try again.",
                     cause = e,
                 )
                 lastException = err
@@ -559,6 +838,7 @@ class NextDnsApiClient(
             } catch (e: IOException) {
                 val err = NextDnsException(
                     userMessage = "Tidak dapat terhubung ke server NextDNS. Periksa koneksi internet Anda.",
+                    userMessageEn = "Could not reach NextDNS servers. Check your internet connection.",
                     cause = e,
                 )
                 lastException = err
@@ -570,7 +850,10 @@ class NextDnsApiClient(
             }
         }
 
-        throw lastException ?: NextDnsException(userMessage = "Terjadi kesalahan tak terduga.")
+        throw lastException ?: NextDnsException(
+            userMessage = "Terjadi kesalahan tak terduga.",
+            userMessageEn = "An unexpected error occurred.",
+        )
     }
 
     private fun encodeSegment(value: String): String =
