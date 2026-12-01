@@ -1,0 +1,101 @@
+package id.ridhozahrann.nextdns
+
+import id.ridhozahrann.nextdns.core.errors.NextDnsException
+import id.ridhozahrann.nextdns.data.api.NextDnsApiClient
+import id.ridhozahrann.nextdns.data.model.DomainListType
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class NextDnsApiClientTest {
+
+    private lateinit var server: MockWebServer
+    private lateinit var client: NextDnsApiClient
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        client = NextDnsApiClient(baseUrl = server.url("/").toString())
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test
+    fun `sends X-Api-Key header and parses profiles`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"data":[{"id":"abc123","name":"Rumah"}]}"""),
+        )
+
+        val profiles = client.getProfiles("secret_api_key_value")
+        val recorded = server.takeRequest()
+
+        assertEquals("secret_api_key_value", recorded.getHeader("X-Api-Key"))
+        assertEquals("/profiles", recorded.path)
+        assertEquals(1, profiles.size)
+        assertEquals("abc123", profiles[0].id)
+        assertEquals("Rumah", profiles[0].name)
+    }
+
+    @Test
+    fun `handles 204 No Content without JSON parse crash`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        client.patchSecurity("key", "abc123", mapOf("cryptojacking" to true))
+
+        val recorded = server.takeRequest()
+        assertEquals("PATCH", recorded.method)
+        assertEquals("/profiles/abc123/security", recorded.path)
+        assertTrue(recorded.body.readUtf8().contains("cryptojacking"))
+    }
+
+    @Test
+    fun `parses NextDNS errors array and never leaks API key`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(400)
+                .setBody("""{"errors":[{"code":"listLimitExceeded","detail":"Too many items"}]}"""),
+        )
+
+        var caught: NextDnsException? = null
+        try {
+            client.addDomain("super_secret_token_999", "abc123", DomainListType.DENYLIST, "bad.com")
+        } catch (e: NextDnsException) {
+            caught = e
+        }
+
+        assertEquals(400, caught?.statusCode)
+        assertEquals("listLimitExceeded", caught?.errorCode)
+        assertTrue(caught?.userMessage?.contains("5.000") == true)
+        assertFalse(caught.toString().contains("super_secret_token_999"))
+    }
+
+    @Test
+    fun `retries on HTTP 429 and succeeds on follow-up response`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(429)
+                .setHeader("Retry-After", "0"),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"data":[{"id":"abc123","name":"Rumah"}]}"""),
+        )
+
+        val profiles = client.getProfiles("key")
+        assertEquals(2, server.requestCount)
+        assertEquals("abc123", profiles.first().id)
+    }
+}
