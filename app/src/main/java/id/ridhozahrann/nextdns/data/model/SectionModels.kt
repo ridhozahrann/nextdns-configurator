@@ -53,24 +53,36 @@ data class SecurityConfig(
     fun copyWithToggle(key: String, value: Boolean): SecurityConfig =
         copy(boolToggles = boolToggles + (key to value))
 
+    fun normalizedTldSet(): Set<String> =
+        tlds.mapNotNull { it.trim().lowercase().removePrefix(".").takeIf(String::isNotBlank) }.toSet()
+
+    fun copyWithTld(tld: String, blocked: Boolean): SecurityConfig {
+        val normalized = tld.trim().lowercase().removePrefix(".")
+        if (normalized.isEmpty()) return this
+        val current = normalizedTldSet()
+        val next = if (blocked) current + normalized else current - normalized
+        return copy(tlds = next.sorted())
+    }
+
     companion object {
         val EMPTY = SecurityConfig()
 
         fun fromJsonObject(obj: JsonObject): SecurityConfig {
-            val tlds = mutableListOf<String>()
+            val tlds = linkedSetOf<String>()
             val rawTlds = obj["tlds"] as? JsonArray
             rawTlds?.forEach { item ->
-                when (item) {
-                    is JsonPrimitive -> if (item.content.isNotBlank()) tlds.add(item.content)
+                val raw = when (item) {
+                    is JsonPrimitive -> item.content
                     is JsonObject -> (item["id"] as? JsonPrimitive)?.content
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { tlds.add(it) }
-                    else -> Unit
+                    else -> null
                 }
+                raw?.trim()?.lowercase()?.removePrefix(".")
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { tlds.add(it) }
             }
             return SecurityConfig(
                 boolToggles = extractBooleanMap(obj),
-                tlds = tlds,
+                tlds = tlds.toList(),
             )
         }
     }

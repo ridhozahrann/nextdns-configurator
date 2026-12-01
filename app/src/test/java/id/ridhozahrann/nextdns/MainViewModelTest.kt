@@ -225,10 +225,86 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `applyFullYokoffingGuide applies toggles, blocklists, log location, TLDs, and allowlist`() = runTest {
+        val repo = FakeRepository().apply {
+            initialPrivacy = PrivacyConfig(
+                boolToggles = mapOf("disguisedTrackers" to true, "allowAffiliate" to false),
+                activeBlocklistIds = setOf("nextdns-recommended"),
+            )
+            initialSettings = SettingsConfig(
+                boolToggles = mapOf("blockPage.enabled" to true, "performance.ecs" to false),
+                logLocation = "us",
+            )
+        }
+        val guide = id.ridhozahrann.nextdns.data.guide.YokoffingMarkdownParser.parse(
+            """
+            # Security
+            ## Threat Intelligence Feeds
+            ![Enabled](https://raw.githubusercontent.com/yokoffing/NextDNS-Config/main/icons/enabled.svg)
+            ## Google Safe Browsing
+            ![Disabled](https://raw.githubusercontent.com/yokoffing/NextDNS-Config/main/icons/disabled.svg)
+            ## Top-Level Domains (TLDs)
+            ```
+            .autos
+            .best
+            ```
+            # Privacy
+            ## Blocklists
+            Remove nextdns-recommended.
+            | HaGeZi - Multi **PRO** | Recommended |
+            ## Block Disguised Third-Party Trackers
+            ![Disabled](https://raw.githubusercontent.com/yokoffing/NextDNS-Config/main/icons/disabled.svg)
+            ## Allow Tracking Links
+            ![Enabled](https://raw.githubusercontent.com/yokoffing/NextDNS-Config/main/icons/enabled.svg)
+            # Allowlist
+            ### NextDNS
+            	nextdns.io
+            # Settings
+            ## Logs
+            **Storage location** → Switzerland
+            ## Block Page
+            ![Disabled](https://raw.githubusercontent.com/yokoffing/NextDNS-Config/main/icons/disabled.svg)
+            ## Anonymized EDNS Client Subnet
+            ![Enabled](https://raw.githubusercontent.com/yokoffing/NextDNS-Config/main/icons/enabled.svg)
+            """.trimIndent(),
+        )
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            guideRepository = id.ridhozahrann.nextdns.data.guide.StaticYokoffingGuideRepository(guide),
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+
+        advanceUntilIdle()
+        vm.applyFullYokoffingGuide(
+            tier = id.ridhozahrann.nextdns.data.guide.YokoffingTier.RECOMMENDED,
+            includeTlds = true,
+            includeEssentialAllowlist = true,
+        )
+        advanceUntilIdle()
+
+        assertTrue("hagezi-multi-pro" in vm.uiState.value.privacy.activeBlocklistIds)
+        assertFalse("nextdns-recommended" in vm.uiState.value.privacy.activeBlocklistIds)
+        assertEquals("ch", vm.uiState.value.settings.logLocation)
+        assertEquals(false, vm.uiState.value.settings.valueFor("blockPage.enabled"))
+        assertEquals(true, vm.uiState.value.settings.valueFor("performance.ecs"))
+        assertEquals(setOf("autos", "best"), vm.uiState.value.security.normalizedTldSet())
+        assertTrue(vm.uiState.value.allowlist.any { it.id == "nextdns.io" && it.active })
+        assertEquals(listOf("autos" to true, "best" to true), repo.tldUpdates)
+        vm.dispose()
+    }
+
     private class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
+        var initialPrivacy = PrivacyConfig.EMPTY
+        var initialSettings = SettingsConfig.EMPTY
         val securityPatches = mutableListOf<Map<String, Boolean>>()
         val settingsPatches = mutableListOf<Pair<String, Boolean>>()
+        val tldUpdates = mutableListOf<Pair<String, Boolean>>()
         val securityDelayByProfile = mutableMapOf<String, Long>()
         var failNextSecurityPatch = false
         var failingBlocklistId: String? = null
@@ -262,7 +338,11 @@ class MainViewModelTest {
             securityPatches.add(updates)
         }
 
-        override suspend fun getPrivacy(apiKey: String, profileId: String) = PrivacyConfig.EMPTY
+        override suspend fun setTldBlocked(apiKey: String, profileId: String, tld: String, blocked: Boolean) {
+            tldUpdates.add(tld to blocked)
+        }
+
+        override suspend fun getPrivacy(apiKey: String, profileId: String) = initialPrivacy
         override suspend fun patchPrivacy(apiKey: String, profileId: String, updates: Map<String, Boolean>) = Unit
         override suspend fun setBlocklistEnabled(apiKey: String, profileId: String, blocklistId: String, enabled: Boolean) {
             if (blocklistId == failingBlocklistId) {
@@ -280,7 +360,7 @@ class MainViewModelTest {
         override suspend fun addDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) = Unit
         override suspend fun patchDomainActive(apiKey: String, profileId: String, type: DomainListType, domain: String, active: Boolean) = Unit
         override suspend fun deleteDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) = Unit
-        override suspend fun getSettings(apiKey: String, profileId: String) = SettingsConfig.EMPTY
+        override suspend fun getSettings(apiKey: String, profileId: String) = initialSettings
         override suspend fun patchSettingsKey(apiKey: String, profileId: String, key: String, value: Boolean) {
             settingsPatches.add(key to value)
         }

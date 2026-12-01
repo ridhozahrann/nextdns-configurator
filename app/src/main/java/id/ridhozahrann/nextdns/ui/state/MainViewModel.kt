@@ -14,6 +14,13 @@ import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
 import id.ridhozahrann.nextdns.core.util.validateDomain
 import id.ridhozahrann.nextdns.data.api.NextDnsApiClient
 import id.ridhozahrann.nextdns.data.api.NextDnsRepository
+import id.ridhozahrann.nextdns.data.guide.GitHubYokoffingGuideRepository
+import id.ridhozahrann.nextdns.data.guide.GuideSyncResult
+import id.ridhozahrann.nextdns.data.guide.StaticYokoffingGuideRepository
+import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
+import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
+import id.ridhozahrann.nextdns.data.guide.YokoffingGuideRepository
+import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.DomainListType
@@ -97,6 +104,10 @@ data class AppUiState(
     val logSearchQuery: String = "",
     val analytics: AnalyticsStatusSummary = AnalyticsStatusSummary.EMPTY,
     val catalog: FeatureCatalog = FeatureCatalog.EMPTY,
+    val yokoffingGuide: YokoffingGuideData = YokoffingGuideData.EMPTY,
+    val selectedYokoffingTier: YokoffingTier = YokoffingTier.RECOMMENDED,
+    val isSyncingGuide: Boolean = false,
+    val isApplyingGuidePreset: Boolean = false,
 )
 
 class MainViewModel(
@@ -104,6 +115,7 @@ class MainViewModel(
     private val keyStore: ApiKeyStore,
     private val prefsStore: PreferencesStore,
     catalog: FeatureCatalog,
+    private val guideRepository: YokoffingGuideRepository = StaticYokoffingGuideRepository(),
     debounceMillis: Long = 350L,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : ViewModel() {
@@ -116,6 +128,7 @@ class MainViewModel(
     private var syncClearJob: Job? = null
     private var profileLoadJob: Job? = null
     private var logsLoadJob: Job? = null
+    private var guideSyncJob: Job? = null
 
     private val _uiState = MutableStateFlow(
         AppUiState(
@@ -123,6 +136,8 @@ class MainViewModel(
             showBetaFeatures = prefsStore.showBetaFeatures,
             themeMode = prefsStore.themeMode,
             catalog = catalog,
+            yokoffingGuide = guideRepository.loadInitialGuide(),
+            selectedYokoffingTier = YokoffingTier.fromId(prefsStore.selectedYokoffingTierId),
         ),
     )
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -258,6 +273,8 @@ class MainViewModel(
                     showBetaFeatures = it.showBetaFeatures,
                     themeMode = it.themeMode,
                     catalog = it.catalog,
+                    yokoffingGuide = it.yokoffingGuide,
+                    selectedYokoffingTier = it.selectedYokoffingTier,
                 )
             }
         }
@@ -806,6 +823,620 @@ class MainViewModel(
         }
     }
 
+    fun setYokoffingTier(tier: YokoffingTier) {
+        prefsStore.selectedYokoffingTierId = tier.id
+        _uiState.update { it.copy(selectedYokoffingTier = tier) }
+    }
+
+    fun syncYokoffingGuideIfStale() {
+        if (!guideRepository.isCacheStale()) return
+        syncYokoffingGuide(force = false)
+    }
+
+    fun syncYokoffingGuide(force: Boolean = true) {
+        if (_uiState.value.isSyncingGuide) return
+        guideSyncJob?.cancel()
+        guideSyncJob = scope.launch {
+            _uiState.update { it.copy(isSyncingGuide = true) }
+            try {
+                when (val result = guideRepository.syncFromGitHub(force = force)) {
+                    is GuideSyncResult.Updated -> {
+                        _uiState.update {
+                            it.copy(
+                                isSyncingGuide = false,
+                                yokoffingGuide = result.guide,
+                            )
+                        }
+                        if (force) {
+                            _events.tryEmit(
+                                UiEvent.ShowSnackbar("Panduan Yokoffing berhasil diperbarui dari GitHub"),
+                            )
+                        }
+                    }
+                    is GuideSyncResult.UpToDate -> {
+                        _uiState.update {
+                            it.copy(
+                                isSyncingGuide = false,
+                                yokoffingGuide = result.guide,
+                            )
+                        }
+                        if (force) {
+                            _events.tryEmit(
+                                UiEvent.ShowSnackbar("Panduan Yokoffing sudah versi terbaru"),
+                            )
+                        }
+                    }
+                    is GuideSyncResult.Failed -> {
+                        _uiState.update {
+                            it.copy(
+                                isSyncingGuide = false,
+                                yokoffingGuide = result.fallbackGuide,
+                            )
+                        }
+                        if (force) {
+                            _events.tryEmit(UiEvent.ShowSnackbar(result.message))
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isSyncingGuide = false) }
+                if (force) {
+                    _events.tryEmit(UiEvent.ShowSnackbar("Gagal memeriksa pembaruan dari GitHub"))
+                }
+            }
+        }
+    }
+
+    fun toggleTld(
+        tld: String,
+        blocked: Boolean,
+        fromUndo: Boolean = false,
+    ) {
+        val apiKey = currentApiKey ?: return
+        val profileId = _uiState.value.activeProfile?.id ?: return
+        val normalized = tld.trim().lowercase().removePrefix(".")
+        if (normalized.isEmpty()) return
+
+        val debounceKey = "$profileId:tld:$normalized"
+        val baseline = pendingBaselines.getOrPut(debounceKey) {
+            normalized in _uiState.value.security.normalizedTldSet()
+        }
+
+        _uiState.update { it.copy(security = it.security.copyWithTld(normalized, blocked)) }
+        markSaving()
+
+        debouncer.run(debounceKey) {
+            pendingBaselines.remove(debounceKey)
+            if (blocked == baseline) {
+                clearSavingIfIdle()
+                return@run
+            }
+            try {
+                repository.setTldBlocked(apiKey, profileId, normalized, blocked)
+                if (!isCurrentProfile(profileId)) return@run
+                markSaved()
+                if (!fromUndo) {
+                    _events.tryEmit(
+                        UiEvent.ShowSnackbar(
+                            message = "TLD .$normalized ${if (blocked) "diblokir" else "dibuka"}",
+                            actionLabel = "Urungkan",
+                            onAction = { toggleTld(normalized, baseline, fromUndo = true) },
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@run
+                _uiState.update { it.copy(security = it.security.copyWithTld(normalized, baseline)) }
+                markError()
+                _events.tryEmit(UiEvent.ShowSnackbar("Gagal mengubah blokir TLD .$normalized"))
+            }
+        }
+    }
+
+    fun applyTldPack(tlds: List<String>, blockAll: Boolean) {
+        val apiKey = currentApiKey ?: return
+        val profileId = _uiState.value.activeProfile?.id ?: return
+        val normalizedTargets = tlds.mapNotNull {
+            it.trim().lowercase().removePrefix(".").takeIf(String::isNotBlank)
+        }.distinct()
+        if (normalizedTargets.isEmpty()) return
+
+        val prevSec = _uiState.value.security
+        val currentSet = prevSec.normalizedTldSet()
+        val toChange = if (blockAll) {
+            normalizedTargets.filterNot { it in currentSet }
+        } else {
+            normalizedTargets.filter { it in currentSet }
+        }
+        if (toChange.isEmpty()) {
+            _events.tryEmit(
+                UiEvent.ShowSnackbar(
+                    if (blockAll) "Semua TLD rekomendasi sudah aktif" else "Semua TLD rekomendasi sudah nonaktif",
+                ),
+            )
+            return
+        }
+
+        var nextSec = prevSec
+        for (tld in toChange) {
+            nextSec = nextSec.copyWithTld(tld, blockAll)
+        }
+        _uiState.update { it.copy(security = nextSec, isApplyingGuidePreset = true) }
+        markSaving()
+
+        scope.launch {
+            try {
+                for (tld in toChange) {
+                    repository.setTldBlocked(apiKey, profileId, tld, blockAll)
+                }
+                if (!isCurrentProfile(profileId)) return@launch
+                _uiState.update { it.copy(isApplyingGuidePreset = false) }
+                markSaved(if (blockAll) "${toChange.size} TLD diblokir" else "${toChange.size} TLD dibuka")
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        message = if (blockAll) {
+                            "${toChange.size} TLD rekomendasi Yokoffing diblokir"
+                        } else {
+                            "${toChange.size} TLD rekomendasi Yokoffing dibuka"
+                        },
+                        actionLabel = "Urungkan",
+                        onAction = { applyTldPack(toChange, !blockAll) },
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
+                _uiState.update { it.copy(security = prevSec, isApplyingGuidePreset = false) }
+                markError()
+                _events.tryEmit(UiEvent.ShowSnackbar("Gagal memperbarui paket TLD"))
+                loadAllForActiveProfile()
+            }
+        }
+    }
+
+    fun applyDomainPack(pack: YokoffingDomainPack, enable: Boolean) {
+        val apiKey = currentApiKey ?: return
+        val profileId = _uiState.value.activeProfile?.id ?: return
+        val prevList = domainListFor(pack.listType)
+        val existingByLower = prevList.associateBy { it.id.lowercase() }
+
+        val toAdd = mutableListOf<String>()
+        val toPatch = mutableListOf<Pair<String, Boolean>>()
+
+        for (rawDomain in pack.domains) {
+            val domain = normalizeDomainInput(rawDomain)
+            val existing = existingByLower[domain.lowercase()]
+            if (enable) {
+                when {
+                    existing == null -> toAdd += domain
+                    !existing.active -> toPatch += existing.id to true
+                }
+            } else {
+                if (existing != null && existing.active) {
+                    toPatch += existing.id to false
+                }
+            }
+        }
+
+        if (toAdd.isEmpty() && toPatch.isEmpty()) return
+
+        // Optimistic update
+        val patchMap = toPatch.toMap()
+        val updatedExisting = prevList.map { rule ->
+            val nextActive = patchMap[rule.id]
+            if (nextActive != null) rule.copy(active = nextActive) else rule
+        }
+        val addedRules = toAdd.map { DomainRule(id = it, active = true) }
+        setDomainListFor(pack.listType, addedRules + updatedExisting)
+        markSaving()
+
+        scope.launch {
+            try {
+                for (domain in toAdd) {
+                    repository.addDomain(apiKey, profileId, pack.listType, domain)
+                }
+                for ((domain, active) in toPatch) {
+                    repository.patchDomainActive(apiKey, profileId, pack.listType, domain, active)
+                }
+                if (!isCurrentProfile(profileId)) return@launch
+                markSaved()
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        message = "Paket ${pack.title} ${if (enable) "diaktifkan" else "dinonaktifkan"} di ${pack.listType.label}",
+                        actionLabel = "Urungkan",
+                        onAction = { applyDomainPack(pack, !enable) },
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NextDnsException) {
+                if (!isCurrentProfile(profileId)) return@launch
+                setDomainListFor(pack.listType, prevList)
+                markError()
+                _events.tryEmit(UiEvent.ShowSnackbar("Gagal memperbarui paket ${pack.title}: ${e.userMessage}"))
+                loadAllForActiveProfile()
+            } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
+                setDomainListFor(pack.listType, prevList)
+                markError()
+                _events.tryEmit(UiEvent.ShowSnackbar("Gagal memperbarui paket ${pack.title}"))
+                loadAllForActiveProfile()
+            }
+        }
+    }
+
+    fun applyYokoffingBlocklistTier(tier: YokoffingTier) {
+        val apiKey = currentApiKey ?: return
+        val profileId = _uiState.value.activeProfile?.id ?: return
+        val guide = _uiState.value.yokoffingGuide
+        val plan = guide.blocklistPlanFor(tier)
+        val prevPriv = _uiState.value.privacy
+
+        val desired = plan.recommendedBlocklistIds.toSet()
+        val toEnable = desired.filterNot { it in prevPriv.activeBlocklistIds }
+        val toDisable = prevPriv.activeBlocklistIds.filter { id ->
+            id !in desired && (
+                (plan.removeNextDnsRecommended && id == "nextdns-recommended") ||
+                    id in YokoffingGuideData.MANAGED_HAGEZI_AND_DEFAULT_BLOCKLISTS
+                )
+        }
+
+        if (toEnable.isEmpty() && toDisable.isEmpty()) {
+            _events.tryEmit(UiEvent.ShowSnackbar("Blocklist sudah sesuai tier ${tier.label}"))
+            return
+        }
+
+        val nextIds = (prevPriv.activeBlocklistIds - toDisable.toSet()) + toEnable.toSet()
+        _uiState.update {
+            it.copy(
+                privacy = it.privacy.copy(activeBlocklistIds = nextIds),
+                isApplyingGuidePreset = true,
+            )
+        }
+        markSaving()
+
+        scope.launch {
+            try {
+                for (id in toEnable) {
+                    repository.setBlocklistEnabled(apiKey, profileId, id, true)
+                }
+                for (id in toDisable) {
+                    repository.setBlocklistEnabled(apiKey, profileId, id, false)
+                }
+                if (!isCurrentProfile(profileId)) return@launch
+                _uiState.update { it.copy(isApplyingGuidePreset = false) }
+                markSaved("Blocklist ${tier.shortLabel} diterapkan")
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        message = "Blocklist disesuaikan ke tier ${tier.label}",
+                        actionLabel = "Urungkan",
+                        onAction = { restoreBlocklists(prevPriv.activeBlocklistIds) },
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
+                _uiState.update { it.copy(privacy = prevPriv, isApplyingGuidePreset = false) }
+                markError()
+                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menyesuaikan blocklist Yokoffing"))
+                loadAllForActiveProfile()
+            }
+        }
+    }
+
+    private fun restoreBlocklists(targetIds: Set<String>) {
+        val apiKey = currentApiKey ?: return
+        val profileId = _uiState.value.activeProfile?.id ?: return
+        val current = _uiState.value.privacy.activeBlocklistIds
+        val toEnable = targetIds - current
+        val toDisable = current - targetIds
+        if (toEnable.isEmpty() && toDisable.isEmpty()) return
+
+        _uiState.update { it.copy(privacy = it.privacy.copy(activeBlocklistIds = targetIds)) }
+        markSaving()
+
+        scope.launch {
+            try {
+                for (id in toEnable) repository.setBlocklistEnabled(apiKey, profileId, id, true)
+                for (id in toDisable) repository.setBlocklistEnabled(apiKey, profileId, id, false)
+                if (!isCurrentProfile(profileId)) return@launch
+                markSaved("Blocklist dikembalikan")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
+                markError()
+                loadAllForActiveProfile()
+            }
+        }
+    }
+
+    /**
+     * Applies the full Yokoffing NextDNS configuration guide for the chosen tier:
+     * - API-supported boolean toggles across Security, Privacy, Parental Control, and Settings
+     * - Recommended HaGeZi / OISD blocklist tier (removing redundant default/other HaGeZi tiers)
+     * - Recommended log storage location (Switzerland / `ch`)
+     * - Optional 24 abused TLDs and essential `nextdns.io` allowlist entry
+     */
+    fun applyFullYokoffingGuide(
+        tier: YokoffingTier,
+        includeTlds: Boolean,
+        includeEssentialAllowlist: Boolean,
+    ) {
+        val apiKey = currentApiKey ?: return
+        val profileId = _uiState.value.activeProfile?.id ?: return
+        val state = _uiState.value
+        val guide = state.yokoffingGuide
+
+        val prevSec = state.security
+        val prevPriv = state.privacy
+        val prevPar = state.parentalControl
+        val prevSet = state.settings
+        val prevAllow = state.allowlist
+
+        val securityUpdates = linkedMapOf<String, Boolean>()
+        val privacyUpdates = linkedMapOf<String, Boolean>()
+        val parentalUpdates = linkedMapOf<String, Boolean>()
+        val settingsUpdates = linkedMapOf<String, Boolean>()
+
+        for (item in guide.toggles) {
+            val liveKeys = when (item.section) {
+                "security" -> prevSec.boolToggles.keys
+                "privacy" -> prevPriv.boolToggles.keys
+                "parentalControl" -> prevPar.boolToggles.keys
+                "settings" -> prevSet.boolToggles.keys
+                else -> emptySet()
+            }
+            val resolvedKey = item.resolveApiKey(liveKeys) ?: continue
+            val target = item.targetValueFor(tier)
+            val current = currentSectionBoolValue(item.section, resolvedKey)
+            if (current != target) {
+                when (item.section) {
+                    "security" -> securityUpdates[resolvedKey] = target
+                    "privacy" -> privacyUpdates[resolvedKey] = target
+                    "parentalControl" -> parentalUpdates[resolvedKey] = target
+                    "settings" -> settingsUpdates[resolvedKey] = target
+                }
+            }
+        }
+
+        val blocklistPlan = guide.blocklistPlanFor(tier)
+        val desiredBlocklists = blocklistPlan.recommendedBlocklistIds.toSet()
+        val blocklistsToEnable = desiredBlocklists.filterNot { it in prevPriv.activeBlocklistIds }
+        val blocklistsToDisable = prevPriv.activeBlocklistIds.filter { id ->
+            id !in desiredBlocklists && (
+                (blocklistPlan.removeNextDnsRecommended && id == "nextdns-recommended") ||
+                    id in YokoffingGuideData.MANAGED_HAGEZI_AND_DEFAULT_BLOCKLISTS
+                )
+        }
+
+        val targetLogLocation = guide.recommendedLogLocation
+            ?.takeIf { !it.equals(prevSet.logLocation, ignoreCase = true) }
+
+        val currentTldSet = prevSec.normalizedTldSet()
+        val tldsToAdd = if (includeTlds) {
+            guide.recommendedTlds.filterNot { it in currentTldSet }
+        } else {
+            emptyList()
+        }
+
+        val essentialAllowDomains = if (includeEssentialAllowlist) {
+            guide.allowlistPacks.filter { it.isEssential }.flatMap { it.domains }.distinct()
+        } else {
+            emptyList()
+        }
+        val existingAllowByLower = prevAllow.associateBy { it.id.lowercase() }
+        val allowToAdd = mutableListOf<String>()
+        val allowToActivate = mutableListOf<String>()
+        for (d in essentialAllowDomains) {
+            val existing = existingAllowByLower[d.lowercase()]
+            when {
+                existing == null -> allowToAdd += d
+                !existing.active -> allowToActivate += existing.id
+            }
+        }
+
+        val totalChanges = securityUpdates.size + privacyUpdates.size + parentalUpdates.size +
+            settingsUpdates.size + blocklistsToEnable.size + blocklistsToDisable.size +
+            (if (targetLogLocation != null) 1 else 0) + tldsToAdd.size +
+            allowToAdd.size + allowToActivate.size
+
+        if (totalChanges == 0) {
+            _events.tryEmit(UiEvent.ShowSnackbar("Profil Anda sudah sesuai panduan Yokoffing (${tier.label})"))
+            return
+        }
+
+        // Optimistic update
+        var nextSec = prevSec.copy(boolToggles = prevSec.boolToggles + securityUpdates)
+        for (tld in tldsToAdd) {
+            nextSec = nextSec.copyWithTld(tld, true)
+        }
+        val nextBlocklistIds = (prevPriv.activeBlocklistIds - blocklistsToDisable.toSet()) + blocklistsToEnable.toSet()
+        val nextPriv = prevPriv.copy(
+            boolToggles = prevPriv.boolToggles + privacyUpdates,
+            activeBlocklistIds = nextBlocklistIds,
+        )
+        val nextPar = prevPar.copy(boolToggles = prevPar.boolToggles + parentalUpdates)
+        val nextSet = prevSet.copy(
+            boolToggles = prevSet.boolToggles + settingsUpdates,
+            logLocation = targetLogLocation ?: prevSet.logLocation,
+        )
+        val activateSet = allowToActivate.toSet()
+        val nextAllow = allowToAdd.map { DomainRule(id = it, active = true) } +
+            prevAllow.map { if (it.id in activateSet) it.copy(active = true) else it }
+
+        _uiState.update {
+            it.copy(
+                security = nextSec,
+                privacy = nextPriv,
+                parentalControl = nextPar,
+                settings = nextSet,
+                allowlist = nextAllow,
+                isApplyingGuidePreset = true,
+            )
+        }
+        markSaving()
+
+        scope.launch {
+            try {
+                if (securityUpdates.isNotEmpty()) {
+                    repository.patchSecurity(apiKey, profileId, securityUpdates)
+                }
+                if (privacyUpdates.isNotEmpty()) {
+                    repository.patchPrivacy(apiKey, profileId, privacyUpdates)
+                }
+                if (parentalUpdates.isNotEmpty()) {
+                    repository.patchParentalControl(apiKey, profileId, parentalUpdates)
+                }
+                for ((key, value) in settingsUpdates) {
+                    repository.patchSettingsKey(apiKey, profileId, key, value)
+                }
+                if (targetLogLocation != null) {
+                    repository.patchLogMetadata(apiKey, profileId, location = targetLogLocation)
+                }
+                for (id in blocklistsToEnable) {
+                    repository.setBlocklistEnabled(apiKey, profileId, id, true)
+                }
+                for (id in blocklistsToDisable) {
+                    repository.setBlocklistEnabled(apiKey, profileId, id, false)
+                }
+                for (tld in tldsToAdd) {
+                    repository.setTldBlocked(apiKey, profileId, tld, true)
+                }
+                for (domain in allowToAdd) {
+                    repository.addDomain(apiKey, profileId, DomainListType.ALLOWLIST, domain)
+                }
+                for (domain in allowToActivate) {
+                    repository.patchDomainActive(apiKey, profileId, DomainListType.ALLOWLIST, domain, true)
+                }
+
+                if (!isCurrentProfile(profileId)) return@launch
+                _uiState.update { it.copy(isApplyingGuidePreset = false) }
+                markSaved("Panduan Yokoffing diterapkan")
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        message = "Panduan Yokoffing (${tier.label}) diterapkan ($totalChanges perubahan)",
+                        actionLabel = "Urungkan",
+                        onAction = {
+                            restoreYokoffingSnapshot(
+                                prevSec = prevSec,
+                                prevPriv = prevPriv,
+                                prevPar = prevPar,
+                                prevSet = prevSet,
+                                changedSecKeys = securityUpdates.keys,
+                                changedPrivKeys = privacyUpdates.keys,
+                                changedParKeys = parentalUpdates.keys,
+                                changedSetKeys = settingsUpdates.keys,
+                                addedTlds = tldsToAdd,
+                                prevLogLocation = if (targetLogLocation != null) prevSet.logLocation else null,
+                            )
+                        },
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NextDnsException) {
+                if (!isCurrentProfile(profileId)) return@launch
+                _uiState.update {
+                    it.copy(
+                        security = prevSec,
+                        privacy = prevPriv,
+                        parentalControl = prevPar,
+                        settings = prevSet,
+                        allowlist = prevAllow,
+                        isApplyingGuidePreset = false,
+                    )
+                }
+                markError()
+                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menerapkan panduan Yokoffing (${e.userMessage})"))
+                loadAllForActiveProfile()
+            } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
+                _uiState.update {
+                    it.copy(
+                        security = prevSec,
+                        privacy = prevPriv,
+                        parentalControl = prevPar,
+                        settings = prevSet,
+                        allowlist = prevAllow,
+                        isApplyingGuidePreset = false,
+                    )
+                }
+                markError()
+                _events.tryEmit(UiEvent.ShowSnackbar("Gagal menerapkan panduan Yokoffing"))
+                loadAllForActiveProfile()
+            }
+        }
+    }
+
+    private fun restoreYokoffingSnapshot(
+        prevSec: SecurityConfig,
+        prevPriv: PrivacyConfig,
+        prevPar: ParentalControlConfig,
+        prevSet: SettingsConfig,
+        changedSecKeys: Set<String>,
+        changedPrivKeys: Set<String>,
+        changedParKeys: Set<String>,
+        changedSetKeys: Set<String>,
+        addedTlds: List<String>,
+        prevLogLocation: String?,
+    ) {
+        val apiKey = currentApiKey ?: return
+        val profileId = _uiState.value.activeProfile?.id ?: return
+        val currentPrivIds = _uiState.value.privacy.activeBlocklistIds
+
+        val secRestore = changedSecKeys.associateWith { prevSec.valueFor(it) }
+        val privRestore = changedPrivKeys.associateWith { prevPriv.valueFor(it) }
+        val parRestore = changedParKeys.associateWith { prevPar.valueFor(it) }
+        val setRestore = changedSetKeys.associateWith { prevSet.valueFor(it) }
+        val blToEnable = prevPriv.activeBlocklistIds - currentPrivIds
+        val blToDisable = currentPrivIds - prevPriv.activeBlocklistIds
+
+        _uiState.update {
+            it.copy(
+                security = prevSec,
+                privacy = prevPriv,
+                parentalControl = prevPar,
+                settings = prevSet,
+                isApplyingGuidePreset = true,
+            )
+        }
+        markSaving()
+
+        scope.launch {
+            try {
+                if (secRestore.isNotEmpty()) repository.patchSecurity(apiKey, profileId, secRestore)
+                if (privRestore.isNotEmpty()) repository.patchPrivacy(apiKey, profileId, privRestore)
+                if (parRestore.isNotEmpty()) repository.patchParentalControl(apiKey, profileId, parRestore)
+                for ((k, v) in setRestore) repository.patchSettingsKey(apiKey, profileId, k, v)
+                if (!prevLogLocation.isNullOrBlank()) {
+                    repository.patchLogMetadata(apiKey, profileId, location = prevLogLocation)
+                }
+                for (id in blToEnable) repository.setBlocklistEnabled(apiKey, profileId, id, true)
+                for (id in blToDisable) repository.setBlocklistEnabled(apiKey, profileId, id, false)
+                for (tld in addedTlds) repository.setTldBlocked(apiKey, profileId, tld, false)
+
+                if (!isCurrentProfile(profileId)) return@launch
+                _uiState.update { it.copy(isApplyingGuidePreset = false) }
+                markSaved("Perubahan dibatalkan")
+                _events.tryEmit(UiEvent.ShowSnackbar("Konfigurasi dikembalikan ke posisi sebelumnya"))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
+                _uiState.update { it.copy(isApplyingGuidePreset = false) }
+                markError()
+                loadAllForActiveProfile()
+            }
+        }
+    }
+
     fun addDomain(type: DomainListType, rawDomain: String, onValidationError: (String) -> Unit = {}) {
         val error = validateDomain(rawDomain)
         if (error != null) {
@@ -1169,11 +1800,17 @@ class MainViewModel(
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             val catalog = FeatureCatalog.loadFromAssets(appContext)
+            val prefsStore = SharedPreferencesStore(appContext)
+            val guideRepository = GitHubYokoffingGuideRepository.forAndroid(
+                appContext = appContext,
+                prefsStore = prefsStore,
+            )
             return MainViewModel(
                 repository = NextDnsApiClient(),
                 keyStore = AndroidKeystoreApiKeyStore(appContext),
-                prefsStore = SharedPreferencesStore(appContext),
+                prefsStore = prefsStore,
                 catalog = catalog,
+                guideRepository = guideRepository,
             ) as T
         }
     }

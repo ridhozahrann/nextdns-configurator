@@ -131,4 +131,31 @@ class NextDnsApiClientTest {
         assertEquals("/profiles/abc123/parentalControl/services/tiktok", patchReq.path)
         assertEquals("""{"active":true}""", patchReq.body.readUtf8())
     }
+
+    @Test
+    fun `setTldBlocked normalizes leading dot, ignores duplicate 400, and deletes cleanly`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(400)
+                .setBody("""{"errors":[{"code":"duplicate"}]}"""),
+        )
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        client.setTldBlocked("key", "abc123", ".AUTOS", true)
+        client.setTldBlocked("key", "abc123", "autos", true)
+        client.setTldBlocked("key", "abc123", ".autos", false)
+
+        val addReq = server.takeRequest()
+        assertEquals("POST", addReq.method)
+        assertEquals("/profiles/abc123/security/tlds", addReq.path)
+        assertEquals("""{"id":"autos"}""", addReq.body.readUtf8())
+
+        val dupReq = server.takeRequest()
+        assertEquals("POST", dupReq.method)
+
+        val delReq = server.takeRequest()
+        assertEquals("DELETE", delReq.method)
+        assertEquals("/profiles/abc123/security/tlds/autos", delReq.path)
+    }
 }

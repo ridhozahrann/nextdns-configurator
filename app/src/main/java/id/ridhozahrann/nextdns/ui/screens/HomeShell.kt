@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.History
@@ -60,6 +61,7 @@ private data class NavDestination(
 
 private val destinations = listOf(
     NavDestination("Perlindungan", Icons.Rounded.Shield),
+    NavDestination("Panduan", Icons.AutoMirrored.Rounded.FactCheck),
     NavDestination("Daftar", Icons.AutoMirrored.Rounded.Rule),
     NavDestination("Log", Icons.Rounded.History),
     NavDestination("Setelan", Icons.Rounded.Settings),
@@ -171,7 +173,13 @@ fun HomeShell(
                                 selected = selectedTab == idx,
                                 onClick = { selectedTab = idx },
                                 icon = { Icon(dest.icon, contentDescription = dest.label) },
-                                label = { Text(dest.label) },
+                                label = {
+                                    Text(
+                                        text = dest.label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                             )
                         }
                     }
@@ -194,7 +202,13 @@ fun HomeShell(
                                     selected = selectedTab == idx,
                                     onClick = { selectedTab = idx },
                                     icon = { Icon(dest.icon, contentDescription = dest.label) },
-                                    label = { Text(dest.label) },
+                                    label = {
+                                        Text(
+                                            text = dest.label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
                                 )
                             }
                         }
@@ -219,7 +233,25 @@ fun HomeShell(
                                 onUpdateRecreation = viewModel::updateRecreationSchedule,
                                 onApplySafePreset = viewModel::applySafePreset,
                             )
-                            1 -> ListsScreen(
+                            1 -> GuideScreen(
+                                state = state,
+                                onRefreshProfile = viewModel::refreshProfileData,
+                                onAutoSyncGuideIfStale = viewModel::syncYokoffingGuideIfStale,
+                                onSyncGuideFromGitHub = { viewModel.syncYokoffingGuide(force = true) },
+                                onSelectTier = viewModel::setYokoffingTier,
+                                onToggleSectionBool = { sec, k, v, t ->
+                                    viewModel.toggleSectionBoolean(sec, k, v, t)
+                                },
+                                onToggleBlocklist = viewModel::toggleBlocklist,
+                                onToggleNative = viewModel::toggleNativeTracker,
+                                onUpdateLogLocation = viewModel::updateLogLocation,
+                                onToggleTld = { tld, blocked -> viewModel.toggleTld(tld, blocked) },
+                                onApplyTldPack = viewModel::applyTldPack,
+                                onApplyDomainPack = viewModel::applyDomainPack,
+                                onApplyBlocklistTier = viewModel::applyYokoffingBlocklistTier,
+                                onApplyFullGuide = viewModel::applyFullYokoffingGuide,
+                            )
+                            2 -> ListsScreen(
                                 state = state,
                                 onSelectListType = viewModel::setActiveListType,
                                 onSearchChange = viewModel::updateListSearch,
@@ -228,7 +260,7 @@ fun HomeShell(
                                 onToggleDomain = viewModel::toggleDomainActive,
                                 onDeleteDomain = viewModel::deleteDomain,
                             )
-                            2 -> LogsScreen(
+                            3 -> LogsScreen(
                                 state = state,
                                 onSelectStatusFilter = viewModel::setLogStatusFilter,
                                 onSearchChange = viewModel::updateLogSearchQuery,
@@ -240,7 +272,7 @@ fun HomeShell(
                                     }
                                 },
                             )
-                            3 -> SettingsScreen(
+                            4 -> SettingsScreen(
                                 state = state,
                                 onRefresh = viewModel::refreshProfileData,
                                 onToggleSectionBool = { sec, k, v, t ->

@@ -124,3 +124,23 @@ fun formatLogTimestamp(isoTimestamp: String?): String {
         logTimeFormatter.format(instant.atZone(ZoneId.systemDefault()))
     }.getOrDefault(isoTimestamp)
 }
+
+fun formatRelativeSyncTime(
+    epochMillis: Long?,
+    nowMillis: Long = System.currentTimeMillis(),
+): String {
+    if (epochMillis == null || epochMillis <= 0L) return "Belum pernah sinkron"
+    val diffSec = ((nowMillis - epochMillis) / 1000L).coerceAtLeast(0L)
+    return when {
+        diffSec < 60L -> "Baru saja"
+        diffSec < 3600L -> "${diffSec / 60L} mnt lalu"
+        diffSec < 86_400L -> "${diffSec / 3600L} jam lalu"
+        else -> {
+            runCatching {
+                val instant = Instant.ofEpochMilli(epochMillis)
+                DateTimeFormatter.ofPattern("dd MMM HH:mm", Locale("id", "ID"))
+                    .format(instant.atZone(ZoneId.systemDefault()))
+            }.getOrDefault("${diffSec / 86_400L} hari lalu")
+        }
+    }
+}

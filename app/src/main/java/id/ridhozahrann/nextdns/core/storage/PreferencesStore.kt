@@ -18,6 +18,9 @@ interface PreferencesStore {
     var showBetaFeatures: Boolean
     var themeMode: AppThemeMode
     var activeProfileId: String?
+    var selectedYokoffingTierId: String?
+    var yokoffingGuideEtag: String?
+    var yokoffingGuideSyncedAtMillis: Long?
 }
 
 class SharedPreferencesStore(context: Context) : PreferencesStore {
@@ -45,6 +48,40 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
                 prefs.edit().putString("active_profile_id", value).apply()
             }
         }
+
+    override var selectedYokoffingTierId: String?
+        get() = prefs.getString("yokoffing_tier_id", null)
+        set(value) {
+            if (value == null) {
+                prefs.edit().remove("yokoffing_tier_id").apply()
+            } else {
+                prefs.edit().putString("yokoffing_tier_id", value).apply()
+            }
+        }
+
+    override var yokoffingGuideEtag: String?
+        get() = prefs.getString("yokoffing_guide_etag", null)
+        set(value) {
+            if (value == null) {
+                prefs.edit().remove("yokoffing_guide_etag").apply()
+            } else {
+                prefs.edit().putString("yokoffing_guide_etag", value).apply()
+            }
+        }
+
+    override var yokoffingGuideSyncedAtMillis: Long?
+        get() = if (prefs.contains("yokoffing_guide_synced_at")) {
+            prefs.getLong("yokoffing_guide_synced_at", 0L).takeIf { it > 0L }
+        } else {
+            null
+        }
+        set(value) {
+            if (value == null) {
+                prefs.edit().remove("yokoffing_guide_synced_at").apply()
+            } else {
+                prefs.edit().putLong("yokoffing_guide_synced_at", value).apply()
+            }
+        }
 }
 
 class InMemoryPreferencesStore(
@@ -52,4 +89,7 @@ class InMemoryPreferencesStore(
     override var showBetaFeatures: Boolean = true,
     override var themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     override var activeProfileId: String? = null,
+    override var selectedYokoffingTierId: String? = null,
+    override var yokoffingGuideEtag: String? = null,
+    override var yokoffingGuideSyncedAtMillis: Long? = null,
 ) : PreferencesStore
