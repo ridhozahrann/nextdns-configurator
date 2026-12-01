@@ -1,0 +1,193 @@
+package id.ridhozahrann.nextdns
+
+import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
+import id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult
+import id.ridhozahrann.nextdns.data.model.DomainListType
+import id.ridhozahrann.nextdns.data.model.DomainRule
+import id.ridhozahrann.nextdns.data.model.HealthFixAction
+import id.ridhozahrann.nextdns.data.model.HealthSeverity
+import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
+import id.ridhozahrann.nextdns.data.model.PrivacyConfig
+import id.ridhozahrann.nextdns.data.model.SecurityConfig
+import id.ridhozahrann.nextdns.data.model.SettingsConfig
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProfileHealthAuditorTest {
+
+    @Test
+    fun `optimal safe profile receives score 100 and zero warnings`() {
+        val report = ProfileHealthAuditor.audit(
+            security = SecurityConfig(
+                boolToggles = mapOf(
+                    "threatIntelligenceFeeds" to true,
+                    "csam" to true,
+                    "dnsRebinding" to true,
+                    "nrd" to false,
+                ),
+            ),
+            privacy = PrivacyConfig(
+                boolToggles = mapOf("disguisedTrackers" to false),
+                activeBlocklistIds = setOf("hagezi-multi-normal", "oisd"),
+            ),
+            parentalControl = ParentalControlConfig(
+                boolToggles = mapOf("blockBypass" to false),
+            ),
+            settings = SettingsConfig(
+                boolToggles = mapOf(
+                    "blockPage.enabled" to false,
+                    "performance.cacheBoost" to true,
+                    "performance.ecs" to true,
+                ),
+            ),
+            denylist = emptyList(),
+            allowlist = listOf(DomainRule(id = "nextdns.io", active = true)),
+        )
+
+        assertEquals(100, report.score)
+        assertEquals(0, report.warningCount)
+        assertEquals(0, report.infoCount)
+        assertTrue(report.isHealthy)
+        assertTrue(report.items.all { it.severity == HealthSeverity.GOOD })
+    }
+
+    @Test
+    fun `detects missing core security, risky daily toggles, overlapping blocklists, and list conflicts`() {
+        val report = ProfileHealthAuditor.audit(
+            security = SecurityConfig(
+                boolToggles = mapOf(
+                    "threatIntelligenceFeeds" to false,
+                    "csam" to false,
+                    "nrd" to true,
+                ),
+            ),
+            privacy = PrivacyConfig(
+                boolToggles = mapOf("disguisedTrackers" to true),
+                activeBlocklistIds = setOf("hagezi-multi-normal", "hagezi-multi-pro"),
+            ),
+            parentalControl = ParentalControlConfig(
+                boolToggles = mapOf("blockBypass" to true),
+            ),
+            settings = SettingsConfig(
+                boolToggles = mapOf(
+                    "blockPage.enabled" to true,
+                    "performance.cacheBoost" to false,
+                ),
+            ),
+            denylist = listOf(
+                DomainRule(id = "whatsapp.net", active = true),
+                DomainRule(id = "conflict.example.com", active = true),
+            ),
+            allowlist = listOf(
+                DomainRule(id = "conflict.example.com", active = true),
+                DomainRule(id = "pubads.g.doubleclick.net", active = true),
+            ),
+        )
+
+        assertFalse(report.isHealthy)
+        assertTrue(report.score < 50)
+        assertTrue(report.items.any { it.id == "sec_threat_feeds" && it.severity == HealthSeverity.WARNING })
+        assertTrue(report.items.any { it.id == "sec_csam" && it.severity == HealthSeverity.WARNING })
+        assertTrue(report.items.any { it.id == "daily_blockpage" && it.fixAction is HealthFixAction.DisableToggle })
+        assertTrue(report.items.any { it.id == "daily_bypass" && it.fixAction is HealthFixAction.DisableToggle })
+        assertTrue(report.items.any { it.id == "bl_overlap" && it.fixAction is HealthFixAction.ApplySafeBlocklists })
+        assertTrue(report.items.any { it.id == "list_conflicts" && it.fixAction is HealthFixAction.RemoveFromDenylist })
+        assertTrue(report.items.any { it.id == "list_critical_blocked" && it.fixAction is HealthFixAction.RemoveFromDenylist })
+        assertTrue(report.items.any { it.id == "list_ad_allowed" && it.fixAction is HealthFixAction.PauseInAllowlist })
+        assertTrue(report.items.any { it.id == "list_nextdns_allow" && it.fixAction is HealthFixAction.AllowNextDnsDomain })
+        // Warnings must be sorted ahead of INFO/GOOD
+        assertEquals(HealthSeverity.WARNING, report.items.first().severity)
+    }
+
+    @Test
+    fun `empty blocklists triggers ApplySafeBlocklists warning`() {
+        val report = ProfileHealthAuditor.audit(
+            security = SecurityConfig(
+                boolToggles = mapOf("threatIntelligenceFeeds" to true, "csam" to true, "dnsRebinding" to true),
+            ),
+            privacy = PrivacyConfig(activeBlocklistIds = emptySet()),
+            parentalControl = ParentalControlConfig.EMPTY,
+            settings = SettingsConfig(
+                boolToggles = mapOf("performance.cacheBoost" to true, "performance.ecs" to true),
+            ),
+            denylist = emptyList(),
+            allowlist = listOf(DomainRule("nextdns.io", active = true)),
+        )
+
+        assertEquals(85, report.score)
+        assertTrue(report.items.any { it.id == "bl_empty" && it.fixAction is HealthFixAction.ApplySafeBlocklists })
+    }
+
+    @Test
+    fun `analyzeDomainInput warns on critical daily domains, shared ad domains, and opposite-list conflicts`() {
+        val criticalDeny = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "https://whatsapp.net/path",
+            targetList = DomainListType.DENYLIST,
+            oppositeActiveDomainsLower = emptySet(),
+        )
+        assertNotNull(criticalDeny)
+        assertTrue(criticalDeny!!.isWarning)
+        assertTrue(criticalDeny.localizedMessage(true).contains("whatsapp.net"))
+
+        val adAllow = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "pubads.g.doubleclick.net",
+            targetList = DomainListType.ALLOWLIST,
+            oppositeActiveDomainsLower = emptySet(),
+        )
+        assertNotNull(adAllow)
+        assertTrue(adAllow!!.isWarning)
+        assertTrue(adAllow.localizedMessage(false).contains("iklan"))
+
+        val conflictDeny = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "example.com",
+            targetList = DomainListType.DENYLIST,
+            oppositeActiveDomainsLower = setOf("example.com"),
+        )
+        assertNotNull(conflictDeny)
+        assertTrue(conflictDeny!!.isWarning)
+
+        val conflictAllow = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "example.com",
+            targetList = DomainListType.ALLOWLIST,
+            oppositeActiveDomainsLower = setOf("example.com"),
+        )
+        assertNotNull(conflictAllow)
+        assertFalse(conflictAllow!!.isWarning)
+
+        val normalDomain = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "tracker.unknown-site.test",
+            targetList = DomainListType.DENYLIST,
+            oppositeActiveDomainsLower = emptySet(),
+        )
+        assertNull(normalDomain)
+    }
+
+    @Test
+    fun `DnsConnectionTestResult parses test nextdns io response and checks profile match`() {
+        val okJson = Json.parseToJsonElement(
+            """{"status":"ok","protocol":"DOT","profile":"abc123","server":"vultr-sin-1","deviceName":"Pixel 9","anycast":true}""",
+        ).jsonObject
+        val ok = DnsConnectionTestResult.fromJsonObject(okJson)
+        assertTrue(ok.isUsingNextDns)
+        assertEquals("DOT", ok.protocol)
+        assertEquals("abc123", ok.profileId)
+        assertEquals("vultr-sin-1", ok.server)
+        assertEquals("Pixel 9", ok.deviceName)
+        assertEquals(true, ok.anycast)
+        assertTrue(ok.matchesProfile("ABC123"))
+        assertFalse(ok.matchesProfile("other99"))
+
+        val unconfiguredJson = Json.parseToJsonElement(
+            """{"status":"unconfigured"}""",
+        ).jsonObject
+        val unconfigured = DnsConnectionTestResult.fromJsonObject(unconfiguredJson)
+        assertFalse(unconfigured.isUsingNextDns)
+        assertFalse(unconfigured.matchesProfile("abc123"))
+    }
+}

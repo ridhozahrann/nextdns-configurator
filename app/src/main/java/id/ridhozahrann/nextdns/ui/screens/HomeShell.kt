@@ -239,6 +239,8 @@ fun HomeShell(
                             }
                         },
                         onCopyDomain = ::copyToClipboard,
+                        onCheckDnsConnection = viewModel::checkDnsConnection,
+                        onApplyHealthFix = viewModel::applyHealthFix,
                     )
 
                     HomeTab.LOGS -> LogsScreen(

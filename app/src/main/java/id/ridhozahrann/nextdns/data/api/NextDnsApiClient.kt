@@ -4,6 +4,7 @@ import id.ridhozahrann.nextdns.core.errors.NextDnsException
 import id.ridhozahrann.nextdns.data.model.AnalyticsRange
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DetailedAnalytics
+import id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.LogsPage
@@ -101,10 +102,14 @@ interface NextDnsRepository {
         range: AnalyticsRange,
         device: String? = null,
     ): DetailedAnalytics
+
+    suspend fun testDnsConnection(): DnsConnectionTestResult =
+        DnsConnectionTestResult(status = "unknown")
 }
 
 class NextDnsApiClient(
     private val baseUrl: String = "https://api.nextdns.io",
+    private val testEndpointUrl: String = "https://test.nextdns.io",
     private val client: OkHttpClient = defaultOkHttpClient(),
 ) : NextDnsRepository {
 
@@ -692,6 +697,49 @@ class NextDnsApiClient(
             dnssecNotValidatedQueries = dnssecNo,
             gafamDestinations = gafamDeferred.await().getOrDefault(emptyList()),
         )
+    }
+
+    override suspend fun testDnsConnection(): DnsConnectionTestResult = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(testEndpointUrl)
+            .header("Accept", "application/json")
+            .header("Cache-Control", "no-cache")
+            .get()
+            .build()
+        try {
+            client.newCall(request).execute().use { response ->
+                val rawBody = response.body?.string().orEmpty()
+                if (response.code !in 200..299 || rawBody.isBlank()) {
+                    throw NextDnsException(
+                        statusCode = response.code,
+                        userMessage = "Gagal memeriksa status koneksi DNS (HTTP ${response.code}).",
+                        userMessageEn = "Failed to check DNS connection status (HTTP ${response.code}).",
+                    )
+                }
+                val parsed = runCatching {
+                    json.parseToJsonElement(rawBody) as? JsonObject
+                }.getOrNull() ?: throw NextDnsException(
+                    statusCode = response.code,
+                    userMessage = "Respons test.nextdns.io tidak dapat dibaca.",
+                    userMessageEn = "Could not parse test.nextdns.io response.",
+                )
+                DnsConnectionTestResult.fromJsonObject(parsed)
+            }
+        } catch (e: NextDnsException) {
+            throw e
+        } catch (e: SocketTimeoutException) {
+            throw NextDnsException(
+                userMessage = "Pemeriksaan koneksi DNS habis waktu. Periksa internet Anda.",
+                userMessageEn = "DNS connection check timed out. Check your internet connection.",
+                cause = e,
+            )
+        } catch (e: IOException) {
+            throw NextDnsException(
+                userMessage = "Tidak dapat menjangkau test.nextdns.io. Periksa internet Anda.",
+                userMessageEn = "Could not reach test.nextdns.io. Check your internet connection.",
+                cause = e,
+            )
+        }
     }
 
     private fun buildAnalyticsUrl(

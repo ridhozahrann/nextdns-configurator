@@ -1,0 +1,439 @@
+package id.ridhozahrann.nextdns.core.health
+
+import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
+import id.ridhozahrann.nextdns.data.model.DomainListType
+import id.ridhozahrann.nextdns.data.model.DomainRule
+import id.ridhozahrann.nextdns.data.model.DomainSafetyHint
+import id.ridhozahrann.nextdns.data.model.HealthCheckItem
+import id.ridhozahrann.nextdns.data.model.HealthFixAction
+import id.ridhozahrann.nextdns.data.model.HealthSeverity
+import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
+import id.ridhozahrann.nextdns.data.model.PrivacyConfig
+import id.ridhozahrann.nextdns.data.model.ProfileHealthReport
+import id.ridhozahrann.nextdns.data.model.SecurityConfig
+import id.ridhozahrann.nextdns.data.model.SettingsConfig
+import java.util.Locale
+
+/**
+ * Pure-Kotlin profile safety & health auditor designed to eliminate overthinking:
+ * verifies core security, daily-app safety (WhatsApp, notifications, banking),
+ * blocklist balance, quota efficiency, and Allowlist/Denylist hygiene.
+ */
+object ProfileHealthAuditor {
+
+    private val criticalDailyDomains = setOf(
+        "nextdns.io",
+        "whatsapp.com",
+        "whatsapp.net",
+        "google.com",
+        "googleapis.com",
+        "gstatic.com",
+        "android.com",
+        "gvt1.com",
+        "gvt2.com",
+        "apple.com",
+        "icloud.com",
+        "mzstatic.com",
+        "microsoft.com",
+        "cloudflare.com",
+        "bca.co.id",
+        "klikbca.com",
+        "bankmandiri.co.id",
+        "bri.co.id",
+        "bni.co.id",
+        "gojek.com",
+        "grab.com",
+        "tokopedia.com",
+        "shopee.co.id",
+    )
+
+    private val sharedGlobalAdDomains = setOf(
+        "doubleclick.net",
+        "pubads.g.doubleclick.net",
+        "partnerad.l.doubleclick.net",
+        "imasdk.googleapis.com",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "scorecardresearch.com",
+        "demdex.net",
+    )
+
+    private val hageziTierIds = setOf(
+        "hagezi-multi-light",
+        "hagezi-multi-normal",
+        "hagezi-multi-pro",
+        "hagezi-multi-pro-plus",
+        "hagezi-multi-ultimate",
+    )
+
+    fun audit(
+        security: SecurityConfig,
+        privacy: PrivacyConfig,
+        parentalControl: ParentalControlConfig,
+        settings: SettingsConfig,
+        denylist: List<DomainRule>,
+        allowlist: List<DomainRule>,
+    ): ProfileHealthReport {
+        val items = mutableListOf<HealthCheckItem>()
+        var score = 100
+
+        // 1. Core Security protection
+        val threatFeeds = security.valueFor("threatIntelligenceFeeds")
+        val csam = security.valueFor("csam")
+        val rebinding = security.valueFor("dnsRebinding")
+
+        if (!threatFeeds) {
+            score -= 20
+            items += HealthCheckItem(
+                id = "sec_threat_feeds",
+                severity = HealthSeverity.WARNING,
+                titleId = "Perlindungan malware & phishing mati",
+                titleEn = "Malware & phishing protection is off",
+                messageId = "Threat Intelligence Feeds adalah lapisan keamanan paling penting dan aman untuk aplikasi harian.",
+                messageEn = "Threat Intelligence Feeds is your essential security layer with virtually zero false positives.",
+                fixLabelId = "Aktifkan",
+                fixLabelEn = "Enable",
+                fixAction = HealthFixAction.EnableToggle("security", "threatIntelligenceFeeds", "Threat Intelligence Feeds"),
+            )
+        }
+        if (!csam) {
+            score -= 10
+            items += HealthCheckItem(
+                id = "sec_csam",
+                severity = HealthSeverity.WARNING,
+                titleId = "Blokir CSAM nonaktif",
+                titleEn = "CSAM blocking is off",
+                messageId = "Disarankan selalu aktif — tidak ada risiko salah blokir situs normal.",
+                messageEn = "Recommended to keep enabled with zero impact on normal sites.",
+                fixLabelId = "Aktifkan",
+                fixLabelEn = "Enable",
+                fixAction = HealthFixAction.EnableToggle("security", "csam", "CSAM"),
+            )
+        }
+        if (threatFeeds && csam && rebinding) {
+            items += HealthCheckItem(
+                id = "sec_core_ok",
+                severity = HealthSeverity.GOOD,
+                titleId = "Keamanan inti aktif",
+                titleEn = "Core security is active",
+                messageId = "Malware, phishing, CSAM, dan DNS Rebinding terlindungi dengan baik.",
+                messageEn = "Malware, phishing, CSAM, and DNS Rebinding protections are enabled.",
+            )
+        } else if (threatFeeds && csam && !rebinding) {
+            score -= 5
+            items += HealthCheckItem(
+                id = "sec_rebinding",
+                severity = HealthSeverity.INFO,
+                titleId = "DNS Rebinding Protection mati",
+                titleEn = "DNS Rebinding Protection is off",
+                messageId = "Aktifkan untuk melindungi router/perangkat Wi-Fi lokal Anda dengan aman.",
+                messageEn = "Enable to protect local network devices (router, NAS, printer) safely.",
+                fixLabelId = "Aktifkan",
+                fixLabelEn = "Enable",
+                fixAction = HealthFixAction.EnableToggle("security", "dnsRebinding", "DNS Rebinding"),
+            )
+        }
+
+        // 2. Daily apps & notifications safety (anti-overthinking check)
+        val nrdOn = security.valueFor("nrd")
+        val disguisedOn = privacy.valueFor("disguisedTrackers")
+        val blockPageOn = settings.valueFor("blockPage.enabled")
+        val blockBypassOn = parentalControl.valueFor("blockBypass")
+
+        if (blockPageOn) {
+            score -= 12
+            items += HealthCheckItem(
+                id = "daily_blockpage",
+                severity = HealthSeverity.WARNING,
+                titleId = "Block Page aktif (rawan ganggu banking & 2FA)",
+                titleEn = "Block Page is on (may break banking & 2FA)",
+                messageId = "Tanpa NextDNS Root CA, Block Page sering mengganggu PayPal 2FA, Microsoft Teams, dan aplikasi perbankan.",
+                messageEn = "Without NextDNS Root CA installed, Block Page often breaks PayPal 2FA, Teams, and banking apps.",
+                fixLabelId = "Matikan",
+                fixLabelEn = "Disable",
+                fixAction = HealthFixAction.DisableToggle("settings", "blockPage.enabled", "Block Page"),
+            )
+        }
+        if (blockBypassOn) {
+            score -= 10
+            items += HealthCheckItem(
+                id = "daily_bypass",
+                severity = HealthSeverity.WARNING,
+                titleId = "Block Bypass Methods aktif",
+                titleEn = "Block Bypass Methods is on",
+                messageId = "Dapat memutus VPN, Private Relay, atau beberapa fitur browser secara tidak terduga.",
+                messageEn = "May unexpectedly break VPNs, Private Relay, or secure browser features.",
+                fixLabelId = "Matikan",
+                fixLabelEn = "Disable",
+                fixAction = HealthFixAction.DisableToggle("parentalControl", "blockBypass", "Block Bypass Methods"),
+            )
+        }
+        if (disguisedOn) {
+            score -= 6
+            items += HealthCheckItem(
+                id = "daily_disguised",
+                severity = HealthSeverity.INFO,
+                titleId = "Disguised Trackers aktif",
+                titleEn = "Disguised Third-Party Trackers is on",
+                messageId = "NextDNS sudah memblokir pelacak CNAME secara bawaan; opsi ini kadang membuat tautan promo/email gagal dibuka.",
+                messageEn = "NextDNS already strips CNAME trackers by default; this extra switch can occasionally break referral links.",
+                fixLabelId = "Matikan",
+                fixLabelEn = "Disable",
+                fixAction = HealthFixAction.DisableToggle("privacy", "disguisedTrackers", "Disguised Trackers"),
+            )
+        }
+        if (nrdOn) {
+            score -= 4
+            items += HealthCheckItem(
+                id = "daily_nrd",
+                severity = HealthSeverity.INFO,
+                titleId = "Newly Registered Domains (NRD) aktif",
+                titleEn = "Newly Registered Domains (NRD) is on",
+                messageId = "Aman untuk mencegah phishing baru, tapi situs/link acara yang berumur < 30 hari bisa terblokir sementara.",
+                messageEn = "Great against fresh phishing, though brand-new sites under 30 days old may be blocked temporarily.",
+                fixLabelId = "Matikan",
+                fixLabelEn = "Disable",
+                fixAction = HealthFixAction.DisableToggle("security", "nrd", "NRD"),
+            )
+        }
+        if (!blockPageOn && !blockBypassOn && !disguisedOn && !nrdOn) {
+            items += HealthCheckItem(
+                id = "daily_safe_ok",
+                severity = HealthSeverity.GOOD,
+                titleId = "Aplikasi harian & notifikasi aman",
+                titleEn = "Daily apps & notifications are unobstructed",
+                messageId = "WhatsApp, notifikasi push, e-wallet, dan aplikasi perbankan tidak terganggu oleh filter ketat.",
+                messageEn = "WhatsApp, push notifications, and banking apps have no high-breakage filters enabled.",
+            )
+        }
+
+        // 3. Blocklist balance & overlap check
+        val activeBlocklists = privacy.activeBlocklistIds
+        val activeHageziCount = activeBlocklists.count { it in hageziTierIds }
+        when {
+            activeBlocklists.isEmpty() -> {
+                score -= 15
+                items += HealthCheckItem(
+                    id = "bl_empty",
+                    severity = HealthSeverity.WARNING,
+                    titleId = "Belum ada blocklist aktif",
+                    titleEn = "No blocklists are enabled",
+                    messageId = "Iklan dan pelacak belum terblokir otomatis. Pasang HaGeZi Multi NORMAL + OISD untuk hasil aman dan nyaman.",
+                    messageEn = "Ads and trackers are not being filtered. Enable HaGeZi Multi NORMAL + OISD for a safe setup.",
+                    fixLabelId = "Pasang Aman",
+                    fixLabelEn = "Apply Safe",
+                    fixAction = HealthFixAction.ApplySafeBlocklists,
+                )
+            }
+            activeHageziCount > 1 || activeBlocklists.size >= 4 -> {
+                score -= 10
+                items += HealthCheckItem(
+                    id = "bl_overlap",
+                    severity = HealthSeverity.WARNING,
+                    titleId = "Terlalu banyak blocklist tumpang tindih (${activeBlocklists.size})",
+                    titleEn = "Overlapping blocklists detected (${activeBlocklists.size})",
+                    messageId = "Menumpuk beberapa blocklist (atau lebih dari 1 tier HaGeZi) tidak lebih aman, malah memperbesar risiko salah blokir aplikasi harian.",
+                    messageEn = "Stacking multiple overlapping blocklists or HaGeZi tiers increases false positives without meaningful extra protection.",
+                    fixLabelId = "Rapikan",
+                    fixLabelEn = "Simplify",
+                    fixAction = HealthFixAction.ApplySafeBlocklists,
+                )
+            }
+            "hagezi-multi-pro-plus" in activeBlocklists || "hagezi-multi-ultimate" in activeBlocklists -> {
+                items += HealthCheckItem(
+                    id = "bl_strict_info",
+                    severity = HealthSeverity.INFO,
+                    titleId = "Blocklist tingkat ketat aktif",
+                    titleEn = "Strict blocklist tier is active",
+                    messageId = "Pemblokiran sangat kuat. Jika suatu aplikasi/link gagal terbuka, cukup buka Pemecah Masalah Cepat untuk 1-ketuk Allow.",
+                    messageEn = "Strong blocking is active. If any app or link fails to load, use Instant Troubleshooter for 1-tap Allow.",
+                )
+            }
+            else -> {
+                items += HealthCheckItem(
+                    id = "bl_balanced_ok",
+                    severity = HealthSeverity.GOOD,
+                    titleId = "Blocklist seimbang (${activeBlocklists.size} aktif)",
+                    titleEn = "Blocklists are well-balanced (${activeBlocklists.size} active)",
+                    messageId = "Tidak berlebihan dan ramah untuk penggunaan sehari-hari.",
+                    messageEn = "Clean, non-redundant blocklist selection suitable for everyday use.",
+                )
+            }
+        }
+
+        // 4. Performance & Free-tier 300k Quota efficiency
+        val cacheBoostOn = settings.valueFor("performance.cacheBoost")
+        val ecsOn = settings.valueFor("performance.ecs")
+        if (!cacheBoostOn) {
+            score -= 5
+            items += HealthCheckItem(
+                id = "perf_cacheboost",
+                severity = HealthSeverity.INFO,
+                titleId = "Cache Boost nonaktif",
+                titleEn = "Cache Boost is off",
+                messageId = "Aktifkan untuk mempercepat DNS sekaligus menghemat kuota gratis 300.000 kueri/bulan.",
+                messageEn = "Enable to speed up DNS lookups and save your 300,000/month free query quota.",
+                fixLabelId = "Aktifkan",
+                fixLabelEn = "Enable",
+                fixAction = HealthFixAction.EnableToggle("settings", "performance.cacheBoost", "Cache Boost"),
+            )
+        } else if (!ecsOn) {
+            score -= 3
+            items += HealthCheckItem(
+                id = "perf_ecs",
+                severity = HealthSeverity.INFO,
+                titleId = "Anonymized EDNS Client Subnet mati",
+                titleEn = "Anonymized EDNS Client Subnet is off",
+                messageId = "Aktifkan agar rute server CDN terdekat terpilih lebih cepat tanpa mengekspos IP lengkap.",
+                messageEn = "Enable for faster nearby CDN routing without exposing your full IP.",
+                fixLabelId = "Aktifkan",
+                fixLabelEn = "Enable",
+                fixAction = HealthFixAction.EnableToggle("settings", "performance.ecs", "ECS"),
+            )
+        } else {
+            items += HealthCheckItem(
+                id = "perf_ok",
+                severity = HealthSeverity.GOOD,
+                titleId = "Performa & hemat kuota optimal",
+                titleEn = "Performance & quota savings optimal",
+                messageId = "Cache Boost dan Anonymized ECS aktif untuk resolusi cepat dan hemat kuota.",
+                messageEn = "Cache Boost and Anonymized ECS are enabled for fast lookups and lower query usage.",
+            )
+        }
+
+        // 5. Denylist & Allowlist hygiene (conflicts, critical daily domains, shared ad domains)
+        val activeDeny = denylist.filter { it.active }
+        val activeAllow = allowlist.filter { it.active }
+        val activeAllowLower = activeAllow.map { it.id.lowercase(Locale.ROOT) }.toSet()
+
+        val conflicts = activeDeny.filter { it.id.lowercase(Locale.ROOT) in activeAllowLower }.map { it.id }
+        if (conflicts.isNotEmpty()) {
+            score -= 6
+            items += HealthCheckItem(
+                id = "list_conflicts",
+                severity = HealthSeverity.WARNING,
+                titleId = "${conflicts.size} domain bentrok antara Denylist & Allowlist",
+                titleEn = "${conflicts.size} conflicting domains in Denylist & Allowlist",
+                messageId = "Domain ${conflicts.take(3).joinToString(", ")} aktif di kedua daftar. Di NextDNS, Allowlist selalu menang atas Denylist.",
+                messageEn = "${conflicts.take(3).joinToString(", ")} is active in both lists. In NextDNS, Allowlist always overrides Denylist.",
+                fixLabelId = "Hapus dari Denylist",
+                fixLabelEn = "Remove from Denylist",
+                fixAction = HealthFixAction.RemoveFromDenylist(conflicts),
+            )
+        }
+
+        val blockedCritical = activeDeny.filter { rule ->
+            val d = rule.id.lowercase(Locale.ROOT).removePrefix("*.")
+            d in criticalDailyDomains
+        }.map { it.id }
+        if (blockedCritical.isNotEmpty()) {
+            score -= 12
+            items += HealthCheckItem(
+                id = "list_critical_blocked",
+                severity = HealthSeverity.WARNING,
+                titleId = "Domain penting harian ada di Denylist",
+                titleEn = "Essential daily domain found in Denylist",
+                messageId = "Memblokir ${blockedCritical.take(3).joinToString(", ")} dapat mengganggu aplikasi harian, notifikasi, atau akses NextDNS.",
+                messageEn = "Blocking ${blockedCritical.take(3).joinToString(", ")} may break daily apps, notifications, or NextDNS access.",
+                fixLabelId = "Buka Blokir",
+                fixLabelEn = "Unblock",
+                fixAction = HealthFixAction.RemoveFromDenylist(blockedCritical),
+            )
+        }
+
+        val allowedAdDomains = activeAllow.filter { rule ->
+            val d = rule.id.lowercase(Locale.ROOT).removePrefix("*.")
+            sharedGlobalAdDomains.any { ind -> d == ind || d.endsWith(".$ind") }
+        }.map { it.id }
+        if (allowedAdDomains.isNotEmpty()) {
+            score -= 4
+            items += HealthCheckItem(
+                id = "list_ad_allowed",
+                severity = HealthSeverity.INFO,
+                titleId = "Domain iklan bersama aktif di Allowlist",
+                titleEn = "Shared ad domain active in Allowlist",
+                messageId = "${allowedAdDomains.take(3).joinToString(", ")} diizinkan — dapat membuat iklan muncul di situs/aplikasi lain. Jeda jika sedang tidak diperlukan.",
+                messageEn = "${allowedAdDomains.take(3).joinToString(", ")} is allowed — this can let ads show on other sites. Pause if you no longer need it.",
+                fixLabelId = "Jeda",
+                fixLabelEn = "Pause",
+                fixAction = HealthFixAction.PauseInAllowlist(allowedAdDomains),
+            )
+        }
+
+        if ("nextdns.io" !in activeAllowLower) {
+            score -= 3
+            items += HealthCheckItem(
+                id = "list_nextdns_allow",
+                severity = HealthSeverity.INFO,
+                titleId = "nextdns.io belum ada di Allowlist",
+                titleEn = "nextdns.io is not in Allowlist yet",
+                messageId = "Disarankan Yokoffing agar akses dashboard & aplikasi NextDNS tidak pernah ikut terblokir oleh blocklist pihak ketiga.",
+                messageEn = "Recommended by Yokoffing so third-party blocklists can never block NextDNS itself.",
+                fixLabelId = "Izinkan",
+                fixLabelEn = "Allow",
+                fixAction = HealthFixAction.AllowNextDnsDomain,
+            )
+        }
+
+        val sortedItems = items.sortedBy {
+            when (it.severity) {
+                HealthSeverity.WARNING -> 0
+                HealthSeverity.INFO -> 1
+                HealthSeverity.GOOD -> 2
+            }
+        }
+        return ProfileHealthReport(
+            score = score.coerceIn(0, 100),
+            items = sortedItems,
+        )
+    }
+
+    /**
+     * Real-time safety check while a user types a domain in AddDomainDialog to prevent accidental
+     * breakage of daily apps, Denylist/Allowlist conflicts, or accidental global ad whitelisting.
+     */
+    fun analyzeDomainInput(
+        rawDomain: String,
+        targetList: DomainListType,
+        oppositeActiveDomainsLower: Set<String>,
+    ): DomainSafetyHint? {
+        val domain = normalizeDomainInput(rawDomain).removePrefix("*.")
+        if (domain.isEmpty() || !domain.contains('.')) return null
+
+        if (domain in oppositeActiveDomainsLower) {
+            return if (targetList == DomainListType.DENYLIST) {
+                DomainSafetyHint(
+                    isWarning = true,
+                    messageId = "Domain ini sedang aktif di Allowlist. Di NextDNS, Allowlist selalu menang sehingga blokir tidak akan berlaku sebelum dihapus/dijeda dari Allowlist.",
+                    messageEn = "This domain is currently active in Allowlist. In NextDNS, Allowlist always overrides Denylist.",
+                )
+            } else {
+                DomainSafetyHint(
+                    isWarning = false,
+                    messageId = "Domain ini ada di Denylist — menambahkannya ke Allowlist akan otomatis membatalkan pemblokirannya.",
+                    messageEn = "This domain is in Denylist — adding it to Allowlist will automatically override the block.",
+                )
+            }
+        }
+
+        if (targetList == DomainListType.DENYLIST && domain in criticalDailyDomains) {
+            return DomainSafetyHint(
+                isWarning = true,
+                messageId = "Hati-hati: $domain dipakai oleh layanan harian penting (pesan, notifikasi, perbankan, atau NextDNS). Memblokir domain utama ini bisa membuat aplikasi berhenti berfungsi.",
+                messageEn = "Careful: $domain is used by essential daily services (messaging, notifications, banking, or NextDNS). Blocking this root domain may break apps.",
+            )
+        }
+
+        if (targetList == DomainListType.ALLOWLIST &&
+            sharedGlobalAdDomains.any { ind -> domain == ind || domain.endsWith(".$ind") }
+        ) {
+            return DomainSafetyHint(
+                isWarning = true,
+                messageId = "Konsekuensi iklan: $domain adalah domain jaringan iklan global. Mengizinkannya bisa membuat lebih banyak iklan muncul di berbagai situs & aplikasi.",
+                messageEn = "Ad trade-off: $domain is a shared ad-network domain. Allowing it can let more ads appear across websites and apps.",
+            )
+        }
+
+        return null
+    }
+}
