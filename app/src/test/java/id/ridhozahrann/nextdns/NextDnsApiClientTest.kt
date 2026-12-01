@@ -158,4 +158,90 @@ class NextDnsApiClientTest {
         assertEquals("DELETE", delReq.method)
         assertEquals("/profiles/abc123/security/tlds/autos", delReq.path)
     }
+
+    @Test
+    fun `detects HTTP 200 OK errors payload and reactivates duplicate domain`() = runTest {
+        // HTTP 200 with {"errors":[{"code":"invalid"}]} must throw NextDnsException
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"errors":[{"code":"invalid","detail":"bad domain"}]}"""),
+        )
+        var caught: NextDnsException? = null
+        try {
+            client.addDomain("key", "abc123", DomainListType.DENYLIST, "bad")
+        } catch (e: NextDnsException) {
+            caught = e
+        }
+        assertEquals("invalid", caught?.errorCode)
+
+        // HTTP 200 with {"errors":[{"code":"duplicate"}]} on addDomain falls back to PATCH active=true
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"errors":[{"code":"duplicate"}]}"""),
+        )
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        client.addDomain("key", "abc123", DomainListType.ALLOWLIST, "example.com")
+        server.takeRequest() // first invalid request
+        val postReq = server.takeRequest()
+        assertEquals("POST", postReq.method)
+        val patchReq = server.takeRequest()
+        assertEquals("PATCH", patchReq.method)
+        assertEquals("/profiles/abc123/allowlist/example.com", patchReq.path)
+        assertEquals("""{"active":true}""", patchReq.body.readUtf8())
+    }
+
+    @Test
+    fun `treats 404 on DELETE as idempotent success and supports profile CRUD`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404))
+        client.setBlocklistEnabled("key", "abc123", "oisd", false)
+        assertEquals("DELETE", server.takeRequest().method)
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"data":{"id":"new999"}}"""),
+        )
+        val created = client.createProfile("key", "Work Phone")
+        assertEquals("new999", created.id)
+        assertEquals("Work Phone", created.name)
+        val createReq = server.takeRequest()
+        assertEquals("POST", createReq.method)
+        assertEquals("/profiles", createReq.path)
+
+        server.enqueue(MockResponse().setResponseCode(204))
+        client.renameProfile("key", "new999", "Main Phone")
+        val renameReq = server.takeRequest()
+        assertEquals("PATCH", renameReq.method)
+        assertEquals("/profiles/new999", renameReq.path)
+
+        server.enqueue(MockResponse().setResponseCode(204))
+        client.deleteProfile("key", "new999")
+        val deleteReq = server.takeRequest()
+        assertEquals("DELETE", deleteReq.method)
+        assertEquals("/profiles/new999", deleteReq.path)
+    }
+
+    @Test
+    fun `passes device and reason query params for logs and top blocked domains`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"data":[]}"""))
+        client.getLogs("key", "abc123", status = "blocked", device = "dev42")
+        val logsReq = server.takeRequest()
+        assertTrue(logsReq.path!!.contains("status=blocked"))
+        assertTrue(logsReq.path!!.contains("device=dev42"))
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"data":[{"domain":"tracker.example.com","queries":12345}]}"""),
+        )
+        val domains = client.getTopDomainsByReason("key", "abc123", reasonId = "hagezi-multi-pro", from = "-7d", device = "dev42")
+        val domainsReq = server.takeRequest()
+        assertTrue(domainsReq.path!!.contains("reason=hagezi-multi-pro"))
+        assertTrue(domainsReq.path!!.contains("device=dev42"))
+        assertEquals(1, domains.size)
+        assertEquals(12345L, domains.first().queries)
+    }
 }

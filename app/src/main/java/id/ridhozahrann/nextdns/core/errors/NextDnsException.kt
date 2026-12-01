@@ -72,15 +72,32 @@ class NextDnsException(
             detail: String?,
             isEnglish: Boolean,
         ): String {
-            if (code == "listLimitExceeded") {
-                return if (isEnglish) {
+            when (code) {
+                "listLimitExceeded" -> return if (isEnglish) {
                     "Maximum limit of 5,000 domains in this list has been reached."
                 } else {
                     "Batas maksimum 5.000 domain pada daftar telah tercapai."
                 }
+                "duplicate" -> return if (isEnglish) {
+                    "This entry already exists on NextDNS."
+                } else {
+                    "Data tersebut sudah ada di NextDNS."
+                }
+                "notFound" -> return if (isEnglish) {
+                    "Profile or setting was not found on NextDNS."
+                } else {
+                    "Profil atau setelan tidak ditemukan di NextDNS."
+                }
+                "invalid" -> return if (!detail.isNullOrBlank()) {
+                    if (isEnglish) "Invalid value ($detail). Check your input."
+                    else "Nilai tidak valid ($detail). Periksa kembali isian Anda."
+                } else {
+                    if (isEnglish) "Invalid request value. Check your input."
+                    else "Format data yang dikirim tidak valid. Periksa kembali isian Anda."
+                }
             }
             return when (statusCode) {
-                400 -> if (!detail.isNullOrBlank()) {
+                200, 400 -> if (!detail.isNullOrBlank()) {
                     if (isEnglish) "Invalid request ($detail). Check your input."
                     else "Permintaan tidak valid ($detail). Periksa input Anda."
                 } else {

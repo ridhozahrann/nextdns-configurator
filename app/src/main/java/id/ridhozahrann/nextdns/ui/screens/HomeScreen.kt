@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -76,6 +77,7 @@ import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.components.StatusDot
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
+import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import java.text.NumberFormat
 import java.util.Locale
@@ -140,6 +142,7 @@ fun HomeScreen(
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
     val selectedTier = state.selectedYokoffingTier
+    val listState = rememberLazyListState()
 
     var showApplyDialog by remember { mutableStateOf(false) }
     var showTroubleshooterSheet by remember { mutableStateOf(false) }
@@ -176,7 +179,10 @@ fun HomeScreen(
 
             else -> {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalLazyScrollbar(listState),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
@@ -745,6 +751,7 @@ private fun TroubleshooterSheet(
 ) {
     val isEnglish = strings.isEnglish
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val listState = rememberLazyListState()
     val recentBlocked = remember(state.recentBlockedLogs) {
         state.recentBlockedLogs.distinctBy { it.domain.lowercase() }.take(8)
     }
@@ -758,7 +765,10 @@ private fun TroubleshooterSheet(
         sheetState = sheetState,
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
+            state = listState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalLazyScrollbar(listState),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -968,6 +978,7 @@ private fun GuideDetailsSheet(
     val isEnglish = strings.isEnglish
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val listState = rememberLazyListState()
     var filter by remember { mutableStateOf(GuideDetailsFilter.ALL) }
 
     val filteredToggles = remember(evaluation.evaluatedToggles, filter) {
@@ -985,7 +996,10 @@ private fun GuideDetailsSheet(
         sheetState = sheetState,
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
+            state = listState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalLazyScrollbar(listState),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

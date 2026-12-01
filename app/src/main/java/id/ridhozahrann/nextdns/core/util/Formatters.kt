@@ -1,5 +1,7 @@
 package id.ridhozahrann.nextdns.core.util
 
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -10,6 +12,7 @@ private val acronymBoundaryRegex = Regex("([A-Z]+)([A-Z][a-z])")
 private val whitespaceRegex = Regex("\\s+")
 private val labelRegex = Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 private val digitsOnlyRegex = Regex("^\\d+$")
+private val allowedDnsDeviceCharsRegex = Regex("[^A-Za-z0-9-]")
 private val logTimeFormatterId = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss", Locale.forLanguageTag("id-ID"))
 private val logTimeFormatterEn = DateTimeFormatter.ofPattern("MMM dd HH:mm:ss", Locale.ENGLISH)
 
@@ -110,6 +113,63 @@ fun validateDomain(input: String, isEnglish: Boolean = false): String? {
         return if (isEnglish) "Invalid domain extension (TLD)." else "Akhiran domain (TLD) tidak valid."
     }
     return null
+}
+
+/**
+ * Encodes a human-friendly device name for NextDNS DoT / Private DNS hostnames:
+ * spaces become `--`, disallowed characters are stripped, and total DNS label length is capped at 63 chars.
+ */
+fun sanitizePrivateDnsDeviceName(rawName: String, profileIdLength: Int = 6): String {
+    val trimmed = rawName.trim()
+    if (trimmed.isEmpty()) return ""
+    val encoded = trimmed
+        .replace(whitespaceRegex, "--")
+        .replace(allowedDnsDeviceCharsRegex, "")
+        .trim('-')
+    if (encoded.isEmpty()) return ""
+    val maxDeviceLen = (63 - 1 - profileIdLength.coerceAtLeast(1)).coerceAtLeast(1)
+    return encoded.take(maxDeviceLen).trimEnd('-')
+}
+
+/**
+ * Builds the official NextDNS DoT / Android Private DNS hostname, optionally prefixed with a device name.
+ * Example: `Pixel--9-abc123.dns.nextdns.io`
+ */
+fun buildPrivateDnsHostname(profileId: String, deviceName: String = ""): String {
+    val cleanId = profileId.trim()
+    if (cleanId.isEmpty()) return "xxxxxx.dns.nextdns.io"
+    val sanitizedDevice = sanitizePrivateDnsDeviceName(deviceName, cleanId.length)
+    return if (sanitizedDevice.isEmpty()) {
+        "$cleanId.dns.nextdns.io"
+    } else {
+        "$sanitizedDevice-$cleanId.dns.nextdns.io"
+    }
+}
+
+/**
+ * Builds the official NextDNS DNS-over-HTTPS (DoH) endpoint URL, optionally with a URL-encoded device name.
+ */
+fun buildDohUrl(profileId: String, deviceName: String = ""): String {
+    val cleanId = profileId.trim()
+    if (cleanId.isEmpty()) return "https://dns.nextdns.io/xxxxxx"
+    val cleanName = deviceName.trim()
+    return if (cleanName.isEmpty()) {
+        "https://dns.nextdns.io/$cleanId"
+    } else {
+        val encoded = URLEncoder.encode(cleanName, StandardCharsets.UTF_8.toString()).replace("+", "%20")
+        "https://dns.nextdns.io/$cleanId/$encoded"
+    }
+}
+
+fun formatCompactCount(count: Long, isEnglish: Boolean = false): String {
+    val abs = kotlin.math.abs(count)
+    val locale = if (isEnglish) Locale.ENGLISH else Locale.forLanguageTag("id-ID")
+    return when {
+        abs >= 1_000_000L -> String.format(locale, "%.1fM", count / 1_000_000.0)
+        abs >= 10_000L -> String.format(locale, "%.0fK", count / 1_000.0)
+        abs >= 1_000L -> String.format(locale, "%.1fK", count / 1_000.0)
+        else -> count.toString()
+    }
 }
 
 fun formatRetentionLabel(seconds: Int?, isEnglish: Boolean = false): String = when (seconds) {

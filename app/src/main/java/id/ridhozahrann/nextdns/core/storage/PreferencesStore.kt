@@ -41,6 +41,7 @@ interface PreferencesStore {
     var themeMode: AppThemeMode
     var appLanguage: AppLanguage
     var activeProfileId: String?
+    var privateDnsDeviceName: String
     var selectedYokoffingTierId: String?
     var yokoffingGuideEtag: String?
     var yokoffingGuideSyncedAtMillis: Long?
@@ -75,6 +76,10 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
                 prefs.edit().putString("active_profile_id", value).apply()
             }
         }
+
+    override var privateDnsDeviceName: String
+        get() = prefs.getString("private_dns_device_name", "") ?: ""
+        set(value) = prefs.edit().putString("private_dns_device_name", value.trim()).apply()
 
     override var selectedYokoffingTierId: String?
         get() = prefs.getString("yokoffing_tier_id", null)
@@ -117,6 +122,7 @@ class InMemoryPreferencesStore(
     override var themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     override var appLanguage: AppLanguage = AppLanguage.SYSTEM,
     override var activeProfileId: String? = null,
+    override var privateDnsDeviceName: String = "",
     override var selectedYokoffingTierId: String? = null,
     override var yokoffingGuideEtag: String? = null,
     override var yokoffingGuideSyncedAtMillis: Long? = null,

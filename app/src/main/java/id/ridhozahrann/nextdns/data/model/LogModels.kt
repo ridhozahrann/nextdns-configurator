@@ -3,7 +3,9 @@ package id.ridhozahrann.nextdns.data.model
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 
 enum class LogStatusFilter(val apiValue: String?, val label: String, val labelEn: String) {
     ALL(null, "Semua", "All"),
@@ -14,6 +16,24 @@ enum class LogStatusFilter(val apiValue: String?, val label: String, val labelEn
     fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else label
 }
 
+enum class AnalyticsRange(
+    val apiFrom: String,
+    val seriesInterval: String,
+    val labelEn: String,
+    val labelId: String,
+) {
+    LAST_24H("-24h", "1h", "24h", "24 Jam"),
+    LAST_7D("-7d", "6h", "7d", "7 Hari"),
+    LAST_30D("-30d", "1d", "30d", "30 Hari");
+
+    fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else labelId
+}
+
+data class LogReason(
+    val id: String,
+    val name: String,
+)
+
 data class DnsLogEntry(
     val domain: String,
     val status: String,
@@ -21,30 +41,53 @@ data class DnsLogEntry(
     val root: String? = null,
     val protocol: String? = null,
     val clientIp: String? = null,
+    val deviceId: String? = null,
     val deviceName: String? = null,
     val reasons: List<String> = emptyList(),
+    val reasonDetails: List<LogReason> = emptyList(),
 ) {
     val isBlocked: Boolean get() = status.equals("blocked", ignoreCase = true)
     val isAllowed: Boolean get() = status.equals("allowed", ignoreCase = true)
 
+    fun effectiveReasonDetails(): List<LogReason> =
+        if (reasonDetails.isNotEmpty()) reasonDetails else reasons.map { LogReason(id = it, name = it) }
+
     companion object {
         fun fromJsonObject(obj: JsonObject): DnsLogEntry {
-            val deviceName = when (val rawDevice = obj["device"]) {
-                is JsonObject -> (rawDevice["name"] as? JsonPrimitive)?.content
-                    ?: (rawDevice["id"] as? JsonPrimitive)?.content
-                is JsonPrimitive -> rawDevice.content.takeIf { it.isNotBlank() }
-                else -> null
+            val (deviceId, deviceName) = when (val rawDevice = obj["device"]) {
+                is JsonObject -> {
+                    val id = (rawDevice["id"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                    val name = (rawDevice["name"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: id
+                    id to name
+                }
+                is JsonPrimitive -> {
+                    val text = rawDevice.content.takeIf { it.isNotBlank() }
+                    null to text
+                }
+                else -> null to null
             }
 
             val reasons = mutableListOf<String>()
+            val details = mutableListOf<LogReason>()
             val rawReasons = obj["reasons"] as? JsonArray
             rawReasons?.forEach { item ->
                 when (item) {
-                    is JsonPrimitive -> if (item.content.isNotBlank()) reasons.add(item.content)
+                    is JsonPrimitive -> {
+                        val content = item.content.trim()
+                        if (content.isNotBlank()) {
+                            reasons.add(content)
+                            details.add(LogReason(id = content, name = content))
+                        }
+                    }
                     is JsonObject -> {
-                        val name = (item["name"] as? JsonPrimitive)?.content
-                            ?: (item["id"] as? JsonPrimitive)?.content
-                        if (!name.isNullOrBlank()) reasons.add(name)
+                        val rawId = (item["id"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                        val rawName = (item["name"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                        val display = rawName ?: rawId
+                        val resolvedId = rawId ?: rawName
+                        if (!display.isNullOrBlank() && !resolvedId.isNullOrBlank()) {
+                            reasons.add(display)
+                            details.add(LogReason(id = resolvedId, name = display))
+                        }
                     }
                     else -> Unit
                 }
@@ -57,8 +100,10 @@ data class DnsLogEntry(
                 root = (obj["root"] as? JsonPrimitive)?.content,
                 protocol = (obj["protocol"] as? JsonPrimitive)?.content,
                 clientIp = (obj["clientIp"] as? JsonPrimitive)?.content,
+                deviceId = deviceId,
                 deviceName = deviceName,
                 reasons = reasons,
+                reasonDetails = details,
             )
         }
     }
@@ -96,18 +141,18 @@ data class LogsPage(
 
 data class TopDomainStat(
     val domain: String,
-    val queries: Int,
+    val queries: Long,
 )
 
 data class AnalyticsStatusSummary(
-    val totalQueries: Int = 0,
-    val blockedQueries: Int = 0,
-    val allowedQueries: Int = 0,
-    val defaultQueries: Int = 0,
+    val totalQueries: Long = 0L,
+    val blockedQueries: Long = 0L,
+    val allowedQueries: Long = 0L,
+    val defaultQueries: Long = 0L,
     val topBlockedDomains: List<TopDomainStat> = emptyList(),
 ) {
     val blockedPercent: Int
-        get() = if (totalQueries == 0) 0 else ((blockedQueries * 100.0) / totalQueries).toInt()
+        get() = if (totalQueries <= 0L) 0 else ((blockedQueries * 100.0) / totalQueries).toInt()
 
     companion object {
         val EMPTY = AnalyticsStatusSummary()
@@ -116,15 +161,15 @@ data class AnalyticsStatusSummary(
             statusArray: JsonArray,
             topBlockedArray: JsonArray? = null,
         ): AnalyticsStatusSummary {
-            var total = 0
-            var blocked = 0
-            var allowed = 0
-            var defaultCount = 0
+            var total = 0L
+            var blocked = 0L
+            var allowed = 0L
+            var defaultCount = 0L
 
             for (item in statusArray) {
                 val obj = item as? JsonObject ?: continue
                 val status = (obj["status"] as? JsonPrimitive)?.content?.lowercase() ?: ""
-                val count = (obj["queries"] as? JsonPrimitive)?.intOrNull ?: 0
+                val count = extractQueriesLong(obj)
                 total += count
                 when (status) {
                     "blocked" -> blocked += count
@@ -133,15 +178,7 @@ data class AnalyticsStatusSummary(
                 }
             }
 
-            val topBlocked = mutableListOf<TopDomainStat>()
-            topBlockedArray?.forEach { item ->
-                val obj = item as? JsonObject ?: return@forEach
-                val domain = (obj["domain"] as? JsonPrimitive)?.content
-                    ?: (obj["root"] as? JsonPrimitive)?.content
-                    ?: return@forEach
-                val queries = (obj["queries"] as? JsonPrimitive)?.intOrNull ?: 0
-                topBlocked.add(TopDomainStat(domain = domain, queries = queries))
-            }
+            val topBlocked = parseTopDomains(topBlockedArray)
 
             return AnalyticsStatusSummary(
                 totalQueries = total,
@@ -151,5 +188,140 @@ data class AnalyticsStatusSummary(
                 topBlockedDomains = topBlocked,
             )
         }
+
+        fun parseTopDomains(array: JsonArray?): List<TopDomainStat> {
+            if (array == null) return emptyList()
+            val out = mutableListOf<TopDomainStat>()
+            array.forEach { item ->
+                val obj = item as? JsonObject ?: return@forEach
+                val domain = (obj["domain"] as? JsonPrimitive)?.content
+                    ?: (obj["root"] as? JsonPrimitive)?.content
+                    ?: return@forEach
+                val queries = extractQueriesLong(obj)
+                out.add(TopDomainStat(domain = domain, queries = queries))
+            }
+            return out
+        }
     }
+}
+
+data class StatusSeriesBucket(
+    val index: Int,
+    val defaultCount: Long,
+    val blockedCount: Long,
+    val allowedCount: Long,
+) {
+    val total: Long get() = defaultCount + blockedCount + allowedCount
+}
+
+data class AnalyticsMetricItem(
+    val id: String,
+    val name: String,
+    val queries: Long,
+)
+
+data class DetailedAnalytics(
+    val range: AnalyticsRange = AnalyticsRange.LAST_24H,
+    val summary: AnalyticsStatusSummary = AnalyticsStatusSummary.EMPTY,
+    val series: List<StatusSeriesBucket> = emptyList(),
+    val topReasons: List<AnalyticsMetricItem> = emptyList(),
+    val devices: List<AnalyticsMetricItem> = emptyList(),
+    val protocols: List<AnalyticsMetricItem> = emptyList(),
+    val encryptedQueries: Long = 0L,
+    val unencryptedQueries: Long = 0L,
+    val dnssecValidatedQueries: Long = 0L,
+    val dnssecNotValidatedQueries: Long = 0L,
+    val gafamDestinations: List<AnalyticsMetricItem> = emptyList(),
+) {
+    val encryptedPercent: Int
+        get() {
+            val total = encryptedQueries + unencryptedQueries
+            return if (total <= 0L) 0 else ((encryptedQueries * 100.0) / total).toInt()
+        }
+
+    val dnssecPercent: Int
+        get() {
+            val total = dnssecValidatedQueries + dnssecNotValidatedQueries
+            return if (total <= 0L) 0 else ((dnssecValidatedQueries * 100.0) / total).toInt()
+        }
+
+    val hasAnyData: Boolean
+        get() = summary.totalQueries > 0L || series.any { it.total > 0L } || topReasons.isNotEmpty() || devices.isNotEmpty()
+
+    companion object {
+        const val FREE_TIER_MONTHLY_QUOTA = 300_000L
+        val EMPTY = DetailedAnalytics()
+
+        fun parseStatusSeries(seriesArray: JsonArray?): List<StatusSeriesBucket> {
+            if (seriesArray == null || seriesArray.isEmpty()) return emptyList()
+            val byStatus = mutableMapOf<String, List<Long>>()
+            var maxLen = 0
+            for (item in seriesArray) {
+                val obj = item as? JsonObject ?: continue
+                val status = (obj["status"] as? JsonPrimitive)?.content?.lowercase() ?: continue
+                val queriesArr = obj["queries"] as? JsonArray ?: continue
+                val values = queriesArr.map { elem ->
+                    val prim = elem as? JsonPrimitive
+                    prim?.longOrNull ?: prim?.intOrNull?.toLong() ?: 0L
+                }
+                if (values.size > maxLen) maxLen = values.size
+                byStatus[status] = values
+            }
+            if (maxLen == 0) return emptyList()
+            val defaultSeries = byStatus["default"].orEmpty()
+            val blockedSeries = byStatus["blocked"].orEmpty()
+            val allowedSeries = byStatus["allowed"].orEmpty()
+            return List(maxLen) { idx ->
+                StatusSeriesBucket(
+                    index = idx,
+                    defaultCount = defaultSeries.getOrElse(idx) { 0L }.coerceAtLeast(0L),
+                    blockedCount = blockedSeries.getOrElse(idx) { 0L }.coerceAtLeast(0L),
+                    allowedCount = allowedSeries.getOrElse(idx) { 0L }.coerceAtLeast(0L),
+                )
+            }
+        }
+
+        fun parseMetricItems(
+            array: JsonArray?,
+            idKeys: List<String> = listOf("id", "protocol", "company", "name"),
+            nameKeys: List<String> = listOf("name", "protocol", "company", "id"),
+        ): List<AnalyticsMetricItem> {
+            if (array == null) return emptyList()
+            val out = mutableListOf<AnalyticsMetricItem>()
+            for (item in array) {
+                val obj = item as? JsonObject ?: continue
+                val id = idKeys.firstNotNullOfOrNull { key ->
+                    (obj[key] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                } ?: continue
+                val name = nameKeys.firstNotNullOfOrNull { key ->
+                    (obj[key] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                } ?: id
+                val queries = extractQueriesLong(obj)
+                if (queries >= 0L) {
+                    out += AnalyticsMetricItem(id = id, name = name, queries = queries)
+                }
+            }
+            return out.sortedByDescending { it.queries }
+        }
+
+        fun parseBooleanSplit(array: JsonArray?, flagKey: String): Pair<Long, Long> {
+            if (array == null) return 0L to 0L
+            var truthy = 0L
+            var falsy = 0L
+            for (item in array) {
+                val obj = item as? JsonObject ?: continue
+                val prim = obj[flagKey] as? JsonPrimitive ?: continue
+                val isTrue = prim.booleanOrNull
+                    ?: prim.content.equals("true", ignoreCase = true)
+                val queries = extractQueriesLong(obj)
+                if (isTrue) truthy += queries else falsy += queries
+            }
+            return truthy to falsy
+        }
+    }
+}
+
+private fun extractQueriesLong(obj: JsonObject): Long {
+    val prim = obj["queries"] as? JsonPrimitive ?: return 0L
+    return prim.longOrNull ?: prim.intOrNull?.toLong() ?: 0L
 }

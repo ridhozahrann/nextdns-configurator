@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -58,6 +59,7 @@ import id.ridhozahrann.nextdns.ui.components.FeatureToggleCard
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
+import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 
 enum class ProfileControlCategory {
@@ -116,6 +118,7 @@ fun ProfileControlsSheet(
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val listState = rememberLazyListState()
     var pendingConfirm by remember { mutableStateOf<PendingConfirm?>(null) }
     var editingDay by remember { mutableStateOf<DayDescriptor?>(null) }
     var serviceSearch by remember { mutableStateOf("") }
@@ -153,7 +156,10 @@ fun ProfileControlsSheet(
         sheetState = sheetState,
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
+            state = listState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalLazyScrollbar(listState),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

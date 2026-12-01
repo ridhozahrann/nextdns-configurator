@@ -468,6 +468,103 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `profile CRUD creates, renames, deletes profiles and blocks deleting last profile`() = runTest {
+        val repo = FakeRepository()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.profiles.size)
+
+        // Cannot delete last remaining profile
+        vm.deleteProfile(vm.uiState.value.profiles.first())
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.profiles.size)
+        assertTrue(repo.deletedProfileIds.isEmpty())
+
+        // Create second profile and auto-select it
+        var createdOk = false
+        vm.createProfile("HP Kerja", onSuccess = { createdOk = true })
+        advanceUntilIdle()
+        assertTrue(createdOk)
+        assertEquals(2, vm.uiState.value.profiles.size)
+        assertEquals("prof_new", vm.uiState.value.activeProfile?.id)
+        assertEquals("HP Kerja", vm.uiState.value.activeProfile?.name)
+
+        // Rename active profile
+        val created = vm.uiState.value.activeProfile!!
+        vm.renameProfile(created, "HP Pribadi")
+        advanceUntilIdle()
+        assertEquals("HP Pribadi", vm.uiState.value.activeProfile?.name)
+        assertEquals("prof_new" to "HP Pribadi", repo.renamedProfiles.last())
+
+        // Delete active profile falls back to remaining profile
+        vm.deleteProfile(vm.uiState.value.activeProfile!!)
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.profiles.size)
+        assertEquals("prof1", vm.uiState.value.activeProfile?.id)
+        assertEquals(listOf("prof_new"), repo.deletedProfileIds)
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `privateDnsDeviceName persists in prefs and detailed analytics lazy-loads on expand`() = runTest {
+        val prefs = InMemoryPreferencesStore()
+        val repo = FakeRepository()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.setPrivateDnsDeviceName("Pixel 9 Pro")
+        assertEquals("Pixel 9 Pro", vm.uiState.value.privateDnsDeviceName)
+        assertEquals("Pixel 9 Pro", prefs.privateDnsDeviceName)
+
+        // Detailed analytics is lazy: not fetched until expanded
+        assertEquals(0, repo.detailedAnalyticsCalls.size)
+        vm.toggleDetailedAnalyticsExpanded()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isDetailedAnalyticsExpanded)
+        assertTrue(vm.uiState.value.hasLoadedDetailedAnalytics)
+        assertEquals(1, repo.detailedAnalyticsCalls.size)
+
+        vm.setAnalyticsRange(id.ridhozahrann.nextdns.data.model.AnalyticsRange.LAST_30D)
+        advanceUntilIdle()
+        assertEquals(id.ridhozahrann.nextdns.data.model.AnalyticsRange.LAST_30D, vm.uiState.value.analyticsRange)
+        assertEquals(2, repo.detailedAnalyticsCalls.size)
+
+        // Reason & Device filters trigger API queries and reset cleanly
+        vm.setLogReasonFilter(id.ridhozahrann.nextdns.data.model.LogReason("oisd", "OISD"))
+        advanceUntilIdle()
+        assertEquals("oisd", vm.uiState.value.logReasonFilter?.id)
+        assertEquals(id.ridhozahrann.nextdns.data.model.LogStatusFilter.BLOCKED, vm.uiState.value.logStatusFilter)
+        assertEquals(listOf("oisd"), repo.reasonDomainQueries)
+
+        vm.setLogDeviceFilter("dev1", "Pixel 9")
+        advanceUntilIdle()
+        assertEquals("dev1", vm.uiState.value.logDeviceFilterId)
+        assertEquals("dev1", repo.lastLogDeviceFilter)
+
+        vm.clearLogFilters()
+        advanceUntilIdle()
+        assertEquals(null, vm.uiState.value.logDeviceFilterId)
+        assertEquals(null, vm.uiState.value.logReasonFilter)
+
+        vm.dispose()
+    }
+
     private class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var initialPrivacy = PrivacyConfig.EMPTY
@@ -478,12 +575,33 @@ class MainViewModelTest {
         val tldUpdates = mutableListOf<Pair<String, Boolean>>()
         val addedDomains = mutableListOf<Pair<DomainListType, String>>()
         val deletedDomains = mutableListOf<Pair<DomainListType, String>>()
+        val renamedProfiles = mutableListOf<Pair<String, String>>()
+        val deletedProfileIds = mutableListOf<String>()
+        val detailedAnalyticsCalls = mutableListOf<id.ridhozahrann.nextdns.data.model.AnalyticsRange>()
+        val reasonDomainQueries = mutableListOf<String>()
+        var lastLogDeviceFilter: String? = null
         val securityDelayByProfile = mutableMapOf<String, Long>()
         var tldDelayMs = 0L
         var failNextSecurityPatch = false
         var failingBlocklistId: String? = null
 
         override suspend fun getProfiles(apiKey: String) = profiles
+
+        override suspend fun createProfile(apiKey: String, name: String): NextDnsProfile {
+            val created = NextDnsProfile(id = "prof_new", name = name)
+            profiles = profiles + created
+            return created
+        }
+
+        override suspend fun renameProfile(apiKey: String, profileId: String, name: String) {
+            renamedProfiles.add(profileId to name)
+            profiles = profiles.map { if (it.id == profileId) it.copy(name = name) else it }
+        }
+
+        override suspend fun deleteProfile(apiKey: String, profileId: String) {
+            deletedProfileIds.add(profileId)
+            profiles = profiles.filterNot { it.id == profileId }
+        }
 
         override suspend fun getSecurity(apiKey: String, profileId: String): SecurityConfig {
             val delayMs = securityDelayByProfile[profileId] ?: 0L
@@ -550,13 +668,44 @@ class MainViewModelTest {
             profileId: String,
             status: String?,
             search: String?,
+            device: String?,
             cursor: String?,
             limit: Int,
-        ) = LogsPage(
-            entries = if (status == "blocked") logsEntries.filter { it.isBlocked } else logsEntries,
-            nextCursor = null,
-        )
+        ): LogsPage {
+            lastLogDeviceFilter = device
+            return LogsPage(
+                entries = if (status == "blocked") logsEntries.filter { it.isBlocked } else logsEntries,
+                nextCursor = null,
+            )
+        }
 
-        override suspend fun getAnalyticsSummary(apiKey: String, profileId: String) = AnalyticsStatusSummary.EMPTY
+        override suspend fun getAnalyticsSummary(
+            apiKey: String,
+            profileId: String,
+            from: String?,
+            device: String?,
+        ) = AnalyticsStatusSummary.EMPTY
+
+        override suspend fun getTopDomainsByReason(
+            apiKey: String,
+            profileId: String,
+            reasonId: String,
+            from: String?,
+            device: String?,
+            limit: Int,
+        ): List<id.ridhozahrann.nextdns.data.model.TopDomainStat> {
+            reasonDomainQueries.add(reasonId)
+            return listOf(id.ridhozahrann.nextdns.data.model.TopDomainStat("ads.example.com", 42L))
+        }
+
+        override suspend fun getDetailedAnalytics(
+            apiKey: String,
+            profileId: String,
+            range: id.ridhozahrann.nextdns.data.model.AnalyticsRange,
+            device: String?,
+        ): id.ridhozahrann.nextdns.data.model.DetailedAnalytics {
+            detailedAnalyticsCalls.add(range)
+            return id.ridhozahrann.nextdns.data.model.DetailedAnalytics(range = range)
+        }
     }
 }
