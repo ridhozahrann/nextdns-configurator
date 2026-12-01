@@ -158,4 +158,45 @@ class NextDnsApiClientTest {
         assertEquals("DELETE", delReq.method)
         assertEquals("/profiles/abc123/security/tlds/autos", delReq.path)
     }
+
+    @Test
+    fun `detects NextDNS user errors returned with HTTP 200 OK`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"errors":[{"code":"invalid","detail":"Invalid domain name"}]}"""),
+        )
+
+        var caught: NextDnsException? = null
+        try {
+            client.addDomain("key", "abc123", DomainListType.DENYLIST, "bad_domain")
+        } catch (e: NextDnsException) {
+            caught = e
+        }
+
+        assertEquals(200, caught?.statusCode)
+        assertEquals("invalid", caught?.errorCode)
+        assertTrue(caught?.userMessage?.contains("Invalid domain name") == true)
+    }
+
+    @Test
+    fun `addDomain falls back to PATCH active=true when NextDNS returns duplicate`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"errors":[{"code":"duplicate"}]}"""),
+        )
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        client.addDomain("key", "abc123", DomainListType.ALLOWLIST, "nextdns.io")
+
+        val postReq = server.takeRequest()
+        assertEquals("POST", postReq.method)
+        assertEquals("/profiles/abc123/allowlist", postReq.path)
+
+        val patchReq = server.takeRequest()
+        assertEquals("PATCH", patchReq.method)
+        assertEquals("/profiles/abc123/allowlist/nextdns.io", patchReq.path)
+        assertEquals("""{"active":true}""", patchReq.body.readUtf8())
+    }
 }

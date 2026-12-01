@@ -68,6 +68,7 @@ import id.ridhozahrann.nextdns.core.util.formatUnknownApiKey
 import id.ridhozahrann.nextdns.core.util.openUrlInBrowser
 import id.ridhozahrann.nextdns.data.guide.GuideSource
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
+import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.guide.YokoffingToggleItem
 import id.ridhozahrann.nextdns.data.model.DomainListType
@@ -188,8 +189,15 @@ fun GuideScreen(
 
     val blocklistPlan = guide.blocklistPlanFor(tier)
     val activeBlocklists = state.privacy.activeBlocklistIds
-    val blocklistsMatched = blocklistPlan.recommendedBlocklistIds.all { it in activeBlocklists } &&
-        (!blocklistPlan.removeNextDnsRecommended || "nextdns-recommended" !in activeBlocklists)
+    val recommendedBlocklistSet = blocklistPlan.recommendedBlocklistIds.toSet()
+    val hasConflictingManagedBlocklist = activeBlocklists.any { blocklistId ->
+        blocklistId !in recommendedBlocklistSet && (
+            (blocklistPlan.removeNextDnsRecommended && blocklistId == "nextdns-recommended") ||
+                blocklistId in YokoffingGuideData.MANAGED_HAGEZI_AND_DEFAULT_BLOCKLISTS
+            )
+    }
+    val blocklistsMatched = recommendedBlocklistSet.all { it in activeBlocklists } &&
+        !hasConflictingManagedBlocklist
 
     val recommendedLoc = guide.recommendedLogLocation
     val logLocationMatched = recommendedLoc == null ||
@@ -1243,7 +1251,11 @@ private fun ApplyYokoffingDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Akan menyesuaikan $mismatchCount setelan (toggle Security/Privacy/Parental/Settings, blocklist tier ${tier.label}, dan lokasi log Swiss). Anda tetap dapat menekan Urungkan (Undo) setelahnya.",
+                    text = if (mismatchCount > 0) {
+                        "Akan menyesuaikan $mismatchCount setelan (toggle Security/Privacy/Parental/Settings, blocklist tier ${tier.label}, dan lokasi log Swiss). Anda tetap dapat menekan Urungkan (Undo) setelahnya."
+                    } else {
+                        "Setelan utama Anda sudah sesuai tier ${tier.label}. Anda tetap dapat menerapkan opsi tambahan di bawah ini bila diinginkan."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (tldCount > 0) {

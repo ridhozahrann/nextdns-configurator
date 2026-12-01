@@ -298,13 +298,40 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `addDomain re-activates paused domain instead of failing with duplicate error`() = runTest {
+        val repo = FakeRepository().apply {
+            initialAllowlist = listOf(DomainRule(id = "whatsapp.net", active = false))
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+
+        advanceUntilIdle()
+        var validationError: String? = null
+        vm.addDomain(DomainListType.ALLOWLIST, "whatsapp.net") { validationError = it }
+        advanceUntilIdle()
+
+        assertEquals(null, validationError)
+        assertTrue(vm.uiState.value.allowlist.first { it.id == "whatsapp.net" }.active)
+        assertEquals(listOf("whatsapp.net" to true), repo.domainActivePatches)
+        vm.dispose()
+    }
+
     private class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var initialPrivacy = PrivacyConfig.EMPTY
         var initialSettings = SettingsConfig.EMPTY
+        var initialAllowlist = emptyList<DomainRule>()
         val securityPatches = mutableListOf<Map<String, Boolean>>()
         val settingsPatches = mutableListOf<Pair<String, Boolean>>()
         val tldUpdates = mutableListOf<Pair<String, Boolean>>()
+        val domainActivePatches = mutableListOf<Pair<String, Boolean>>()
         val securityDelayByProfile = mutableMapOf<String, Long>()
         var failNextSecurityPatch = false
         var failingBlocklistId: String? = null
@@ -356,9 +383,12 @@ class MainViewModelTest {
         override suspend fun setParentalService(apiKey: String, profileId: String, serviceId: String, active: Boolean) = Unit
         override suspend fun setParentalCategory(apiKey: String, profileId: String, categoryId: String, active: Boolean) = Unit
         override suspend fun patchRecreation(apiKey: String, profileId: String, recreation: RecreationConfig) = Unit
-        override suspend fun getDomainList(apiKey: String, profileId: String, type: DomainListType) = emptyList<DomainRule>()
+        override suspend fun getDomainList(apiKey: String, profileId: String, type: DomainListType) =
+            if (type == DomainListType.ALLOWLIST) initialAllowlist else emptyList()
         override suspend fun addDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) = Unit
-        override suspend fun patchDomainActive(apiKey: String, profileId: String, type: DomainListType, domain: String, active: Boolean) = Unit
+        override suspend fun patchDomainActive(apiKey: String, profileId: String, type: DomainListType, domain: String, active: Boolean) {
+            domainActivePatches.add(domain to active)
+        }
         override suspend fun deleteDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) = Unit
         override suspend fun getSettings(apiKey: String, profileId: String) = initialSettings
         override suspend fun patchSettingsKey(apiKey: String, profileId: String, key: String, value: Boolean) {

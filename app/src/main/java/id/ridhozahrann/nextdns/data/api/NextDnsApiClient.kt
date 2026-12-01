@@ -119,7 +119,7 @@ class NextDnsApiClient(
             try {
                 executeJson(apiKey, "POST", "/profiles/$p/security/tlds", body)
             } catch (e: NextDnsException) {
-                if (e.statusCode == 400 && e.errorCode == "duplicate") return
+                if (e.errorCode == "duplicate") return
                 throw e
             }
         } else {
@@ -161,11 +161,16 @@ class NextDnsApiClient(
             try {
                 executeJson(apiKey, "POST", "/profiles/$p/privacy/blocklists", body)
             } catch (e: NextDnsException) {
-                if (e.statusCode == 400 && e.errorCode == "duplicate") return
+                if (e.errorCode == "duplicate") return
                 throw e
             }
         } else {
-            executeJson(apiKey, "DELETE", "/profiles/$p/privacy/blocklists/$b")
+            try {
+                executeJson(apiKey, "DELETE", "/profiles/$p/privacy/blocklists/$b")
+            } catch (e: NextDnsException) {
+                if (e.statusCode == 404) return
+                throw e
+            }
         }
     }
 
@@ -182,11 +187,16 @@ class NextDnsApiClient(
             try {
                 executeJson(apiKey, "POST", "/profiles/$p/privacy/natives", body)
             } catch (e: NextDnsException) {
-                if (e.statusCode == 400 && e.errorCode == "duplicate") return
+                if (e.errorCode == "duplicate") return
                 throw e
             }
         } else {
-            executeJson(apiKey, "DELETE", "/profiles/$p/privacy/natives/$n")
+            try {
+                executeJson(apiKey, "DELETE", "/profiles/$p/privacy/natives/$n")
+            } catch (e: NextDnsException) {
+                if (e.statusCode == 404) return
+                throw e
+            }
         }
     }
 
@@ -241,7 +251,7 @@ class NextDnsApiClient(
             try {
                 executeJson(apiKey, "POST", "/profiles/$p/parentalControl/$subPath", postBody)
             } catch (e: NextDnsException) {
-                if (e.statusCode == 400) {
+                if (e.statusCode == 400 || (e.statusCode == 200 && e.errorCode == "duplicate")) {
                     val patchBody = buildJsonObject { put("active", true) }
                     executeJson(
                         apiKey,
@@ -254,7 +264,12 @@ class NextDnsApiClient(
                 }
             }
         } else {
-            executeJson(apiKey, "DELETE", "/profiles/$p/parentalControl/$subPath/$encodedItem")
+            try {
+                executeJson(apiKey, "DELETE", "/profiles/$p/parentalControl/$subPath/$encodedItem")
+            } catch (e: NextDnsException) {
+                if (e.statusCode == 404) return
+                throw e
+            }
         }
     }
 
@@ -305,12 +320,20 @@ class NextDnsApiClient(
             put("id", domain)
             put("active", true)
         }
-        executeJson(
-            apiKey,
-            "POST",
-            "/profiles/${encodeSegment(profileId)}/${type.endpointSegment}",
-            body,
-        )
+        try {
+            executeJson(
+                apiKey,
+                "POST",
+                "/profiles/${encodeSegment(profileId)}/${type.endpointSegment}",
+                body,
+            )
+        } catch (e: NextDnsException) {
+            if (e.errorCode == "duplicate") {
+                patchDomainActive(apiKey, profileId, type, domain, true)
+                return
+            }
+            throw e
+        }
     }
 
     override suspend fun patchDomainActive(
@@ -335,11 +358,16 @@ class NextDnsApiClient(
         type: DomainListType,
         domain: String,
     ) {
-        executeJson(
-            apiKey,
-            "DELETE",
-            "/profiles/${encodeSegment(profileId)}/${type.endpointSegment}/${encodeSegment(domain)}",
-        )
+        try {
+            executeJson(
+                apiKey,
+                "DELETE",
+                "/profiles/${encodeSegment(profileId)}/${type.endpointSegment}/${encodeSegment(domain)}",
+            )
+        } catch (e: NextDnsException) {
+            if (e.statusCode == 404) return
+            throw e
+        }
     }
 
     override suspend fun getSettings(apiKey: String, profileId: String): SettingsConfig {
@@ -515,7 +543,7 @@ class NextDnsApiClient(
                         if (statusCode == 204 || rawBody.isNullOrBlank()) {
                             return@withContext null
                         }
-                        return@withContext runCatching {
+                        val parsed = runCatching {
                             json.parseToJsonElement(rawBody)
                         }.getOrElse {
                             throw NextDnsException(
@@ -524,6 +552,11 @@ class NextDnsApiClient(
                                 cause = it,
                             )
                         }
+                        val errors = (parsed as? JsonObject)?.get("errors") as? JsonArray
+                        if (errors != null && errors.isNotEmpty()) {
+                            throw NextDnsException.fromResponse(statusCode, rawBody)
+                        }
+                        return@withContext parsed
                     }
 
                     val err = NextDnsException.fromResponse(statusCode, rawBody)

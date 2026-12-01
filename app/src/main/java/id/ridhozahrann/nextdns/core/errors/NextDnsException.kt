@@ -70,9 +70,12 @@ class NextDnsException(
             if (code == "listLimitExceeded") {
                 return "Batas maksimum 5.000 domain pada daftar telah tercapai."
             }
+            if (code == "duplicate") {
+                return "Item tersebut sudah terdaftar di profil NextDNS."
+            }
             return when (statusCode) {
-                400 -> if (!detail.isNullOrBlank()) {
-                    "Permintaan tidak valid ($detail). Periksa input Anda."
+                200, 400 -> if (!detail.isNullOrBlank()) {
+                    "Permintaan ditolak NextDNS ($detail). Periksa input Anda."
                 } else {
                     "Data yang dikirim tidak valid. Periksa kembali format isian."
                 }

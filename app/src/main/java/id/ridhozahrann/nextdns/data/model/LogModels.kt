@@ -3,7 +3,6 @@ package id.ridhozahrann.nextdns.data.model
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.intOrNull
 
 enum class LogStatusFilter(val apiValue: String?, val label: String) {
     ALL(null, "Semua"),
@@ -94,18 +93,18 @@ data class LogsPage(
 
 data class TopDomainStat(
     val domain: String,
-    val queries: Int,
+    val queries: Long,
 )
 
 data class AnalyticsStatusSummary(
-    val totalQueries: Int = 0,
-    val blockedQueries: Int = 0,
-    val allowedQueries: Int = 0,
-    val defaultQueries: Int = 0,
+    val totalQueries: Long = 0L,
+    val blockedQueries: Long = 0L,
+    val allowedQueries: Long = 0L,
+    val defaultQueries: Long = 0L,
     val topBlockedDomains: List<TopDomainStat> = emptyList(),
 ) {
     val blockedPercent: Int
-        get() = if (totalQueries == 0) 0 else ((blockedQueries * 100.0) / totalQueries).toInt()
+        get() = if (totalQueries == 0L) 0 else ((blockedQueries * 100.0) / totalQueries).toInt()
 
     companion object {
         val EMPTY = AnalyticsStatusSummary()
@@ -114,15 +113,15 @@ data class AnalyticsStatusSummary(
             statusArray: JsonArray,
             topBlockedArray: JsonArray? = null,
         ): AnalyticsStatusSummary {
-            var total = 0
-            var blocked = 0
-            var allowed = 0
-            var defaultCount = 0
+            var total = 0L
+            var blocked = 0L
+            var allowed = 0L
+            var defaultCount = 0L
 
             for (item in statusArray) {
                 val obj = item as? JsonObject ?: continue
                 val status = (obj["status"] as? JsonPrimitive)?.content?.lowercase() ?: ""
-                val count = (obj["queries"] as? JsonPrimitive)?.intOrNull ?: 0
+                val count = (obj["queries"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
                 total += count
                 when (status) {
                     "blocked" -> blocked += count
@@ -137,7 +136,7 @@ data class AnalyticsStatusSummary(
                 val domain = (obj["domain"] as? JsonPrimitive)?.content
                     ?: (obj["root"] as? JsonPrimitive)?.content
                     ?: return@forEach
-                val queries = (obj["queries"] as? JsonPrimitive)?.intOrNull ?: 0
+                val queries = (obj["queries"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
                 topBlocked.add(TopDomainStat(domain = domain, queries = queries))
             }
 

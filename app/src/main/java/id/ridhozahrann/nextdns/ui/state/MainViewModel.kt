@@ -252,6 +252,7 @@ class MainViewModel(
                 logs = emptyList(),
                 nextCursor = null,
                 analytics = AnalyticsStatusSummary.EMPTY,
+                isApplyingGuidePreset = false,
             )
         }
         loadAllForActiveProfile()
@@ -742,6 +743,8 @@ class MainViewModel(
     fun applySafePreset() {
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
+        debouncer.cancelAll()
+        pendingBaselines.clear()
         val prevSec = _uiState.value.security
         val prevPriv = _uiState.value.privacy
         val prevPar = _uiState.value.parentalControl
@@ -1171,6 +1174,8 @@ class MainViewModel(
     ) {
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
+        debouncer.cancelAll()
+        pendingBaselines.clear()
         val state = _uiState.value
         val guide = state.yokoffingGuide
 
@@ -1329,11 +1334,14 @@ class MainViewModel(
                                 prevPriv = prevPriv,
                                 prevPar = prevPar,
                                 prevSet = prevSet,
+                                prevAllow = prevAllow,
                                 changedSecKeys = securityUpdates.keys,
                                 changedPrivKeys = privacyUpdates.keys,
                                 changedParKeys = parentalUpdates.keys,
                                 changedSetKeys = settingsUpdates.keys,
                                 addedTlds = tldsToAdd,
+                                addedAllowDomains = allowToAdd,
+                                activatedAllowDomains = allowToActivate,
                                 prevLogLocation = if (targetLogLocation != null) prevSet.logLocation else null,
                             )
                         },
@@ -1380,11 +1388,14 @@ class MainViewModel(
         prevPriv: PrivacyConfig,
         prevPar: ParentalControlConfig,
         prevSet: SettingsConfig,
+        prevAllow: List<DomainRule>,
         changedSecKeys: Set<String>,
         changedPrivKeys: Set<String>,
         changedParKeys: Set<String>,
         changedSetKeys: Set<String>,
         addedTlds: List<String>,
+        addedAllowDomains: List<String>,
+        activatedAllowDomains: List<String>,
         prevLogLocation: String?,
     ) {
         val apiKey = currentApiKey ?: return
@@ -1404,6 +1415,7 @@ class MainViewModel(
                 privacy = prevPriv,
                 parentalControl = prevPar,
                 settings = prevSet,
+                allowlist = prevAllow,
                 isApplyingGuidePreset = true,
             )
         }
@@ -1421,6 +1433,12 @@ class MainViewModel(
                 for (id in blToEnable) repository.setBlocklistEnabled(apiKey, profileId, id, true)
                 for (id in blToDisable) repository.setBlocklistEnabled(apiKey, profileId, id, false)
                 for (tld in addedTlds) repository.setTldBlocked(apiKey, profileId, tld, false)
+                for (domain in addedAllowDomains) {
+                    repository.deleteDomain(apiKey, profileId, DomainListType.ALLOWLIST, domain)
+                }
+                for (domain in activatedAllowDomains) {
+                    repository.patchDomainActive(apiKey, profileId, DomainListType.ALLOWLIST, domain, false)
+                }
 
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isApplyingGuidePreset = false) }
@@ -1457,7 +1475,29 @@ class MainViewModel(
         val profileId = _uiState.value.activeProfile?.id ?: return
 
         val existing = domainListFor(type)
-        if (existing.any { it.id.equals(domain, ignoreCase = true) }) {
+        val existingRule = existing.firstOrNull { it.id.equals(domain, ignoreCase = true) }
+        if (existingRule != null) {
+            if (!existingRule.active && active) {
+                // Re-activate paused domain instead of rejecting as duplicate
+                applyDomainActiveInMemory(type, existingRule.id, true)
+                markSaving()
+                scope.launch {
+                    try {
+                        repository.patchDomainActive(apiKey, profileId, type, existingRule.id, true)
+                        if (!isCurrentProfile(profileId)) return@launch
+                        markSaved()
+                        _events.tryEmit(UiEvent.ShowSnackbar("${existingRule.id} diaktifkan kembali di ${type.label}"))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        if (!isCurrentProfile(profileId)) return@launch
+                        applyDomainActiveInMemory(type, existingRule.id, false)
+                        markError()
+                        _events.tryEmit(UiEvent.ShowSnackbar("Gagal mengaktifkan kembali ${existingRule.id}"))
+                    }
+                }
+                return
+            }
             onDuplicateError("$domain sudah ada di ${type.label}.")
             return
         }
