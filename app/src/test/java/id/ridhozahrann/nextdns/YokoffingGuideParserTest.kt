@@ -1,0 +1,143 @@
+package id.ridhozahrann.nextdns
+
+import id.ridhozahrann.nextdns.data.guide.YokoffingMarkdownParser
+import id.ridhozahrann.nextdns.data.guide.YokoffingTier
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class YokoffingGuideParserTest {
+
+    @Test
+    fun `parses bundled yokoffing README fallback accurately`() {
+        val candidatePaths = listOf(
+            File("src/main/assets/yokoffing_readme_fallback.md"),
+            File("app/src/main/assets/yokoffing_readme_fallback.md"),
+        )
+        val file = candidatePaths.firstOrNull { it.exists() }
+            ?: error("yokoffing_readme_fallback.md not found from ${File(".").absolutePath}")
+
+        val guide = YokoffingMarkdownParser.parse(file.readText())
+
+        assertTrue("Expected >= 20 parsed toggles, got ${guide.toggles.size}", guide.toggles.size >= 20)
+
+        fun toggleByApiKey(section: String, apiKey: String) =
+            guide.toggles.firstOrNull { it.section == section && it.apiKey == apiKey }
+
+        // Security key recommendations
+        assertEquals(true, toggleByApiKey("security", "threatIntelligenceFeeds")?.recommended)
+        assertEquals(false, toggleByApiKey("security", "aiThreatDetection")?.recommended)
+        assertEquals(false, toggleByApiKey("security", "googleSafeBrowsing")?.recommended)
+        val nrd = toggleByApiKey("security", "nrd")
+        assertNotNull(nrd)
+        assertEquals(true, nrd?.targetValueFor(YokoffingTier.RECOMMENDED))
+        assertEquals(false, nrd?.targetValueFor(YokoffingTier.SET_AND_FORGET))
+        assertEquals(true, toggleByApiKey("security", "ddns")?.recommended)
+        assertEquals(true, toggleByApiKey("security", "dnsRebinding")?.recommended)
+        assertEquals(false, toggleByApiKey("security", "cryptojacking")?.recommended)
+        assertEquals(true, toggleByApiKey("security", "parking")?.recommended)
+        assertEquals(true, toggleByApiKey("security", "csam")?.recommended)
+
+        // Privacy key recommendations
+        assertEquals(false, toggleByApiKey("privacy", "disguisedTrackers")?.recommended)
+        assertEquals(true, toggleByApiKey("privacy", "allowAffiliate")?.recommended)
+
+        // Parental Control
+        assertEquals(false, toggleByApiKey("parentalControl", "youtubeRestrictedMode")?.recommended)
+        assertEquals(false, toggleByApiKey("parentalControl", "blockBypass")?.recommended)
+
+        // Settings
+        assertEquals("ch", guide.recommendedLogLocation)
+        assertEquals(false, toggleByApiKey("settings", "blockPage.enabled")?.recommended)
+        assertEquals(true, toggleByApiKey("settings", "performance.ecs")?.recommended)
+        assertEquals(true, toggleByApiKey("settings", "performance.cacheBoost")?.recommended)
+        assertEquals(false, toggleByApiKey("settings", "performance.cnameFlattening")?.recommended)
+        assertEquals(false, toggleByApiKey("settings", "web3")?.recommended)
+
+        // Blocklist tiers
+        assertEquals(
+            listOf("hagezi-multi-normal", "oisd"),
+            guide.blocklistPlanFor(YokoffingTier.SET_AND_FORGET).recommendedBlocklistIds,
+        )
+        assertEquals(
+            listOf("hagezi-multi-pro"),
+            guide.blocklistPlanFor(YokoffingTier.RECOMMENDED).recommendedBlocklistIds,
+        )
+        assertEquals(
+            listOf("hagezi-multi-pro-plus"),
+            guide.blocklistPlanFor(YokoffingTier.STRICT).recommendedBlocklistIds,
+        )
+
+        // 24 TLDs without leading dot
+        assertEquals(24, guide.recommendedTlds.size)
+        assertTrue("autos" in guide.recommendedTlds)
+        assertTrue("voto" in guide.recommendedTlds)
+        assertTrue(guide.recommendedTlds.none { it.startsWith(".") })
+
+        // Native brands
+        assertTrue("apple" in guide.recommendedNativeBrands)
+        assertTrue("lg" in guide.recommendedNativeBrands)
+
+        // Denylist packs split iCloud Private Relay primary vs extra caution
+        assertTrue(guide.denylistPacks.size >= 2)
+        val primaryRelay = guide.denylistPacks.first { !it.isCaution }
+        assertEquals(listOf("mask.icloud.com"), primaryRelay.domains)
+        val extraRelay = guide.denylistPacks.first { it.isCaution }
+        assertTrue("apple-relay.cloudflare.com" in extraRelay.domains)
+
+        // Allowlist essential nextdns.io + troubleshooting packs
+        val nextdnsPack = guide.allowlistPacks.firstOrNull { it.isEssential }
+        assertNotNull(nextdnsPack)
+        assertEquals(listOf("nextdns.io"), nextdnsPack?.domains)
+
+        val paramountPack = guide.allowlistPacks.firstOrNull { it.title.contains("Paramount", ignoreCase = true) }
+        assertNotNull(paramountPack)
+        assertTrue("summerhamster.com" in paramountPack!!.domains)
+    }
+
+    @Test
+    fun `dynamically reflects upstream recommendation flips and brand new GitHub toggles`() {
+        val updatedReadme = """
+            # Security :police_officer:
+
+            ## Google Safe Browsing
+            ![Enabled](https://raw.githubusercontent.com/yokoffing/NextDNS-Config/main/icons/enabled.svg) Enable Google Safe Browsing
+
+            ## Quantum DNS Shield
+            > [!TIP]
+            > Protects against future quantum spoofing attacks.
+
+            ![Enabled](https://raw.githubusercontent.com/yokoffing/NextDNS-Config/main/icons/enabled.svg) Enable Quantum DNS Shield
+
+            # Settings :gear:
+
+            ## Logs
+            **Storage location** → European Union
+        """.trimIndent()
+
+        val guide = YokoffingMarkdownParser.parse(updatedReadme)
+
+        val gsb = guide.toggles.first { it.apiKey == "googleSafeBrowsing" }
+        assertTrue("Flipped upstream recommendation must be reflected live", gsb.recommended)
+
+        val newItem = guide.toggles.firstOrNull { it.heading == "Quantum DNS Shield" }
+        assertNotNull("Brand-new GitHub heading must be surfaced automatically", newItem)
+        assertTrue(newItem!!.isNewFromGitHub)
+        assertTrue(newItem.recommended)
+        assertTrue(newItem.rationale.contains("quantum spoofing", ignoreCase = true))
+
+        // Without live API key it stays web-only; once NextDNS exposes key it resolves automatically
+        assertNull(newItem.resolveApiKey(setOf("threatIntelligenceFeeds", "nrd")))
+        assertEquals(
+            "quantumDnsShield",
+            newItem.resolveApiKey(setOf("threatIntelligenceFeeds", "quantumDnsShield")),
+        )
+
+        // Log location updated dynamically
+        assertEquals("eu", guide.recommendedLogLocation)
+    }
+}

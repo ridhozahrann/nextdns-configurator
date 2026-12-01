@@ -17,6 +17,7 @@ Aplikasi Android native ringan berbasis **Kotlin + Jetpack Compose (Material Des
   3. *Bundled Catalog* — metadata terpisah di [`app/src/main/assets/features_catalog.json`](app/src/main/assets/features_catalog.json).
 - **Modul Lengkap:**
   - **Perlindungan:** Security, Privacy (Blocklists & Native Tracking Protection), Parental Control (SafeSearch, YouTube Restricted Mode, Block Bypass, Kategori, Layanan/Aplikasi, Recreation Time).
+  - **Panduan (Yokoffing Config):** Checklist interaktif berbasis [yokoffing/NextDNS-Config](https://github.com/yokoffing/NextDNS-Config) dengan sinkronisasi otomatis dari GitHub (`ETag` + cache lokal + fallback offline), pilihan 3 tier (*Set & Forget*, *Disarankan*, *Ketat PRO++*), toggle per-item, paket 24 TLD berisiko, serta paket cepat Denylist/Allowlist dengan 1-tap apply dan Undo.
   - **Daftar (Denylist & Allowlist):** Tambah dengan validasi domain, cari instan, toggle `active` tanpa menghapus item, dan hapus dengan Undo.
   - **Log & Analitik:** Ringkasan total/diblokir/normal, Top Blocked Domains, filter status, pencarian domain, pagination cursor, serta aksi cepat Allowlist/Denylist dari entri log.
   - **Setelan:** Info & salin hostname Private DNS (`<profile-id>.dns.nextdns.io`), retensi & lokasi log, Block Page, Performance, Web3 (`BETA`), tema Material You (Dynamic Color), dan kelola API Key.

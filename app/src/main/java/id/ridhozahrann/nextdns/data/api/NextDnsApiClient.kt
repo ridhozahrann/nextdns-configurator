@@ -38,6 +38,7 @@ interface NextDnsRepository {
 
     suspend fun getSecurity(apiKey: String, profileId: String): SecurityConfig
     suspend fun patchSecurity(apiKey: String, profileId: String, updates: Map<String, Boolean>)
+    suspend fun setTldBlocked(apiKey: String, profileId: String, tld: String, blocked: Boolean)
 
     suspend fun getPrivacy(apiKey: String, profileId: String): PrivacyConfig
     suspend fun patchPrivacy(apiKey: String, profileId: String, updates: Map<String, Boolean>)
@@ -101,6 +102,34 @@ class NextDnsApiClient(
             updates.forEach { (k, v) -> put(k, v) }
         }
         executeJson(apiKey, "PATCH", "/profiles/${encodeSegment(profileId)}/security", body)
+    }
+
+    override suspend fun setTldBlocked(
+        apiKey: String,
+        profileId: String,
+        tld: String,
+        blocked: Boolean,
+    ) {
+        val normalized = tld.trim().lowercase().removePrefix(".")
+        if (normalized.isEmpty()) return
+        val p = encodeSegment(profileId)
+        val t = encodeSegment(normalized)
+        if (blocked) {
+            val body = buildJsonObject { put("id", normalized) }
+            try {
+                executeJson(apiKey, "POST", "/profiles/$p/security/tlds", body)
+            } catch (e: NextDnsException) {
+                if (e.statusCode == 400 && e.errorCode == "duplicate") return
+                throw e
+            }
+        } else {
+            try {
+                executeJson(apiKey, "DELETE", "/profiles/$p/security/tlds/$t")
+            } catch (e: NextDnsException) {
+                if (e.statusCode == 404) return
+                throw e
+            }
+        }
     }
 
     override suspend fun getPrivacy(apiKey: String, profileId: String): PrivacyConfig {

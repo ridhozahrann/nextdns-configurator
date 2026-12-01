@@ -1,0 +1,778 @@
+package id.ridhozahrann.nextdns.data.guide
+
+import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
+import id.ridhozahrann.nextdns.core.util.validateDomain
+import id.ridhozahrann.nextdns.data.model.DomainListType
+import java.util.Locale
+
+/**
+ * Pure-Kotlin defensive Markdown parser for https://github.com/yokoffing/NextDNS-Config/blob/main/README.md
+ *
+ * Designed to stay resilient to upstream updates:
+ * - Reads live ![Enabled]/![Disabled] icons so recommendation flips take effect immediately.
+ * - Extracts live TLD lists, log storage location, native brand lists, Denylist & Allowlist domain packs.
+ * - Automatically surfaces newly added GitHub headings even before the app ships an update.
+ */
+object YokoffingMarkdownParser {
+
+    private data class KnownToggleSpec(
+        val id: String,
+        val section: String,
+        val apiKey: String?,
+        val candidateApiKeys: List<String> = emptyList(),
+        val headingAliases: Set<String>,
+        val title: String,
+        val rationale: String,
+        val defaultSetAndForgetOverride: Boolean? = null,
+        val isOptional: Boolean = false,
+    )
+
+    private val knownToggleSpecs = listOf(
+        // Security
+        KnownToggleSpec(
+            id = "sec_tif",
+            section = "security",
+            apiKey = "threatIntelligenceFeeds",
+            headingAliases = setOf("threat intelligence feeds"),
+            title = "Threat Intelligence Feeds",
+            rationale = "Lapisan keamanan dasar untuk memblokir malware dan situs penipuan secara otomatis.",
+        ),
+        KnownToggleSpec(
+            id = "sec_ai",
+            section = "security",
+            apiKey = "aiThreatDetection",
+            headingAliases = setOf("ai-driven threat detection", "ai threat detection"),
+            title = "AI-Driven Threat Detection",
+            rationale = "Yokoffing menyarankan nonaktif karena berpotensi memicu salah blokir (false positive).",
+        ),
+        KnownToggleSpec(
+            id = "sec_gsb",
+            section = "security",
+            apiKey = "googleSafeBrowsing",
+            headingAliases = setOf("google safe browsing"),
+            title = "Google Safe Browsing",
+            rationale = "Tidak dirancang untuk pemblokiran tingkat DNS; dapat menandai domain CNAME sah sebagai penipuan dan lama diperbaiki.",
+        ),
+        KnownToggleSpec(
+            id = "sec_nrd",
+            section = "security",
+            apiKey = "nrd",
+            headingAliases = setOf("newly registered domains (nrds)", "newly registered domains"),
+            title = "Newly Registered Domains (NRD)",
+            rationale = "Efektif mencegah phishing baru (<30 hari). Matikan jika ingin konfigurasi benar-benar 'set-and-forget'.",
+            defaultSetAndForgetOverride = false,
+            isOptional = true,
+        ),
+        KnownToggleSpec(
+            id = "sec_nad",
+            section = "security",
+            apiKey = null,
+            candidateApiKeys = listOf("nad", "newlyActiveDomains", "newlyActive"),
+            headingAliases = setOf("newly active domains"),
+            title = "Newly Active Domains",
+            rationale = "Cenderung memblokir situs sah bertrafik rendah (false positive).",
+        ),
+        KnownToggleSpec(
+            id = "sec_free_hosting",
+            section = "security",
+            apiKey = null,
+            candidateApiKeys = listOf("freeHosting", "freeHostingDomains"),
+            headingAliases = setOf("free hosting domains"),
+            title = "Free Hosting Domains",
+            rationale = "Dibiarkan nonaktif agar tidak memblokir proyek atau situs sah di layanan hosting gratis.",
+        ),
+        KnownToggleSpec(
+            id = "sec_ddns",
+            section = "security",
+            apiKey = "ddns",
+            headingAliases = setOf("dynamic dns hostnames", "dynamic dns"),
+            title = "Dynamic DNS (DDNS)",
+            rationale = "Memblokir hostname DDNS gratis yang sering disalahgunakan; situs resmi penyedia DDNS tetap dapat diakses.",
+        ),
+        KnownToggleSpec(
+            id = "sec_tunneling",
+            section = "security",
+            apiKey = null,
+            candidateApiKeys = listOf("tunnelingEndpoints", "tunneling", "dnsTunneling"),
+            headingAliases = setOf("tunneling endpoints"),
+            title = "Tunneling Endpoints",
+            rationale = "Memblokir endpoint tunnel berisiko. Perhatian: dapat memengaruhi alur kerja developer atau akses server rumah jarak jauh.",
+            isOptional = true,
+        ),
+        KnownToggleSpec(
+            id = "sec_residential_hosting",
+            section = "security",
+            apiKey = null,
+            candidateApiKeys = listOf("residentialHosting", "residential"),
+            headingAliases = setOf("residential hosting"),
+            title = "Residential Hosting",
+            rationale = "Dibiarkan nonaktif secara default menurut panduan Yokoffing.",
+        ),
+        KnownToggleSpec(
+            id = "sec_untrusted_certs",
+            section = "security",
+            apiKey = null,
+            candidateApiKeys = listOf("untrustedCertificates", "untrustedCerts"),
+            headingAliases = setOf("untrusted certificates"),
+            title = "Untrusted Certificates",
+            rationale = "Validasi sertifikat umumnya sudah ditangani langsung oleh browser.",
+        ),
+        KnownToggleSpec(
+            id = "sec_data_drop",
+            section = "security",
+            apiKey = null,
+            candidateApiKeys = listOf("dataDropServices", "dataDrop"),
+            headingAliases = setOf("data drop services"),
+            title = "Data Drop Services",
+            rationale = "Dibiarkan nonaktif agar layanan berbagi berkas/paste sah tidak ikut terblokir.",
+        ),
+        KnownToggleSpec(
+            id = "sec_dns_payload",
+            section = "security",
+            apiKey = null,
+            candidateApiKeys = listOf("dnsPayloadDelivery", "payloadDelivery"),
+            headingAliases = setOf("dns payload delivery"),
+            title = "Disrupt DNS Payload Delivery",
+            rationale = "Mengganggu pengiriman muatan berbahaya melalui kueri DNS.",
+        ),
+        KnownToggleSpec(
+            id = "sec_rebinding",
+            section = "security",
+            apiKey = "dnsRebinding",
+            headingAliases = setOf("local network addresses", "dns rebinding protection", "dns rebinding"),
+            title = "DNS Rebinding / Local Network",
+            rationale = "Mencegah situs luar mengakses perangkat jaringan lokal (router, NAS, printer) lewat DNS.",
+        ),
+        KnownToggleSpec(
+            id = "sec_cryptojacking",
+            section = "security",
+            apiKey = "cryptojacking",
+            headingAliases = setOf("cryptocurrency mining", "cryptojacking protection", "cryptojacking"),
+            title = "Cryptojacking Protection",
+            rationale = "Nonaktif jika sudah memakai blocklist HaGeZi (sudah tercakup). Biarkan aktif jika memakai blocklist lain.",
+            isOptional = true,
+        ),
+        KnownToggleSpec(
+            id = "sec_decentralized_web",
+            section = "security",
+            apiKey = null,
+            candidateApiKeys = listOf("decentralizedWebGateways", "web3Gateways"),
+            headingAliases = setOf("decentralized web gateways"),
+            title = "Decentralized Web Gateways",
+            rationale = "Memblokir gateway web terdesentralisasi (seperti IPFS publik) yang sering dimanfaatkan untuk phishing.",
+        ),
+        KnownToggleSpec(
+            id = "sec_parking",
+            section = "security",
+            apiKey = "parking",
+            headingAliases = setOf("parked domains"),
+            title = "Parked Domains",
+            rationale = "Memblokir domain kosong yang hanya menampilkan halaman iklan dan pelacak.",
+        ),
+        KnownToggleSpec(
+            id = "sec_high_risk_tlds",
+            section = "security",
+            apiKey = null,
+            candidateApiKeys = listOf("highRiskTlds", "highRiskTld"),
+            headingAliases = setOf("high-risk tlds"),
+            title = "High-Risk TLDs",
+            rationale = "Dibiarkan nonaktif untuk set-and-forget agar tidak memblokir domain sah secara berlebihan.",
+            isOptional = true,
+        ),
+        KnownToggleSpec(
+            id = "sec_dga",
+            section = "security",
+            apiKey = "dga",
+            headingAliases = setOf("domain generation algorithms", "domain generation algorithms (dga)"),
+            title = "Domain Generation Algorithms (DGA)",
+            rationale = "Memblokir domain acak milik malware. (Catatan: NextDNS menandai field DGA terpisah sebagai deprecated pada API baru.)",
+        ),
+        KnownToggleSpec(
+            id = "sec_csam",
+            section = "security",
+            apiKey = "csam",
+            headingAliases = setOf("block child sexual abuse material", "child sexual abuse material", "csam"),
+            title = "Blokir Konten CSAM",
+            rationale = "Selalu disarankan aktif untuk memblokir konten ilegal CSAM tanpa risiko salah blokir.",
+        ),
+
+        // Privacy
+        KnownToggleSpec(
+            id = "priv_rotating_ads",
+            section = "privacy",
+            apiKey = null,
+            candidateApiKeys = listOf("rotatingAdDomains", "blockRotatingAdDomains", "rotatingAds"),
+            headingAliases = setOf("block rotating ad domains", "rotating ad domains"),
+            title = "Block Rotating Ad Domains",
+            rationale = "Memblokir domain iklan yang terus berubah-ubah untuk menghindari filter biasa.",
+        ),
+        KnownToggleSpec(
+            id = "priv_disguised",
+            section = "privacy",
+            apiKey = "disguisedTrackers",
+            headingAliases = setOf("block disguised third-party trackers", "disguised third-party trackers"),
+            title = "Disguised Third-Party Trackers",
+            rationale = "Yokoffing menyarankan nonaktif karena dapat memblokir domain referral meski Allow Tracking Links aktif, sementara NextDNS sudah memblokir CNAME secara default.",
+        ),
+        KnownToggleSpec(
+            id = "priv_affiliate",
+            section = "privacy",
+            apiKey = "allowAffiliate",
+            headingAliases = setOf("allow tracking links", "allow affiliate & tracking links"),
+            title = "Allow Affiliate & Tracking Links",
+            rationale = "Disarankan aktif agar tautan di email/promo tidak rusak. NextDNS menyembunyikan IP Anda otomatis lewat TCP proxying.",
+        ),
+
+        // Parental Control
+        KnownToggleSpec(
+            id = "par_yt",
+            section = "parentalControl",
+            apiKey = "youtubeRestrictedMode",
+            headingAliases = setOf("youtube restricted mode"),
+            title = "YouTube Restricted Mode",
+            rationale = "Nonaktif untuk profil umum agar video edukasi/komentar tidak tersembunyi (aktifkan hanya di profil anak).",
+            isOptional = true,
+        ),
+        KnownToggleSpec(
+            id = "par_bypass",
+            section = "parentalControl",
+            apiKey = "blockBypass",
+            headingAliases = setOf("block bypass methods"),
+            title = "Block Bypass Methods",
+            rationale = "Nonaktif karena sering menyebabkan gangguan tak terduga pada VPN, Private Relay, dan fitur keamanan browser.",
+        ),
+
+        // Settings
+        KnownToggleSpec(
+            id = "set_blockpage",
+            section = "settings",
+            apiKey = "blockPage.enabled",
+            headingAliases = setOf("block page"),
+            title = "Block Page",
+            rationale = "Yokoffing menyarankan nonaktif karena bisa mematahkan PayPal 2FA, Teams, aplikasi perbankan, dan navigasi HTTPS jika tanpa NextDNS Root CA.",
+        ),
+        KnownToggleSpec(
+            id = "set_ecs",
+            section = "settings",
+            apiKey = "performance.ecs",
+            headingAliases = setOf("anonymized edns client subnet"),
+            title = "Anonymized EDNS Client Subnet",
+            rationale = "Aktifkan untuk mendapatkan rute server CDN terdekat dan tercepat tanpa mengekspos IP lengkap Anda.",
+        ),
+        KnownToggleSpec(
+            id = "set_cacheboost",
+            section = "settings",
+            apiKey = "performance.cacheBoost",
+            headingAliases = setOf("cache boost"),
+            title = "Cache Boost",
+            rationale = "Mempercepat resolusi DNS dan menghemat kuota kueri bulanan NextDNS.",
+        ),
+        KnownToggleSpec(
+            id = "set_cname_flattening",
+            section = "settings",
+            apiKey = "performance.cnameFlattening",
+            headingAliases = setOf("cname flattening"),
+            title = "CNAME Flattening",
+            rationale = "Disarankan nonaktif karena berpotensi mengganggu Yahoo Mail dan menimbulkan konflik dengan beberapa blocklist.",
+        ),
+        KnownToggleSpec(
+            id = "set_bypass_age",
+            section = "settings",
+            apiKey = null,
+            candidateApiKeys = listOf("bypassAgeVerification", "ageVerification", "bypassAge"),
+            headingAliases = setOf("bypass age verification"),
+            title = "Bypass Age Verification",
+            rationale = "Direkomendasikan aktif oleh panduan Yokoffing terbaru.",
+        ),
+        KnownToggleSpec(
+            id = "set_web3",
+            section = "settings",
+            apiKey = "web3",
+            headingAliases = setOf("web3"),
+            title = "Dukungan Domain Web3",
+            rationale = "Biarkan nonaktif kecuali Anda rutin mengakses domain berbasis kripto/Web3.",
+        ),
+    )
+
+    private val nativeBrandMap = mapOf(
+        "windows" to "windows",
+        "apple" to "apple",
+        "samsung" to "samsung",
+        "xiaomi" to "xiaomi",
+        "huawei" to "huawei",
+        "amazon alexa" to "alexa",
+        "alexa" to "alexa",
+        "roku" to "roku",
+        "sonos" to "sonos",
+        "lg" to "lg",
+    )
+
+    private val htmlTagRegex = Regex("<[^>]+>")
+    private val markdownLinkRegex = Regex("\\[([^\\]]+)]\\([^)]+\\)")
+    private val emojiShortcodeRegex = Regex(":[a-z0-9_+-]+:")
+    private val whitespaceRegex = Regex("\\s+")
+    private val enabledBadgeRegex = Regex("!\\[enabled]\\([^)]*\\)|icons/enabled\\.svg", RegexOption.IGNORE_CASE)
+    private val disabledBadgeRegex = Regex("!\\[disabled]\\([^)]*\\)|icons/disabled\\.svg", RegexOption.IGNORE_CASE)
+    private val h1Regex = Regex("^#\\s+(.+)$")
+    private val h2Regex = Regex("^##\\s+(.+)$")
+    private val h3Regex = Regex("^###\\s+(.+)$")
+    private val tldLineRegex = Regex("^\\.([a-z0-9-]{2,24})$")
+    private val parentheticalSuffixRegex = Regex("\\s*\\([^)]*\\)\\s*$")
+
+    fun parse(
+        markdown: String,
+        source: GuideSource = GuideSource.BUNDLED,
+        lastSyncedAtMillis: Long? = null,
+        etag: String? = null,
+    ): YokoffingGuideData {
+        val sections = splitTopLevelSections(markdown)
+
+        val toggles = mutableListOf<YokoffingToggleItem>()
+        val seenIds = mutableSetOf<String>()
+        var recommendedTlds = emptyList<String>()
+        var recommendedNativeBrands = emptyList<String>()
+        var recommendedLogLocation: String? = "ch"
+        val blocklistTiers = linkedMapOf<YokoffingTier, YokoffingBlocklistTierPlan>()
+
+        // Parse toggle sections: Security, Privacy, Parental Control, Settings
+        val toggleSectionMap = listOf(
+            "security" to sections["security"],
+            "privacy" to sections["privacy"],
+            "parentalControl" to sections["parentalControl"],
+            "settings" to sections["settings"],
+        )
+
+        for ((sectionKey, sectionBody) in toggleSectionMap) {
+            if (sectionBody.isNullOrBlank()) continue
+            val subSections = splitH2SubSections(sectionBody)
+            for ((rawHeading, body) in subSections) {
+                val cleanHeading = cleanHeadingText(rawHeading)
+                val normHeading = cleanHeading.lowercase(Locale.ROOT)
+
+                if (sectionKey == "security" && normHeading.contains("top-level domains")) {
+                    val parsed = parseTlds(body)
+                    if (parsed.isNotEmpty()) recommendedTlds = parsed
+                    continue
+                }
+                if (sectionKey == "privacy" && normHeading.startsWith("blocklists")) {
+                    parseBlocklistTiers(body, blocklistTiers)
+                    continue
+                }
+                if (sectionKey == "privacy" && normHeading.startsWith("native tracking protection")) {
+                    val parsed = parseNativeBrands(body)
+                    if (parsed.isNotEmpty()) recommendedNativeBrands = parsed
+                    continue
+                }
+                if (sectionKey == "settings" && normHeading == "logs") {
+                    recommendedLogLocation = parseLogLocation(body) ?: recommendedLogLocation
+                    continue
+                }
+
+                val recommendedState = detectEnabledState(body) ?: continue
+                val matchedSpec = findSpec(sectionKey, normHeading)
+                val hasSetAndForgetSkip = body.contains("set-and-forget", ignoreCase = true) &&
+                    (body.contains("disable this setting", ignoreCase = true) ||
+                        body.contains("skip this step", ignoreCase = true))
+
+                if (matchedSpec != null) {
+                    if (seenIds.add(matchedSpec.id)) {
+                        val setAndForget = when {
+                            matchedSpec.defaultSetAndForgetOverride != null -> matchedSpec.defaultSetAndForgetOverride
+                            hasSetAndForgetSkip -> false
+                            else -> null
+                        }
+                        toggles += YokoffingToggleItem(
+                            id = matchedSpec.id,
+                            section = sectionKey,
+                            apiKey = matchedSpec.apiKey,
+                            candidateApiKeys = matchedSpec.candidateApiKeys,
+                            heading = cleanHeading,
+                            title = matchedSpec.title,
+                            recommended = recommendedState,
+                            setAndForgetOverride = setAndForget,
+                            rationale = matchedSpec.rationale,
+                            isOptional = matchedSpec.isOptional || hasSetAndForgetSkip,
+                            isNewFromGitHub = false,
+                        )
+                    }
+                } else {
+                    val dynamicId = "gh_${sectionKey}_${YokoffingToggleItem.normalizeMatchToken(cleanHeading)}"
+                    if (seenIds.add(dynamicId)) {
+                        val extractedNote = extractBestCalloutOrNote(body)
+                            ?: "Rekomendasi baru dari repo GitHub Yokoffing (${if (recommendedState) "Aktifkan" else "Nonaktifkan"})."
+                        toggles += YokoffingToggleItem(
+                            id = dynamicId,
+                            section = sectionKey,
+                            apiKey = null,
+                            candidateApiKeys = emptyList(),
+                            heading = cleanHeading,
+                            title = cleanHeading,
+                            recommended = recommendedState,
+                            setAndForgetOverride = if (hasSetAndForgetSkip) false else null,
+                            rationale = extractedNote,
+                            isOptional = hasSetAndForgetSkip,
+                            isNewFromGitHub = true,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Ensure all 3 tiers always exist even if upstream table formatting changes
+        YokoffingTier.entries.forEach { tier ->
+            blocklistTiers.putIfAbsent(tier, YokoffingGuideData.defaultBlocklistPlan(tier))
+        }
+
+        val denylistPacks = sections["denylist"]?.let {
+            parseDomainPacks(it, DomainListType.DENYLIST)
+        }.orEmpty()
+
+        val allowlistPacks = sections["allowlist"]?.let {
+            parseDomainPacks(it, DomainListType.ALLOWLIST)
+        }.orEmpty()
+
+        return YokoffingGuideData(
+            toggles = toggles,
+            blocklistTiers = blocklistTiers,
+            recommendedNativeBrands = recommendedNativeBrands.ifEmpty {
+                listOf("windows", "apple", "samsung", "xiaomi", "huawei", "alexa", "roku", "sonos", "lg")
+            },
+            recommendedTlds = recommendedTlds,
+            recommendedLogLocation = recommendedLogLocation,
+            denylistPacks = denylistPacks,
+            allowlistPacks = allowlistPacks,
+            source = source,
+            lastSyncedAtMillis = lastSyncedAtMillis,
+            etag = etag,
+        )
+    }
+
+    private fun splitTopLevelSections(markdown: String): Map<String, String> {
+        val result = linkedMapOf<String, StringBuilder>()
+        var currentKey: String? = null
+        var inCodeBlock = false
+
+        for (rawLine in markdown.lineSequence()) {
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("```")) {
+                inCodeBlock = !inCodeBlock
+            }
+            if (!inCodeBlock) {
+                val h1Match = h1Regex.matchEntire(trimmed)
+                if (h1Match != null) {
+                    val clean = cleanHeadingText(h1Match.groupValues[1]).lowercase(Locale.ROOT)
+                    currentKey = when {
+                        clean.startsWith("security") -> "security"
+                        clean.startsWith("privacy") -> "privacy"
+                        clean.startsWith("parental control") -> "parentalControl"
+                        clean.startsWith("denylist") -> "denylist"
+                        clean.startsWith("allowlist") -> "allowlist"
+                        clean.startsWith("settings") -> "settings"
+                        else -> null // Stop at FAQ, Mentions, Guidelines, etc.
+                    }
+                    if (currentKey != null) {
+                        result.getOrPut(currentKey) { StringBuilder() }
+                    }
+                    continue
+                }
+            }
+            if (currentKey != null) {
+                result[currentKey]?.appendLine(rawLine)
+            }
+        }
+        return result.mapValues { it.value.toString() }
+    }
+
+    private fun splitH2SubSections(sectionMarkdown: String): List<Pair<String, String>> {
+        val items = mutableListOf<Pair<String, StringBuilder>>()
+        var inCodeBlock = false
+
+        for (rawLine in sectionMarkdown.lineSequence()) {
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("```")) {
+                inCodeBlock = !inCodeBlock
+            }
+            if (!inCodeBlock) {
+                val match = h2Regex.matchEntire(trimmed)
+                if (match != null) {
+                    items += match.groupValues[1] to StringBuilder()
+                    continue
+                }
+            }
+            items.lastOrNull()?.second?.appendLine(rawLine)
+        }
+        return items.map { it.first to it.second.toString() }
+    }
+
+    private fun detectEnabledState(body: String): Boolean? {
+        val hasEnabled = enabledBadgeRegex.containsMatchIn(body)
+        val hasDisabled = disabledBadgeRegex.containsMatchIn(body)
+        return when {
+            hasEnabled && !hasDisabled -> true
+            hasDisabled && !hasEnabled -> false
+            else -> null
+        }
+    }
+
+    private fun findSpec(section: String, normalizedHeading: String): KnownToggleSpec? {
+        return knownToggleSpecs.firstOrNull { spec ->
+            spec.section == section && spec.headingAliases.any { alias ->
+                normalizedHeading == alias || normalizedHeading.startsWith(alias)
+            }
+        }
+    }
+
+    private fun parseTlds(body: String): List<String> {
+        val tlds = linkedSetOf<String>()
+        for (line in body.lineSequence()) {
+            val token = line.trim().lowercase(Locale.ROOT)
+            val match = tldLineRegex.matchEntire(token)
+            if (match != null) {
+                tlds += match.groupValues[1]
+            }
+        }
+        return tlds.toList()
+    }
+
+    private fun parseNativeBrands(body: String): List<String> {
+        val brands = linkedSetOf<String>()
+        for (line in body.lineSequence()) {
+            val cleaned = line.trim().lowercase(Locale.ROOT)
+            nativeBrandMap[cleaned]?.let { brands += it }
+        }
+        return brands.toList()
+    }
+
+    private fun parseLogLocation(body: String): String? {
+        val lower = body.lowercase(Locale.ROOT)
+        return when {
+            lower.contains("switzerland") -> "ch"
+            lower.contains("european union") || lower.contains("europe") -> "eu"
+            lower.contains("united kingdom") -> "gb"
+            lower.contains("united states") -> "us"
+            else -> null
+        }
+    }
+
+    private fun parseBlocklistTiers(
+        body: String,
+        out: MutableMap<YokoffingTier, YokoffingBlocklistTierPlan>,
+    ) {
+        val removeDefault = body.contains("remove", ignoreCase = true) &&
+            body.contains("nextdns-recommended", ignoreCase = true)
+
+        for (line in body.lineSequence()) {
+            val trimmed = line.trim()
+            if (!trimmed.startsWith("|")) continue
+            val lower = trimmed.lowercase(Locale.ROOT)
+            when {
+                lower.contains("pro++") -> {
+                    out[YokoffingTier.STRICT] = YokoffingGuideData.defaultBlocklistPlan(YokoffingTier.STRICT)
+                        .copy(removeNextDnsRecommended = removeDefault)
+                }
+                lower.contains("**pro**") || (lower.contains("multi") && lower.contains("pro") && !lower.contains("pro++")) -> {
+                    out[YokoffingTier.RECOMMENDED] = YokoffingGuideData.defaultBlocklistPlan(YokoffingTier.RECOMMENDED)
+                        .copy(removeNextDnsRecommended = removeDefault)
+                }
+                lower.contains("normal") -> {
+                    val lists = buildList {
+                        add("hagezi-multi-normal")
+                        if (lower.contains("oisd")) add("oisd")
+                    }
+                    out[YokoffingTier.SET_AND_FORGET] = YokoffingGuideData.defaultBlocklistPlan(YokoffingTier.SET_AND_FORGET)
+                        .copy(
+                            recommendedBlocklistIds = lists,
+                            removeNextDnsRecommended = removeDefault,
+                        )
+                }
+            }
+        }
+    }
+
+    private fun parseDomainPacks(
+        sectionMarkdown: String,
+        listType: DomainListType,
+    ): List<YokoffingDomainPack> {
+        val groups = mutableListOf<Pair<String, StringBuilder>>()
+        for (rawLine in sectionMarkdown.lineSequence()) {
+            val match = h3Regex.matchEntire(rawLine.trim())
+            if (match != null) {
+                groups += match.groupValues[1] to StringBuilder()
+            } else {
+                groups.lastOrNull()?.second?.appendLine(rawLine)
+            }
+        }
+
+        val packs = mutableListOf<YokoffingDomainPack>()
+        for ((rawTitle, bodyBuilder) in groups) {
+            val title = cleanHeadingText(rawTitle)
+            if (title.isBlank()) continue
+            val body = bodyBuilder.toString()
+
+            // Split into primary and caution sub-blocks if a [!CAUTION] appears after domains
+            val primaryDomains = linkedSetOf<String>()
+            val cautionDomains = linkedSetOf<String>()
+            var seenCautionAfterDomain = false
+            var hasCautionAnywhere = false
+
+            for (rawLine in body.lineSequence()) {
+                val trimmed = rawLine.trim()
+                if (trimmed.contains("[!CAUTION]", ignoreCase = true) ||
+                    trimmed.contains(":warning:", ignoreCase = true)
+                ) {
+                    hasCautionAnywhere = true
+                    if (primaryDomains.isNotEmpty()) {
+                        seenCautionAfterDomain = true
+                    }
+                    continue
+                }
+
+                // Domain entries in yokoffing README are indented with tab (sometimes preceded by spaces) or >=4 spaces
+                val leadingWhitespace = rawLine.takeWhile { it == ' ' || it == '\t' }
+                val isIndented = leadingWhitespace.contains('\t') || leadingWhitespace.length >= 4
+                if (!isIndented) continue
+
+                val candidate = trimmed
+                    .replace(parentheticalSuffixRegex, "")
+                    .trim()
+                if (candidate.isEmpty() || candidate.startsWith("<") || candidate.startsWith("#")) continue
+
+                val normalized = normalizeDomainInput(candidate)
+                if (validateDomain(normalized) == null) {
+                    if (seenCautionAfterDomain) {
+                        cautionDomains += normalized
+                    } else {
+                        primaryDomains += normalized
+                    }
+                }
+            }
+
+            val slug = YokoffingToggleItem.normalizeMatchToken(title).ifEmpty { "pack_${packs.size}" }
+            val prefix = if (listType == DomainListType.DENYLIST) "deny" else "allow"
+
+            if (primaryDomains.isNotEmpty()) {
+                val isNextDnsEssential = listType == DomainListType.ALLOWLIST &&
+                    primaryDomains.any { it == "nextdns.io" }
+                val desc = buildPackDescription(
+                    title = title,
+                    listType = listType,
+                    isEssential = isNextDnsEssential,
+                    isExtraCaution = false,
+                    body = body,
+                )
+                packs += YokoffingDomainPack(
+                    id = "${prefix}_$slug",
+                    listType = listType,
+                    title = if (cautionDomains.isNotEmpty()) "$title (Utama)" else title,
+                    description = desc,
+                    domains = primaryDomains.toList(),
+                    isEssential = isNextDnsEssential,
+                    isCaution = hasCautionAnywhere && cautionDomains.isEmpty(),
+                )
+            }
+
+            if (cautionDomains.isNotEmpty()) {
+                packs += YokoffingDomainPack(
+                    id = "${prefix}_${slug}_extra",
+                    listType = listType,
+                    title = "$title (Ketat / Ekstra)",
+                    description = "Domain tambahan bersifat agresif — hanya untuk profil sangat ketat (dapat memengaruhi pemuatan gambar eksternal di Apple Mail).",
+                    domains = cautionDomains.toList(),
+                    isEssential = false,
+                    isCaution = true,
+                )
+            }
+        }
+        return packs
+    }
+
+    private fun buildPackDescription(
+        title: String,
+        listType: DomainListType,
+        isEssential: Boolean,
+        isExtraCaution: Boolean,
+        body: String,
+    ): String {
+        if (isEssential) {
+            return "Sangat disarankan di Allowlist agar akses ke NextDNS tidak pernah ikut terblokir oleh blocklist pihak ketiga."
+        }
+        if (title.contains("iCloud Private Relay", ignoreCase = true) && !isExtraCaution) {
+            return "Mencegah iCloud Private Relay melewati konfigurasi NextDNS di perangkat Apple."
+        }
+        val note = extractBestCalloutOrNote(body)
+        if (!note.isNullOrBlank()) return note
+        return if (listType == DomainListType.DENYLIST) {
+            "Paket domain Denylist dari panduan Yokoffing untuk $title."
+        } else {
+            "Aktifkan bila fitur $title terganggu oleh blocklist ketat."
+        }
+    }
+
+    private fun extractBestCalloutOrNote(body: String): String? {
+        val calloutLines = mutableListOf<String>()
+        var insideCallout = false
+        for (line in body.lineSequence()) {
+            val trimmed = line.trim()
+            if (trimmed.startsWith(">")) {
+                val stripped = trimmed.removePrefix(">").trim()
+                if (stripped.startsWith("[!")) {
+                    insideCallout = true
+                    continue
+                }
+                if (insideCallout && stripped.isNotEmpty()) {
+                    calloutLines += stripped
+                }
+            } else if (insideCallout && calloutLines.isNotEmpty()) {
+                break
+            }
+        }
+        if (calloutLines.isNotEmpty()) {
+            return cleanInlineMarkdown(calloutLines.joinToString(" ")).take(240)
+        }
+
+        // Otherwise take first short plain prose sentence (ignoring badges/tags/links-only)
+        for (line in body.lineSequence()) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty() ||
+                trimmed.startsWith("!") ||
+                trimmed.startsWith("<") ||
+                trimmed.startsWith(">") ||
+                trimmed.startsWith("#") ||
+                trimmed.startsWith("|") ||
+                trimmed.startsWith("```") ||
+                line.startsWith("\t") ||
+                line.startsWith("    ")
+            ) {
+                continue
+            }
+            val cleaned = cleanInlineMarkdown(trimmed)
+            if (cleaned.length >= 16) {
+                return cleaned.take(220)
+            }
+        }
+        return null
+    }
+
+    internal fun cleanHeadingText(raw: String): String {
+        return raw
+            .replace(htmlTagRegex, " ")
+            .replace(markdownLinkRegex, "$1")
+            .replace(emojiShortcodeRegex, " ")
+            .replace(Regex("\\b\\d+\\b(?=\\s*$)"), "") // trailing footnote numbers left from <sup>1</sup>
+            .replace(Regex("\\s+\\d+(?:\\s+\\d+)*$"), "")
+            .replace(whitespaceRegex, " ")
+            .trim()
+    }
+
+    private fun cleanInlineMarkdown(raw: String): String {
+        return raw
+            .replace(htmlTagRegex, " ")
+            .replace(markdownLinkRegex, "$1")
+            .replace(emojiShortcodeRegex, "")
+            .replace("**", "")
+            .replace("*", "")
+            .replace("`", "")
+            .replace(whitespaceRegex, " ")
+            .trim()
+    }
+}

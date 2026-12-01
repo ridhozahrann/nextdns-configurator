@@ -372,8 +372,24 @@
     {
       "id": "hagezi-multi-normal",
       "name": "HaGeZi Multi NORMAL",
-      "description": "Gabungan daftar blokir iklan, pelacak, dan telemetri yang terawat baik.",
+      "description": "Gabungan daftar blokir iklan, pelacak, dan telemetri yang terawat baik (cocok untuk set-and-forget).",
       "impact": "Risiko mengganggu aplikasi normal: rendah.",
+      "isBeta": false,
+      "confirmOnEnable": false
+    },
+    {
+      "id": "hagezi-multi-pro",
+      "name": "HaGeZi Multi PRO",
+      "description": "Daftar blokir iklan, pelacak, telemetri, dan badware yang lebih luas — pilihan utama rekomendasi Yokoffing.",
+      "impact": "Risiko mengganggu aplikasi normal: rendah hingga sedang.",
+      "isBeta": false,
+      "confirmOnEnable": false
+    },
+    {
+      "id": "hagezi-multi-pro-plus",
+      "name": "HaGeZi Multi PRO++",
+      "description": "Versi lebih agresif dari HaGeZi Multi untuk pemblokiran pelacak dan iklan lebih ketat.",
+      "impact": "Perhatian: beberapa situs atau aplikasi mungkin sesekali perlu ditambahkan ke Allowlist.",
       "isBeta": false,
       "confirmOnEnable": false
     },
@@ -472,6 +488,14 @@
       "name": "Roku",
       "description": "Memblokir iklan layar utama dan pelacakan pada perangkat streaming Roku.",
       "impact": "Aman untuk streaming, iklan antarmuka Roku hilang.",
+      "isBeta": false,
+      "confirmOnEnable": false
+    },
+    {
+      "id": "lg",
+      "name": "LG (Smart TV / webOS)",
+      "description": "Memblokir telemetri dan iklan layar utama pada Smart TV LG.",
+      "impact": "Aman untuk pemutaran streaming dan penggunaan harian TV LG.",
       "isBeta": false,
       "confirmOnEnable": false
     }
