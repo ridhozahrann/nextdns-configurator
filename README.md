@@ -21,7 +21,7 @@ Download the latest release APK (~1.6 MB R8-minified, Android 8.0+ / API 26+) on
   3. *Bundled Catalog* — UI metadata is decoupled in [`app/src/main/assets/features_catalog.json`](app/src/main/assets/features_catalog.json).
 - **Five Core Modules:**
   - **Protection:** Security, Privacy (Blocklists & Native Tracking Protection), and Parental Control (SafeSearch, YouTube Restricted Mode, Block Bypass, Content Categories, Services/Apps, Recreation Time).
-  - **Guide (Yokoffing Presets & Checklist):** Built-in presets and interactive configuration checklist referenced from [`yokoffing/NextDNS-Config`](https://github.com/yokoffing/NextDNS-Config) (details below).
+  - **Community Presets & Checklist (Home):** Built-in presets and interactive configuration checklist with selectable GitHub reference guides from [`yokoffing/NextDNS-Config`](https://github.com/yokoffing/NextDNS-Config) and [`khanh0209q/NextDNS-Config-Set-And-Forget`](https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget) (details below).
   - **Lists (Denylist & Allowlist):** Domain format validation, instant search, per-domain `active` toggle without deleting entries, and delete with Undo.
   - **Logs & Analytics:** Query summary stats, top blocked domains, status filters, domain search, cursor pagination, and quick Allowlist/Denylist actions from log entries.
   - **Settings:** One-tap copy & Android Private DNS shortcut (`<profile-id>.dns.nextdns.io`), log retention/location controls, Block Page, Performance tweaks, Web3 (`BETA`), Material You Dynamic Color (Android 12+), and encrypted API key management.
