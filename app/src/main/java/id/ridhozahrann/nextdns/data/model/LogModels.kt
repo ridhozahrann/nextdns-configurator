@@ -45,23 +45,38 @@ data class DnsLogEntry(
     val deviceName: String? = null,
     val reasons: List<String> = emptyList(),
     val reasonDetails: List<LogReason> = emptyList(),
+    val encrypted: Boolean? = null,
+    val matched: String? = null,
+    val tracker: String? = null,
+    val queryType: String? = null,
+    val dnssec: Boolean? = null,
+    val client: String? = null,
 ) {
     val isBlocked: Boolean get() = status.equals("blocked", ignoreCase = true)
     val isAllowed: Boolean get() = status.equals("allowed", ignoreCase = true)
+    val isError: Boolean get() = status.equals("error", ignoreCase = true)
+    val isRewritten: Boolean get() = status.equals("rewritten", ignoreCase = true)
+    val isRelayed: Boolean get() = status.equals("relayed", ignoreCase = true)
 
     fun effectiveReasonDetails(): List<LogReason> =
         if (reasonDetails.isNotEmpty()) reasonDetails else reasons.map { LogReason(id = it, name = it) }
 
     companion object {
         fun fromJsonObject(obj: JsonObject): DnsLogEntry {
+            fun str(key: String): String? =
+                (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+
+            fun bool(key: String): Boolean? =
+                (obj[key] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+
             val (deviceId, deviceName) = when (val rawDevice = obj["device"]) {
                 is JsonObject -> {
-                    val id = (rawDevice["id"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
-                    val name = (rawDevice["name"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: id
+                    val id = (rawDevice["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                    val name = (rawDevice["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() } ?: id
                     id to name
                 }
                 is JsonPrimitive -> {
-                    val text = rawDevice.content.takeIf { it.isNotBlank() }
+                    val text = rawDevice.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
                     null to text
                 }
                 else -> null to null
@@ -73,15 +88,15 @@ data class DnsLogEntry(
             rawReasons?.forEach { item ->
                 when (item) {
                     is JsonPrimitive -> {
-                        val content = item.content.trim()
+                        val content = item.takeIf { it.isString }?.content?.trim().orEmpty()
                         if (content.isNotBlank()) {
                             reasons.add(content)
                             details.add(LogReason(id = content, name = content))
                         }
                     }
                     is JsonObject -> {
-                        val rawId = (item["id"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
-                        val rawName = (item["name"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                        val rawId = (item["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                        val rawName = (item["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
                         val display = rawName ?: rawId
                         val resolvedId = rawId ?: rawName
                         if (!display.isNullOrBlank() && !resolvedId.isNullOrBlank()) {
@@ -94,16 +109,22 @@ data class DnsLogEntry(
             }
 
             return DnsLogEntry(
-                domain = (obj["domain"] as? JsonPrimitive)?.content ?: "-",
-                status = (obj["status"] as? JsonPrimitive)?.content ?: "default",
-                timestamp = (obj["timestamp"] as? JsonPrimitive)?.content,
-                root = (obj["root"] as? JsonPrimitive)?.content,
-                protocol = (obj["protocol"] as? JsonPrimitive)?.content,
-                clientIp = (obj["clientIp"] as? JsonPrimitive)?.content,
+                domain = str("domain") ?: "-",
+                status = str("status") ?: "default",
+                timestamp = str("timestamp"),
+                root = str("root"),
+                protocol = str("protocol"),
+                clientIp = str("clientIp"),
                 deviceId = deviceId,
                 deviceName = deviceName,
                 reasons = reasons,
                 reasonDetails = details,
+                encrypted = bool("encrypted"),
+                matched = str("matched"),
+                tracker = str("tracker"),
+                queryType = str("type"),
+                dnssec = bool("dnssec"),
+                client = str("client"),
             )
         }
     }

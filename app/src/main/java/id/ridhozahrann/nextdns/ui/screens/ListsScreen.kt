@@ -508,7 +508,11 @@ private fun AddDomainDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val clientError = validateDomain(rawInput, isEnglish)
+                    val clientError = validateDomain(
+                        input = rawInput,
+                        isEnglish = isEnglish,
+                        allowBareTld = (listType == DomainListType.DENYLIST),
+                    )
                     if (clientError != null) {
                         errorMessage = clientError
                     } else {

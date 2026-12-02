@@ -1,5 +1,6 @@
 package id.ridhozahrann.nextdns.core.util
 
+import java.net.IDN
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.time.Instant
@@ -48,7 +49,9 @@ fun formatUnknownApiKey(rawKey: String): String {
 }
 
 /**
- * Cleans domain input (trims whitespace, removes accidental scheme/path/trailing dot).
+ * Cleans domain input per official NextDNS domain-list rules:
+ * trims whitespace, removes scheme/path/query/port, strips leading `*.` wildcards and dots,
+ * and converts IDNs to Punycode ASCII lowercase.
  */
 fun normalizeDomainInput(input: String): String {
     var value = input.trim().lowercase(Locale.ROOT)
@@ -57,21 +60,32 @@ fun normalizeDomainInput(input: String): String {
     } else if (value.startsWith("http://")) {
         value = value.removePrefix("http://")
     }
-    val slashIdx = value.indexOf('/')
-    if (slashIdx != -1) {
-        value = value.substring(0, slashIdx)
+    val cutIdx = value.indexOfAny(charArrayOf('/', '?', '#', ':'))
+    if (cutIdx != -1) {
+        value = value.substring(0, cutIdx)
     }
-    if (value.endsWith('.')) {
-        value = value.dropLast(1)
+    if (value.startsWith("*.")) {
+        value = value.removePrefix("*.")
+    }
+    value = value.trim('.')
+    if (value.isNotEmpty() && value.any { it.code > 127 }) {
+        value = runCatching {
+            IDN.toASCII(value, IDN.ALLOW_UNASSIGNED).lowercase(Locale.ROOT)
+        }.getOrDefault(value)
     }
     return value
 }
 
 /**
  * Validates domain format for Denylist / Allowlist.
+ * NextDNS matches subdomains automatically, and Denylist additionally accepts bare TLDs (e.g. `zip`).
  * Returns a localized error message if invalid, or `null` when valid.
  */
-fun validateDomain(input: String, isEnglish: Boolean = false): String? {
+fun validateDomain(
+    input: String,
+    isEnglish: Boolean = false,
+    allowBareTld: Boolean = false,
+): String? {
     val domain = normalizeDomainInput(input)
     if (domain.isEmpty()) {
         return if (isEnglish) "Domain name cannot be empty." else "Nama domain tidak boleh kosong."
@@ -90,15 +104,21 @@ fun validateDomain(input: String, isEnglish: Boolean = false): String? {
             "Nama domain tidak boleh mengandung spasi."
         }
     }
-    val checkTarget = if (domain.startsWith("*.")) domain.removePrefix("*.") else domain
-    if (!checkTarget.contains('.')) {
+    if (!domain.contains('.')) {
+        if (allowBareTld &&
+            domain.length in 2..63 &&
+            labelRegex.matches(domain) &&
+            !digitsOnlyRegex.matches(domain)
+        ) {
+            return null
+        }
         return if (isEnglish) {
             "Enter a full domain, for example example.com."
         } else {
             "Masukkan domain lengkap, misalnya example.com."
         }
     }
-    val labels = checkTarget.split('.')
+    val labels = domain.split('.')
     for (label in labels) {
         if (label.isEmpty() || !labelRegex.matches(label)) {
             return if (isEnglish) {
@@ -179,6 +199,7 @@ fun formatRetentionLabel(seconds: Int?, isEnglish: Boolean = false): String = wh
     604800 -> if (isEnglish) "7 Days" else "7 Hari"
     2592000 -> if (isEnglish) "30 Days" else "30 Hari"
     7776000 -> if (isEnglish) "90 Days (3 Months)" else "90 Hari (3 Bulan)"
+    15552000 -> if (isEnglish) "6 Months" else "6 Bulan"
     31536000 -> if (isEnglish) "1 Year" else "1 Tahun"
     63072000 -> if (isEnglish) "2 Years" else "2 Tahun"
     null -> if (isEnglish) "Default" else "Bawaan"

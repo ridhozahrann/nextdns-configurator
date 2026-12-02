@@ -2,7 +2,11 @@ package id.ridhozahrann.nextdns
 
 import id.ridhozahrann.nextdns.core.errors.NextDnsException
 import id.ridhozahrann.nextdns.data.api.NextDnsApiClient
+import id.ridhozahrann.nextdns.data.model.AnalyticsRange
 import id.ridhozahrann.nextdns.data.model.DomainListType
+import id.ridhozahrann.nextdns.data.model.ProfileRole
+import id.ridhozahrann.nextdns.data.model.RecreationConfig
+import id.ridhozahrann.nextdns.data.model.RecreationWindow
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -112,7 +116,7 @@ class NextDnsApiClientTest {
     }
 
     @Test
-    fun `setParentalService falls back to PATCH when POST returns 400`() = runTest {
+    fun `setParentalService falls back to PATCH preserving active and recreation`() = runTest {
         server.enqueue(
             MockResponse()
                 .setResponseCode(400)
@@ -120,16 +124,17 @@ class NextDnsApiClientTest {
         )
         server.enqueue(MockResponse().setResponseCode(204))
 
-        client.setParentalService("key", "abc123", "tiktok", true)
+        client.setParentalService("key", "abc123", "tiktok", active = true, recreation = true)
 
         val postReq = server.takeRequest()
         assertEquals("POST", postReq.method)
         assertEquals("/profiles/abc123/parentalControl/services", postReq.path)
+        assertEquals("""{"id":"tiktok","active":true,"recreation":true}""", postReq.body.readUtf8())
 
         val patchReq = server.takeRequest()
         assertEquals("PATCH", patchReq.method)
         assertEquals("/profiles/abc123/parentalControl/services/tiktok", patchReq.path)
-        assertEquals("""{"active":true}""", patchReq.body.readUtf8())
+        assertEquals("""{"active":true,"recreation":true}""", patchReq.body.readUtf8())
     }
 
     @Test
@@ -276,14 +281,107 @@ class NextDnsApiClientTest {
     }
 
     @Test
-    fun `patchLogMetadata sends JSON null when location is cleared`() = runTest {
+    fun `patchLogMetadata validates location, skips blank or gb, and supports 6-month retention`() = runTest {
         server.enqueue(MockResponse().setResponseCode(204))
 
+        client.patchLogMetadata("key", "abc123", retention = 15552000, location = "ch")
         client.patchLogMetadata("key", "abc123", location = "")
+        client.patchLogMetadata("key", "abc123", location = "gb")
 
+        assertEquals(1, server.requestCount)
         val req = server.takeRequest()
         assertEquals("PATCH", req.method)
         assertEquals("/profiles/abc123/settings/logs", req.path)
-        assertEquals("""{"location":null}""", req.body.readUtf8())
+        assertEquals("""{"retention":15552000,"location":"ch"}""", req.body.readUtf8())
+    }
+
+    @Test
+    fun `getProfileFull loads all profile sections in a single request and clearLogs sends DELETE`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """{
+                        "data": {
+                            "id": "abc123",
+                            "name": null,
+                            "role": "editor",
+                            "security": { "threatIntelligenceFeeds": true },
+                            "privacy": { "rotatingAdDomains": true, "blocklists": [{"id":"oisd","active":true}] },
+                            "parentalControl": { "safeSearch": true, "services": [{"id":"tiktok","active":true,"recreation":true}] },
+                            "denylist": [{ "id": "zip", "active": true }],
+                            "allowlist": [{ "id": "nextdns.io", "active": true }],
+                            "settings": { "csam": true, "bav": true, "logs": { "retention": 15552000, "location": "eu" } }
+                        }
+                    }""",
+                ),
+        )
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        val full = client.getProfileFull("key", "abc123", locale = "en")!!
+        val getReq = server.takeRequest()
+        assertEquals("/profiles/abc123?locale=en", getReq.path)
+        assertTrue(full.security.valueFor("threatIntelligenceFeeds"))
+        assertTrue(full.privacy.valueFor("rotatingAdDomains"))
+        assertEquals(setOf("oisd"), full.privacy.activeBlocklistIds)
+        assertTrue(full.parentalControl.serviceRecreation["tiktok"] == true)
+        assertTrue(full.settings.valueFor("csam"))
+        assertTrue(full.settings.valueFor("bav"))
+        assertEquals(15552000, full.settings.logRetention)
+        assertEquals("eu", full.settings.logLocation)
+        assertEquals("zip", full.denylist.first().id)
+
+        client.clearLogs("key", "abc123")
+        val delReq = server.takeRequest()
+        assertEquals("DELETE", delReq.method)
+        assertEquals("/profiles/abc123/logs", delReq.path)
+    }
+
+    @Test
+    fun `patchRecreation normalizes times to HH_MM_SS half hours and clears empty times`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        client.patchRecreation(
+            "key",
+            "abc123",
+            RecreationConfig(
+                timezone = "Asia/Jakarta",
+                times = mapOf("monday" to RecreationWindow("16:00", "24:00")),
+            ),
+        )
+        client.patchRecreation("key", "abc123", RecreationConfig(timezone = "Asia/Jakarta", times = emptyMap()))
+
+        val setReq = server.takeRequest()
+        assertEquals("PATCH", setReq.method)
+        assertEquals(
+            """{"recreation":{"timezone":"Asia/Jakarta","times":{"monday":{"start":"16:00:00","end":"00:00:00"}}}}""",
+            setReq.body.readUtf8(),
+        )
+
+        val clearReq = server.takeRequest()
+        assertEquals("""{"recreation":{"times":{}}}""", clearReq.body.readUtf8())
+    }
+
+    @Test
+    fun `403 insufficientRole is not unauthorized while authRequired is unauthorized, and 413 maps contentTooLarge`() = runTest {
+        val roleEx = NextDnsException.fromResponse(403, """{"errors":[{"code":"insufficientRole"}]}""")
+        assertFalse(roleEx.isUnauthorized)
+        assertTrue(roleEx.localizedMessage(true).contains("role", ignoreCase = true))
+
+        val authEx = NextDnsException.fromResponse(403, """{"errors":[{"code":"authRequired"}]}""")
+        assertTrue(authEx.isUnauthorized)
+
+        val largeEx = NextDnsException.fromResponse(413, """{"errors":[{"code":"contentTooLarge"}]}""")
+        assertEquals(413, largeEx.statusCode)
+        assertTrue(largeEx.localizedMessage(true).contains("1 MiB"))
+
+        // Verify detailed analytics passes locale and clock alignment for series
+        repeat(8) {
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"data":[]}"""))
+        }
+        client.getDetailedAnalytics("key", "abc123", AnalyticsRange.LAST_24H, locale = "id")
+        val paths = List(8) { server.takeRequest().path!! }
+        assertTrue(paths.any { it.contains("status;series") && it.contains("alignment=clock") && it.contains("partials=end") && it.contains("locale=id") })
     }
 }

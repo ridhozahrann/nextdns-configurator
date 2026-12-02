@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.LogStatusFilter
+import id.ridhozahrann.nextdns.data.model.ProfileRole
 import id.ridhozahrann.nextdns.ui.components.ProfileSwitcherSheet
 import id.ridhozahrann.nextdns.ui.components.SyncStatusBanner
 import id.ridhozahrann.nextdns.ui.state.AppUiState
@@ -207,6 +210,33 @@ fun HomeShell(
         ) {
             SyncStatusBanner(syncStatus = state.syncStatus)
 
+            if (state.activeProfile?.role == ProfileRole.VIEWER) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = strings.readOnlyProfileBanner,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+            }
+
             Box(modifier = Modifier.weight(1f)) {
                 Crossfade(
                     targetState = selectedTab,
@@ -326,6 +356,7 @@ fun HomeShell(
                             onUpdateRecreationSchedule = viewModel::updateRecreationSchedule,
                             onUpdateLogRetention = viewModel::updateLogRetention,
                             onUpdateLogLocation = viewModel::updateLogLocation,
+                            onClearLogs = viewModel::clearProfileLogs,
                             onLogout = viewModel::logout,
                         )
                     }

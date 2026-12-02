@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -63,6 +64,8 @@ import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
+import java.util.Locale
+import kotlin.math.roundToInt
 
 enum class ProfileControlCategory {
     SECURITY,
@@ -96,10 +99,10 @@ private val WEEK_DAYS = listOf(
 )
 
 private val RETENTION_OPTIONS = listOf(
-    3600, 21600, 86400, 604800, 2592000, 7776000, 31536000, 63072000,
+    3600, 21600, 86400, 604800, 2592000, 7776000, 15552000, 31536000, 63072000,
 )
 
-private val LOCATION_OPTIONS = listOf("", "ch", "eu", "gb", "us")
+private val LOCATION_OPTIONS = listOf("ch", "eu", "us")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -115,6 +118,7 @@ fun ProfileControlsSheet(
     onUpdateRecreationSchedule: (dayKey: String, window: RecreationWindow?) -> Unit,
     onUpdateLogRetention: (Int) -> Unit,
     onUpdateLogLocation: (String) -> Unit,
+    onClearLogs: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
@@ -577,7 +581,7 @@ fun ProfileControlsSheet(
                                         fontWeight = FontWeight.Medium,
                                     )
                                     Text(
-                                        text = if (window != null) "${window.start} – ${window.end}" else "—",
+                                        text = window?.displayShort() ?: "—",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontFamily = FontFamily.Monospace,
                                         color = if (window != null) {
@@ -655,11 +659,70 @@ fun ProfileControlsSheet(
                             label = strings.logLocationTitle,
                             currentDisplay = formatLocationLabel(state.settings.logLocation, isEnglish),
                             options = LOCATION_OPTIONS.map { code ->
-                                code to formatLocationLabel(code.ifBlank { null }, isEnglish)
+                                code to formatLocationLabel(code, isEnglish)
                             },
-                            onSelect = onUpdateLogLocation,
+                            onSelect = { selected ->
+                                if (!selected.equals(state.settings.logLocation, ignoreCase = true)) {
+                                    pendingConfirm = PendingConfirm(
+                                        title = strings.logLocationChangeTitle,
+                                        message = strings.logLocationChangeMessage,
+                                        confirmLabel = strings.change,
+                                        isDestructive = true,
+                                        onConfirm = { onUpdateLogLocation(selected) },
+                                    )
+                                }
+                            },
                         )
                         Spacer(modifier = Modifier.height(16.dp))
+                    }
+
+                    if (state.activeProfile?.canEditSettings != false) {
+                        item {
+                            TonalGroup {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = strings.clearLogsTitle,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                        Text(
+                                            text = strings.clearLogsSubtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            pendingConfirm = PendingConfirm(
+                                                title = strings.clearLogsDialogTitle,
+                                                message = strings.clearLogsDialogMessage,
+                                                confirmLabel = strings.clearLogsConfirm,
+                                                isDestructive = true,
+                                                onConfirm = onClearLogs,
+                                            )
+                                        },
+                                    ) {
+                                        Text(
+                                            text = strings.clearLogsAction,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
                     }
 
                     val unknown = state.settings.unknownBooleanKeys(
@@ -760,15 +823,37 @@ private fun RecreationTimeDialog(
     onSave: (RecreationWindow?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var startHour by remember(current) {
-        mutableIntStateOf(current?.start?.substringBefore(":")?.toIntOrNull() ?: 16)
+    fun parseHalfHourSlot(raw: String?, fallbackSlot: Int, isEnd: Boolean): Int {
+        if (raw.isNullOrBlank()) return fallbackSlot
+        val parts = raw.trim().split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 24) ?: return fallbackSlot
+        val m = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+        if (h == 24) return if (isEnd) 48 else 0
+        val slot = ((h * 60 + m) / 30.0).roundToInt().coerceIn(0, 48)
+        return if (isEnd && slot == 0) 48 else slot.coerceIn(if (isEnd) 1 else 0, if (isEnd) 48 else 47)
     }
-    var endHour by remember(current) {
-        mutableIntStateOf(current?.end?.substringBefore(":")?.toIntOrNull() ?: 20)
-    }
-    val hasError = startHour == endHour
 
-    fun formatHour(h: Int): String = h.toString().padStart(2, '0') + ":00"
+    var startSlot by remember(current) {
+        mutableIntStateOf(parseHalfHourSlot(current?.start, fallbackSlot = 32, isEnd = false))
+    }
+    var endSlot by remember(current) {
+        mutableIntStateOf(parseHalfHourSlot(current?.end, fallbackSlot = 40, isEnd = true))
+    }
+    val hasError = (startSlot % 48) == (endSlot % 48)
+
+    fun formatDisplay(slot: Int): String {
+        val norm = slot % 48
+        val h = norm / 2
+        val m = if (norm % 2 == 0) 0 else 30
+        return String.format(Locale.ROOT, "%02d:%02d", h, m)
+    }
+
+    fun formatApi(slot: Int): String {
+        val norm = slot % 48
+        val h = norm / 2
+        val m = if (norm % 2 == 0) 0 else 30
+        return String.format(Locale.ROOT, "%02d:%02d:00", h, m)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -780,10 +865,10 @@ private fun RecreationTimeDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("${strings.recreationStartPrefix}: ${formatHour(startHour)}", fontFamily = FontFamily.Monospace)
+                    Text("${strings.recreationStartPrefix}: ${formatDisplay(startSlot)}", fontFamily = FontFamily.Monospace)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(onClick = { startHour = (startHour + 23) % 24 }) { Text("-1h") }
-                        TextButton(onClick = { startHour = (startHour + 1) % 24 }) { Text("+1h") }
+                        TextButton(onClick = { startSlot = (startSlot + 47) % 48 }) { Text("-30m") }
+                        TextButton(onClick = { startSlot = (startSlot + 1) % 48 }) { Text("+30m") }
                     }
                 }
                 Row(
@@ -791,10 +876,10 @@ private fun RecreationTimeDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("${strings.recreationEndPrefix}: ${formatHour(endHour)}", fontFamily = FontFamily.Monospace)
+                    Text("${strings.recreationEndPrefix}: ${formatDisplay(endSlot)}", fontFamily = FontFamily.Monospace)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(onClick = { endHour = (endHour + 23) % 24 }) { Text("-1h") }
-                        TextButton(onClick = { endHour = (endHour + 1) % 24 }) { Text("+1h") }
+                        TextButton(onClick = { endSlot = if (endSlot <= 1) 48 else endSlot - 1 }) { Text("-30m") }
+                        TextButton(onClick = { endSlot = if (endSlot >= 48) 1 else endSlot + 1 }) { Text("+30m") }
                     }
                 }
                 if (hasError) {
@@ -816,7 +901,7 @@ private fun RecreationTimeDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(RecreationWindow(formatHour(startHour), formatHour(endHour))) },
+                onClick = { onSave(RecreationWindow(formatApi(startSlot), formatApi(endSlot))) },
                 enabled = !hasError,
             ) {
                 Text(strings.save)

@@ -79,7 +79,7 @@ object ProfileHealthAuditor {
 
         // 1. Core Security protection
         val threatFeeds = security.valueFor("threatIntelligenceFeeds")
-        val csam = security.valueFor("csam")
+        val csam = settings.boolToggles["csam"] ?: security.valueFor("csam")
         val rebinding = security.valueFor("dnsRebinding")
 
         if (!threatFeeds) {
@@ -107,7 +107,7 @@ object ProfileHealthAuditor {
                 messageEn = "Recommended to keep enabled with zero impact on normal sites.",
                 fixLabelId = "Aktifkan",
                 fixLabelEn = "Enable",
-                fixAction = HealthFixAction.EnableToggle("security", "csam", "CSAM"),
+                fixAction = HealthFixAction.EnableToggle("settings", "csam", "CSAM"),
             )
         }
         if (threatFeeds && csam && rebinding) {

@@ -1,9 +1,12 @@
 package id.ridhozahrann.nextdns
 
 import id.ridhozahrann.nextdns.core.util.formatUnknownApiKey
+import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.LogsPage
+import id.ridhozahrann.nextdns.data.model.NextDnsProfile
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
 import id.ridhozahrann.nextdns.data.model.PrivacyConfig
+import id.ridhozahrann.nextdns.data.model.ProfileRole
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.data.model.SettingsConfig
 import kotlinx.serialization.json.Json
@@ -160,5 +163,35 @@ class DefensiveParsingTest {
         assertEquals("New Security Toggle", formatUnknownApiKey("newSecurityToggle"))
         assertEquals("Some Beta Flag", formatUnknownApiKey("some_beta_flag"))
         assertEquals("Dns Over Quic", formatUnknownApiKey("dns.over.quic"))
+    }
+
+    @Test
+    fun `profile handles null name and shared roles, and logs parse extra raw metadata`() {
+        val viewerObj = json.parseToJsonElement(
+            """{"id":"shared1","name":null,"role":"viewer","fingerprint":null}""",
+        ).jsonObject
+        val viewer = NextDnsProfile.fromJsonObject(viewerObj)
+        assertEquals("shared1", viewer.name)
+        assertEquals(ProfileRole.VIEWER, viewer.role)
+        assertFalse(viewer.isOwner)
+        assertFalse(viewer.canEditSettings)
+        assertNull(viewer.fingerprint)
+
+        val secObj = json.parseToJsonElement(
+            """{"threatIntelligenceFeeds":true,"idnHomographs":false,"typosquatting":false,"dga":false,"csam":true}""",
+        ).jsonObject
+        val sec = SecurityConfig.fromJsonObject(secObj)
+        assertTrue(sec.unknownBooleanKeys(setOf("threatIntelligenceFeeds")).isEmpty())
+
+        val logObj = json.parseToJsonElement(
+            """{"domain":"ads.example.com","status":"rewritten","encrypted":true,"type":"HTTPS","dnssec":true,"matched":"*.example.com","tracker":"doubleclick"}""",
+        ).jsonObject
+        val entry = DnsLogEntry.fromJsonObject(logObj)
+        assertTrue(entry.isRewritten)
+        assertEquals(true, entry.encrypted)
+        assertEquals("HTTPS", entry.queryType)
+        assertEquals(true, entry.dnssec)
+        assertEquals("*.example.com", entry.matched)
+        assertEquals("doubleclick", entry.tracker)
     }
 }

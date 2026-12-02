@@ -41,8 +41,12 @@ class YokoffingGuideParserTest {
         assertEquals(false, toggleByApiKey("security", "cryptojacking")?.recommended)
         assertEquals(true, toggleByApiKey("security", "parking")?.recommended)
         assertEquals(true, toggleByApiKey("security", "csam")?.recommended)
+        assertEquals(true, toggleByApiKey("security", "algorithmicallyGeneratedDomains")?.recommended)
+        assertEquals(false, toggleByApiKey("security", "newlyActiveDomains")?.recommended)
+        assertEquals(false, toggleByApiKey("security", "highRiskTlds")?.recommended)
 
         // Privacy key recommendations
+        assertEquals(true, toggleByApiKey("privacy", "rotatingAdDomains")?.recommended)
         assertEquals(false, toggleByApiKey("privacy", "disguisedTrackers")?.recommended)
         assertEquals(true, toggleByApiKey("privacy", "allowAffiliate")?.recommended)
 
@@ -56,6 +60,7 @@ class YokoffingGuideParserTest {
         assertEquals(true, toggleByApiKey("settings", "performance.ecs")?.recommended)
         assertEquals(true, toggleByApiKey("settings", "performance.cacheBoost")?.recommended)
         assertEquals(false, toggleByApiKey("settings", "performance.cnameFlattening")?.recommended)
+        assertEquals(true, toggleByApiKey("settings", "bav")?.recommended)
         assertEquals(false, toggleByApiKey("settings", "web3")?.recommended)
 
         // Blocklist tiers

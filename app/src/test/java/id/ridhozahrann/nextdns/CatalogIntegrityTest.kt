@@ -40,6 +40,17 @@ class CatalogIntegrityTest {
         assertEquals(false, catalog.findFeature("settings", "blockPage.enabled")?.safePresetValue)
         assertEquals(true, catalog.findFeature("settings", "performance.cacheBoost")?.safePresetValue)
 
+        // Deprecated no-op legacy fields removed; official newly documented keys present
+        assertNull(catalog.findFeature("security", "idnHomographs"))
+        assertNull(catalog.findFeature("security", "typosquatting"))
+        assertNull(catalog.findFeature("security", "dga"))
+        assertTrue(catalog.findFeature("settings", "csam") != null)
+        assertTrue(catalog.findFeature("settings", "bav") != null)
+        assertTrue(catalog.findFeature("privacy", "rotatingAdDomains") != null)
+        assertTrue(catalog.findFeature("security", "newlyActiveDomains") != null)
+        assertTrue(catalog.findFeature("security", "algorithmicallyGeneratedDomains") != null)
+        assertTrue(catalog.findFeature("security", "highRiskTlds") != null)
+
         // Ensure English translations exist for every feature
         for (feature in catalog.features) {
             assertTrue("Missing titleEn for ${feature.key}", !feature.titleEn.isNullOrBlank())

@@ -20,6 +20,8 @@ import id.ridhozahrann.nextdns.data.model.LogsPage
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
 import id.ridhozahrann.nextdns.data.model.PrivacyConfig
+import id.ridhozahrann.nextdns.data.model.ProfileFullConfig
+import id.ridhozahrann.nextdns.data.model.ProfileRole
 import id.ridhozahrann.nextdns.data.model.RecreationConfig
 import id.ridhozahrann.nextdns.data.model.RiskLevel
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
@@ -634,7 +636,7 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `updateLogLocation stores null in state for blank input and preserves analytics on partial refresh failure`() = runTest {
+    fun `updateLogLocation accepts valid regions, ignores invalid values, and preserves analytics on partial refresh failure`() = runTest {
         val repo = FakeRepository().apply {
             analyticsSummary = AnalyticsStatusSummary(totalQueries = 120, blockedQueries = 24)
         }
@@ -654,14 +656,52 @@ class MainViewModelTest {
         assertEquals("ch", vm.uiState.value.settings.logLocation)
 
         vm.updateLogLocation("")
+        vm.updateLogLocation("gb")
         advanceUntilIdle()
-        assertNull(vm.uiState.value.settings.logLocation)
-        assertEquals(listOf(null to "ch", null to ""), repo.logMetadataPatches)
+        assertEquals("ch", vm.uiState.value.settings.logLocation)
+        assertEquals(listOf(null to "ch"), repo.logMetadataPatches)
 
         repo.failAnalytics = true
         vm.refreshProfileData()
         advanceUntilIdle()
         assertEquals(120, vm.uiState.value.analytics.totalQueries)
+        vm.dispose()
+    }
+
+    @Test
+    fun `clearProfileLogs clears state on owner or editor and blocks viewer`() = runTest {
+        val repo = FakeRepository().apply {
+            logsEntries = listOf(DnsLogEntry(domain = "example.com", status = "default", timestamp = "2026-12-01T00:00:00Z"))
+            analyticsSummary = AnalyticsStatusSummary(totalQueries = 55)
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.logs.size)
+
+        vm.clearProfileLogs()
+        advanceUntilIdle()
+        assertEquals(1, repo.clearLogsCount)
+        assertTrue(vm.uiState.value.logs.isEmpty())
+        assertEquals(0L, vm.uiState.value.analytics.totalQueries)
+
+        // Switch to viewer profile and verify clearProfileLogs is blocked client-side
+        repo.profiles = listOf(
+            NextDnsProfile(id = "prof1", name = "Rumah", role = ProfileRole.OWNER),
+            NextDnsProfile(id = "prof2", name = "Read Only", role = ProfileRole.VIEWER),
+        )
+        vm.selectProfile(repo.profiles[1])
+        advanceUntilIdle()
+        vm.clearProfileLogs()
+        advanceUntilIdle()
+        assertEquals(1, repo.clearLogsCount)
+
         vm.dispose()
     }
 
@@ -717,6 +757,7 @@ class MainViewModelTest {
         val deletedDomains = mutableListOf<Pair<DomainListType, String>>()
         val renamedProfiles = mutableListOf<Pair<String, String>>()
         val deletedProfileIds = mutableListOf<String>()
+        var clearLogsCount = 0
         val detailedAnalyticsCalls = mutableListOf<id.ridhozahrann.nextdns.data.model.AnalyticsRange>()
         val reasonDomainQueries = mutableListOf<String>()
         var lastLogDeviceFilter: String? = null
@@ -786,8 +827,8 @@ class MainViewModelTest {
         override suspend fun setNativeTrackerEnabled(apiKey: String, profileId: String, nativeId: String, enabled: Boolean) = Unit
         override suspend fun getParentalControl(apiKey: String, profileId: String) = ParentalControlConfig.EMPTY
         override suspend fun patchParentalControl(apiKey: String, profileId: String, updates: Map<String, Boolean>) = Unit
-        override suspend fun setParentalService(apiKey: String, profileId: String, serviceId: String, active: Boolean) = Unit
-        override suspend fun setParentalCategory(apiKey: String, profileId: String, categoryId: String, active: Boolean) = Unit
+        override suspend fun setParentalService(apiKey: String, profileId: String, serviceId: String, active: Boolean, recreation: Boolean) = Unit
+        override suspend fun setParentalCategory(apiKey: String, profileId: String, categoryId: String, active: Boolean, recreation: Boolean) = Unit
         override suspend fun patchRecreation(apiKey: String, profileId: String, recreation: RecreationConfig) = Unit
         override suspend fun getDomainList(apiKey: String, profileId: String, type: DomainListType) =
             if (type == DomainListType.DENYLIST) initialDenylist else initialAllowlist
@@ -814,6 +855,7 @@ class MainViewModelTest {
             device: String?,
             cursor: String?,
             limit: Int,
+            locale: String?,
         ): LogsPage {
             lastLogDeviceFilter = device
             return LogsPage(
@@ -822,11 +864,16 @@ class MainViewModelTest {
             )
         }
 
+        override suspend fun clearLogs(apiKey: String, profileId: String) {
+            clearLogsCount++
+        }
+
         override suspend fun getAnalyticsSummary(
             apiKey: String,
             profileId: String,
             from: String?,
             device: String?,
+            locale: String?,
         ): AnalyticsStatusSummary {
             if (failAnalytics) throw NextDnsException(statusCode = 500, userMessage = "Analytics error")
             return analyticsSummary
@@ -839,6 +886,7 @@ class MainViewModelTest {
             from: String?,
             device: String?,
             limit: Int,
+            locale: String?,
         ): List<id.ridhozahrann.nextdns.data.model.TopDomainStat> {
             reasonDomainQueries.add(reasonId)
             return listOf(id.ridhozahrann.nextdns.data.model.TopDomainStat("ads.example.com", 42L))
@@ -849,6 +897,7 @@ class MainViewModelTest {
             profileId: String,
             range: id.ridhozahrann.nextdns.data.model.AnalyticsRange,
             device: String?,
+            locale: String?,
         ): id.ridhozahrann.nextdns.data.model.DetailedAnalytics {
             detailedAnalyticsCalls.add(range)
             return id.ridhozahrann.nextdns.data.model.DetailedAnalytics(range = range)

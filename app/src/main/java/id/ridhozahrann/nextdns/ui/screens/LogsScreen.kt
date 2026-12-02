@@ -1062,13 +1062,29 @@ private fun LogEntryRow(
     val (dotColor, statusText) = when {
         entry.isBlocked -> MaterialTheme.colorScheme.error to strings.logStatusBlocked
         entry.isAllowed -> CalmGreen to strings.logStatusAllowed
+        entry.isError -> Color(0xFFEF6C00) to strings.logStatusError
+        entry.isRewritten -> MaterialTheme.colorScheme.tertiary to strings.logStatusRewritten
+        entry.isRelayed -> MaterialTheme.colorScheme.primary to strings.logStatusRelayed
         else -> MaterialTheme.colorScheme.outlineVariant to strings.logStatusNormal
     }
 
     val reasonDetails = remember(entry) { entry.effectiveReasonDetails() }
     val detailParts = remember(entry) {
         buildList {
-            entry.protocol?.takeIf { it.isNotBlank() }?.let { add("Protocol: $it") }
+            entry.protocol?.takeIf { it.isNotBlank() }?.let { proto ->
+                val enc = when (entry.encrypted) {
+                    true -> " (Encrypted)"
+                    false -> " (Plain)"
+                    null -> ""
+                }
+                add("Protocol: $proto$enc")
+            }
+            entry.queryType?.takeIf { it.isNotBlank() }?.let { add("Type: $it") }
+            if (entry.dnssec == true) add("DNSSEC")
+            entry.matched?.takeIf { it.isNotBlank() && !it.equals(entry.domain, ignoreCase = true) }?.let {
+                add("Matched: $it")
+            }
+            entry.tracker?.takeIf { it.isNotBlank() }?.let { add("Tracker: $it") }
             entry.root?.takeIf { it.isNotBlank() && !it.equals(entry.domain, ignoreCase = true) }?.let {
                 add("Root: $it")
             }

@@ -3,6 +3,7 @@ package id.ridhozahrann.nextdns.core.errors
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 
 class NextDnsException(
@@ -15,7 +16,8 @@ class NextDnsException(
 ) : Exception(userMessage, cause) {
 
     val isUnauthorized: Boolean
-        get() = statusCode == 401 || statusCode == 403
+        get() = statusCode == 401 ||
+            (statusCode == 403 && !errorCode.equals("insufficientRole", ignoreCase = true))
 
     val isRateLimited: Boolean
         get() = statusCode == 429
@@ -43,15 +45,20 @@ class NextDnsException(
                         if (errors is JsonArray && errors.isNotEmpty()) {
                             val first = errors.firstOrNull() as? JsonObject
                             if (first != null) {
-                                code = first["code"]?.jsonPrimitive?.content
-                                detail = first["detail"]?.jsonPrimitive?.content
+                                code = (first["code"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                                detail = (first["detail"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                                if (detail.isNullOrBlank()) {
+                                    val source = first["source"] as? JsonObject
+                                    detail = (source?.get("parameter") as? JsonPrimitive)?.takeIf { it.isString }?.content
+                                        ?: (source?.get("pointer") as? JsonPrimitive)?.takeIf { it.isString }?.content
+                                }
                             }
                         }
                         if (code == null) {
-                            code = element["code"]?.jsonPrimitive?.content
+                            code = (element["code"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                         }
                         if (detail == null) {
-                            detail = element["message"]?.jsonPrimitive?.content
+                            detail = (element["message"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                         }
                     }
                 }
@@ -88,6 +95,56 @@ class NextDnsException(
                 } else {
                     "Profil atau setelan tidak ditemukan di NextDNS."
                 }
+                "authRequired" -> return if (isEnglish) {
+                    "Invalid or revoked API key. Please check your X-Api-Key."
+                } else {
+                    "API Key tidak valid atau sudah dicabut. Silakan periksa X-Api-Key Anda."
+                }
+                "insufficientRole" -> return if (isEnglish) {
+                    "Your role on this profile does not allow this action."
+                } else {
+                    "Peran Anda pada profil ini tidak mengizinkan tindakan tersebut."
+                }
+                "contentTooLarge" -> return if (isEnglish) {
+                    "Request exceeds NextDNS's 1 MiB payload limit."
+                } else {
+                    "Ukuran permintaan melebihi batas 1 MiB dari NextDNS."
+                }
+                "conflictingCsamValues" -> return if (isEnglish) {
+                    "Conflicting CSAM values in the request."
+                } else {
+                    "Nilai CSAM pada permintaan saling bertentangan."
+                }
+                "conflictingTldValues" -> return if (isEnglish) {
+                    "Conflicting TLD values between denylist and legacy TLDs."
+                } else {
+                    "Daftar TLD bertentangan dengan isi Denylist."
+                }
+                "conflict" -> return if (isEnglish) {
+                    "Request conflicts with the current profile state on NextDNS."
+                } else {
+                    "Permintaan bentrok dengan kondisi profil saat ini di NextDNS."
+                }
+                "rateLimit" -> return if (isEnglish) {
+                    "Too many requests. Wait a few seconds and try again."
+                } else {
+                    "Terlalu banyak permintaan dalam waktu singkat. Tunggu beberapa detik lalu coba lagi."
+                }
+                "timeout" -> return if (isEnglish) {
+                    "NextDNS timed out before sending a response. Please try again."
+                } else {
+                    "Server NextDNS kehabisan waktu merespons (504). Silakan coba lagi."
+                }
+                "ipv4Only" -> return if (isEnglish) {
+                    "This action must be performed over an IPv4 connection."
+                } else {
+                    "Tindakan ini hanya dapat dilakukan melalui koneksi IPv4."
+                }
+                "different" -> return if (isEnglish) {
+                    "Hostname IP address does not match your current public IPv4."
+                } else {
+                    "Alamat IP hostname tidak cocok dengan IPv4 publik Anda saat ini."
+                }
                 "invalid" -> return if (!detail.isNullOrBlank()) {
                     if (isEnglish) "Invalid value ($detail). Check your input."
                     else "Nilai tidak valid ($detail). Periksa kembali isian Anda."
@@ -118,6 +175,16 @@ class NextDnsException(
                     "Profile or setting was not found on NextDNS."
                 } else {
                     "Profil atau setelan tidak ditemukan di NextDNS."
+                }
+                409 -> if (isEnglish) {
+                    "Request conflicts with the current profile state on NextDNS."
+                } else {
+                    "Permintaan bentrok dengan kondisi profil saat ini di NextDNS."
+                }
+                413 -> if (isEnglish) {
+                    "Request exceeds NextDNS's 1 MiB payload limit."
+                } else {
+                    "Ukuran permintaan melebihi batas 1 MiB dari NextDNS."
                 }
                 429 -> if (isEnglish) {
                     "Too many requests. Wait a few seconds and try again."

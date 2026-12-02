@@ -83,6 +83,7 @@ fun SettingsScreen(
     onUpdateRecreationSchedule: (dayKey: String, window: RecreationWindow?) -> Unit,
     onUpdateLogRetention: (Int) -> Unit,
     onUpdateLogLocation: (String) -> Unit,
+    onClearLogs: () -> Unit = {},
     onLogout: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -476,6 +477,7 @@ fun SettingsScreen(
             onUpdateRecreationSchedule = onUpdateRecreationSchedule,
             onUpdateLogRetention = onUpdateLogRetention,
             onUpdateLogLocation = onUpdateLogLocation,
+            onClearLogs = onClearLogs,
             onDismiss = { activeCategory = null },
         )
     }

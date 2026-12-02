@@ -61,6 +61,7 @@ import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.buildPrivateDnsHostname
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
+import id.ridhozahrann.nextdns.data.model.ProfileRole
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -173,13 +174,36 @@ fun ProfileSwitcherSheet(
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = profile.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = profile.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (profile.role != ProfileRole.OWNER) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            ) {
+                                                Text(
+                                                    text = if (profile.role == ProfileRole.EDITOR) {
+                                                        strings.roleEditor
+                                                    } else {
+                                                        strings.roleViewer
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
                                         text = hostname,
                                         style = MaterialTheme.typography.bodySmall,
@@ -211,14 +235,16 @@ fun ProfileSwitcherSheet(
                                         expanded = menuExpanded,
                                         onDismissRequest = { menuExpanded = false },
                                     ) {
-                                        DropdownMenuItem(
-                                            text = { Text(strings.renameProfileAction) },
-                                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                                            onClick = {
-                                                menuExpanded = false
-                                                renamingProfile = profile
-                                            },
-                                        )
+                                        if (profile.isOwner) {
+                                            DropdownMenuItem(
+                                                text = { Text(strings.renameProfileAction) },
+                                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    renamingProfile = profile
+                                                },
+                                            )
+                                        }
                                         DropdownMenuItem(
                                             text = { Text(strings.copy) },
                                             leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
@@ -230,7 +256,11 @@ fun ProfileSwitcherSheet(
                                         DropdownMenuItem(
                                             text = {
                                                 Text(
-                                                    text = strings.deleteProfileAction,
+                                                    text = if (profile.isOwner) {
+                                                        strings.deleteProfileAction
+                                                    } else {
+                                                        strings.leaveProfileAction
+                                                    },
                                                     color = if (profiles.size > 1) {
                                                         MaterialTheme.colorScheme.error
                                                     } else {
@@ -337,9 +367,13 @@ fun ProfileSwitcherSheet(
     deletingProfile?.let { target ->
         AlertDialog(
             onDismissRequest = { if (!isMutating) deletingProfile = null },
-            title = { Text(strings.deleteProfileTitle) },
+            title = {
+                Text(if (target.isOwner) strings.deleteProfileTitle else strings.leaveProfileTitle)
+            },
             text = {
-                Text("${strings.deleteProfileMessagePrefix} \"${target.name}\" (${target.id})? ${strings.deleteProfileMessageSuffix}")
+                val msgPrefix = if (target.isOwner) strings.deleteProfileMessagePrefix else strings.leaveProfileMessagePrefix
+                val msgSuffix = if (target.isOwner) strings.deleteProfileMessageSuffix else strings.leaveProfileMessageSuffix
+                Text("$msgPrefix \"${target.name}\" (${target.id})? $msgSuffix")
             },
             confirmButton = {
                 Button(
@@ -354,7 +388,7 @@ fun ProfileSwitcherSheet(
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
                 ) {
-                    Text(strings.delete)
+                    Text(if (target.isOwner) strings.delete else strings.leaveAction)
                 }
             },
             dismissButton = {

@@ -11,6 +11,7 @@ import id.ridhozahrann.nextdns.data.model.LogsPage
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
 import id.ridhozahrann.nextdns.data.model.PrivacyConfig
+import id.ridhozahrann.nextdns.data.model.ProfileFullConfig
 import id.ridhozahrann.nextdns.data.model.RecreationConfig
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.data.model.SettingsConfig
@@ -24,7 +25,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -39,10 +39,13 @@ import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.time.ZoneId
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 interface NextDnsRepository {
     suspend fun getProfiles(apiKey: String): List<NextDnsProfile>
+    suspend fun getProfileFull(apiKey: String, profileId: String, locale: String? = null): ProfileFullConfig? = null
     suspend fun createProfile(apiKey: String, name: String): NextDnsProfile
     suspend fun renameProfile(apiKey: String, profileId: String, name: String)
     suspend fun deleteProfile(apiKey: String, profileId: String)
@@ -58,8 +61,20 @@ interface NextDnsRepository {
 
     suspend fun getParentalControl(apiKey: String, profileId: String): ParentalControlConfig
     suspend fun patchParentalControl(apiKey: String, profileId: String, updates: Map<String, Boolean>)
-    suspend fun setParentalService(apiKey: String, profileId: String, serviceId: String, active: Boolean)
-    suspend fun setParentalCategory(apiKey: String, profileId: String, categoryId: String, active: Boolean)
+    suspend fun setParentalService(
+        apiKey: String,
+        profileId: String,
+        serviceId: String,
+        active: Boolean,
+        recreation: Boolean = false,
+    )
+    suspend fun setParentalCategory(
+        apiKey: String,
+        profileId: String,
+        categoryId: String,
+        active: Boolean,
+        recreation: Boolean = false,
+    )
     suspend fun patchRecreation(apiKey: String, profileId: String, recreation: RecreationConfig)
 
     suspend fun getDomainList(apiKey: String, profileId: String, type: DomainListType): List<DomainRule>
@@ -79,13 +94,17 @@ interface NextDnsRepository {
         device: String? = null,
         cursor: String? = null,
         limit: Int = 50,
+        locale: String? = null,
     ): LogsPage
+
+    suspend fun clearLogs(apiKey: String, profileId: String) = Unit
 
     suspend fun getAnalyticsSummary(
         apiKey: String,
         profileId: String,
         from: String? = null,
         device: String? = null,
+        locale: String? = null,
     ): AnalyticsStatusSummary
 
     suspend fun getTopDomainsByReason(
@@ -95,6 +114,7 @@ interface NextDnsRepository {
         from: String? = "-7d",
         device: String? = null,
         limit: Int = 10,
+        locale: String? = null,
     ): List<TopDomainStat>
 
     suspend fun getDetailedAnalytics(
@@ -102,6 +122,7 @@ interface NextDnsRepository {
         profileId: String,
         range: AnalyticsRange,
         device: String? = null,
+        locale: String? = null,
     ): DetailedAnalytics
 
     suspend fun testDnsConnection(): DnsConnectionTestResult =
@@ -125,19 +146,38 @@ class NextDnsApiClient(
         }.filter { it.id.isNotBlank() }
     }
 
+    override suspend fun getProfileFull(
+        apiKey: String,
+        profileId: String,
+        locale: String?,
+    ): ProfileFullConfig? {
+        val urlBuilder = "${baseUrl.trimEnd('/')}/profiles/${encodeSegment(profileId)}"
+            .toHttpUrl()
+            .newBuilder()
+        if (!locale.isNullOrBlank()) {
+            urlBuilder.addQueryParameter("locale", locale.trim())
+        }
+        val root = executeUrl(apiKey, "GET", urlBuilder.build().toString()) as? JsonObject ?: return null
+        val data = (root["data"] as? JsonObject) ?: return null
+        return ProfileFullConfig.fromJsonObject(data)
+    }
+
     override suspend fun createProfile(apiKey: String, name: String): NextDnsProfile {
         val trimmed = name.trim()
         val body = buildJsonObject { put("name", trimmed) }
         val root = executeJson(apiKey, "POST", "/profiles", body) as? JsonObject
         val data = (root?.get("data") as? JsonObject) ?: root
-        val id = (data?.get("id") as? JsonPrimitive)?.content?.trim().orEmpty()
+        val id = (data?.get("id") as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
         if (id.isEmpty()) {
             throw NextDnsException(
                 userMessage = "Profil berhasil diminta, tetapi ID profil tidak dikembalikan oleh NextDNS.",
                 userMessageEn = "Profile creation succeeded, but NextDNS did not return a profile ID.",
             )
         }
-        val returnedName = (data?.get("name") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+        val returnedName = (data?.get("name") as? JsonPrimitive)
+            ?.takeIf { it.isString }
+            ?.content
+            ?.takeIf { it.isNotBlank() }
             ?: trimmed
         return NextDnsProfile(id = id, name = returnedName)
     }
@@ -289,8 +329,9 @@ class NextDnsApiClient(
         profileId: String,
         serviceId: String,
         active: Boolean,
+        recreation: Boolean,
     ) {
-        setParentalItem(apiKey, profileId, "services", serviceId, active)
+        setParentalItem(apiKey, profileId, "services", serviceId, active, recreation)
     }
 
     override suspend fun setParentalCategory(
@@ -298,8 +339,9 @@ class NextDnsApiClient(
         profileId: String,
         categoryId: String,
         active: Boolean,
+        recreation: Boolean,
     ) {
-        setParentalItem(apiKey, profileId, "categories", categoryId, active)
+        setParentalItem(apiKey, profileId, "categories", categoryId, active, recreation)
     }
 
     private suspend fun setParentalItem(
@@ -308,6 +350,7 @@ class NextDnsApiClient(
         subPath: String,
         itemId: String,
         active: Boolean,
+        recreation: Boolean,
     ) {
         val p = encodeSegment(profileId)
         val encodedItem = encodeSegment(itemId)
@@ -315,12 +358,16 @@ class NextDnsApiClient(
             val postBody = buildJsonObject {
                 put("id", itemId)
                 put("active", true)
+                put("recreation", recreation)
             }
             try {
                 executeJson(apiKey, "POST", "/profiles/$p/parentalControl/$subPath", postBody)
             } catch (e: NextDnsException) {
                 if (e.statusCode == 400 || isDuplicateError(e)) {
-                    val patchBody = buildJsonObject { put("active", true) }
+                    val patchBody = buildJsonObject {
+                        put("active", true)
+                        put("recreation", recreation)
+                    }
                     executeJson(
                         apiKey,
                         "PATCH",
@@ -348,12 +395,17 @@ class NextDnsApiClient(
     ) {
         val body = buildJsonObject {
             putJsonObject("recreation") {
-                put("timezone", recreation.timezone)
-                putJsonObject("times") {
-                    recreation.times.forEach { (day, window) ->
-                        putJsonObject(day) {
-                            put("start", window.start)
-                            put("end", window.end)
+                if (recreation.times.isEmpty()) {
+                    putJsonObject("times") {}
+                } else {
+                    put("timezone", recreation.timezone)
+                    putJsonObject("times") {
+                        recreation.times.forEach { (day, window) ->
+                            val normalized = window.normalizedForApi()
+                            putJsonObject(day) {
+                                put("start", normalized.start)
+                                put("end", normalized.end)
+                            }
                         }
                     }
                 }
@@ -490,16 +542,15 @@ class NextDnsApiClient(
         retention: Int?,
         location: String?,
     ) {
+        val validLocation = location
+            ?.trim()
+            ?.lowercase(Locale.ROOT)
+            ?.takeIf { it in VALID_LOG_LOCATIONS }
+        if (retention == null && validLocation == null) return
+
         val body = buildJsonObject {
             retention?.let { put("retention", it) }
-            location?.let { raw ->
-                val trimmed = raw.trim()
-                if (trimmed.isEmpty()) {
-                    put("location", JsonNull)
-                } else {
-                    put("location", trimmed)
-                }
-            }
+            validLocation?.let { put("location", it) }
         }
         executeJson(
             apiKey,
@@ -517,6 +568,7 @@ class NextDnsApiClient(
         device: String?,
         cursor: String?,
         limit: Int,
+        locale: String?,
     ): LogsPage {
         val urlBuilder = "${baseUrl.trimEnd('/')}/profiles/${encodeSegment(profileId)}/logs"
             .toHttpUrl()
@@ -535,10 +587,17 @@ class NextDnsApiClient(
         if (!cursor.isNullOrBlank()) {
             urlBuilder.addQueryParameter("cursor", cursor)
         }
+        if (!locale.isNullOrBlank()) {
+            urlBuilder.addQueryParameter("locale", locale.trim())
+        }
 
         val root = executeUrl(apiKey, "GET", urlBuilder.build().toString()) as? JsonObject
             ?: return LogsPage(emptyList(), null)
         return LogsPage.fromJsonObject(root)
+    }
+
+    override suspend fun clearLogs(apiKey: String, profileId: String) {
+        executeJson(apiKey, "DELETE", "/profiles/${encodeSegment(profileId)}/logs")
     }
 
     override suspend fun getAnalyticsSummary(
@@ -546,8 +605,15 @@ class NextDnsApiClient(
         profileId: String,
         from: String?,
         device: String?,
+        locale: String?,
     ): AnalyticsStatusSummary {
-        val statusUrl = buildAnalyticsUrl(profileId, "status", from = from, device = device)
+        val statusUrl = buildAnalyticsUrl(
+            profileId = profileId,
+            endpoint = "status",
+            from = from,
+            device = device,
+            locale = locale,
+        )
         val statusRoot = executeUrl(apiKey, "GET", statusUrl) as? JsonObject
         val statusData = statusRoot?.get("data") as? JsonArray ?: JsonArray(emptyList())
 
@@ -557,6 +623,7 @@ class NextDnsApiClient(
                 endpoint = "domains",
                 from = from,
                 device = device,
+                locale = locale,
                 extra = mapOf("status" to "blocked", "limit" to "5"),
             )
             val domainsRoot = executeUrl(apiKey, "GET", domainsUrl) as? JsonObject
@@ -576,12 +643,14 @@ class NextDnsApiClient(
         from: String?,
         device: String?,
         limit: Int,
+        locale: String?,
     ): List<TopDomainStat> {
         val url = buildAnalyticsUrl(
             profileId = profileId,
             endpoint = "domains",
             from = from,
             device = device,
+            locale = locale,
             extra = mapOf(
                 "status" to "blocked",
                 "reason" to reasonId,
@@ -597,10 +666,14 @@ class NextDnsApiClient(
         profileId: String,
         range: AnalyticsRange,
         device: String?,
+        locale: String?,
     ): DetailedAnalytics = coroutineScope {
         val from = range.apiFrom
+        val timezoneId = runCatching { ZoneId.systemDefault().id }.getOrDefault("UTC")
         val summaryDeferred = async {
-            runCatchingCancellable { getAnalyticsSummary(apiKey, profileId, from = from, device = device) }
+            runCatchingCancellable {
+                getAnalyticsSummary(apiKey, profileId, from = from, device = device, locale = locale)
+            }
         }
         val seriesDeferred = async {
             runCatchingCancellable {
@@ -609,7 +682,13 @@ class NextDnsApiClient(
                     endpoint = "status;series",
                     from = from,
                     device = device,
-                    extra = mapOf("interval" to range.seriesInterval),
+                    locale = locale,
+                    extra = mapOf(
+                        "interval" to range.seriesInterval,
+                        "alignment" to "clock",
+                        "timezone" to timezoneId,
+                        "partials" to "end",
+                    ),
                 )
                 val root = executeUrl(apiKey, "GET", url) as? JsonObject
                 DetailedAnalytics.parseStatusSeries(root?.get("data") as? JsonArray)
@@ -622,6 +701,7 @@ class NextDnsApiClient(
                     endpoint = "reasons",
                     from = from,
                     device = device,
+                    locale = locale,
                     extra = mapOf("limit" to "8"),
                 )
                 val root = executeUrl(apiKey, "GET", url) as? JsonObject
@@ -635,6 +715,7 @@ class NextDnsApiClient(
                     endpoint = "devices",
                     from = from,
                     device = null,
+                    locale = locale,
                     extra = mapOf("limit" to "8"),
                 )
                 val root = executeUrl(apiKey, "GET", url) as? JsonObject
@@ -648,6 +729,7 @@ class NextDnsApiClient(
                     endpoint = "protocols",
                     from = from,
                     device = device,
+                    locale = locale,
                 )
                 val root = executeUrl(apiKey, "GET", url) as? JsonObject
                 DetailedAnalytics.parseMetricItems(
@@ -659,14 +741,26 @@ class NextDnsApiClient(
         }
         val encryptionDeferred = async {
             runCatchingCancellable {
-                val url = buildAnalyticsUrl(profileId, "encryption", from = from, device = device)
+                val url = buildAnalyticsUrl(
+                    profileId = profileId,
+                    endpoint = "encryption",
+                    from = from,
+                    device = device,
+                    locale = locale,
+                )
                 val root = executeUrl(apiKey, "GET", url) as? JsonObject
                 DetailedAnalytics.parseBooleanSplit(root?.get("data") as? JsonArray, "encrypted")
             }
         }
         val dnssecDeferred = async {
             runCatchingCancellable {
-                val url = buildAnalyticsUrl(profileId, "dnssec", from = from, device = device)
+                val url = buildAnalyticsUrl(
+                    profileId = profileId,
+                    endpoint = "dnssec",
+                    from = from,
+                    device = device,
+                    locale = locale,
+                )
                 val root = executeUrl(apiKey, "GET", url) as? JsonObject
                 DetailedAnalytics.parseBooleanSplit(root?.get("data") as? JsonArray, "validated")
             }
@@ -678,6 +772,7 @@ class NextDnsApiClient(
                     endpoint = "destinations",
                     from = from,
                     device = device,
+                    locale = locale,
                     extra = mapOf("type" to "gafam"),
                 )
                 val root = executeUrl(apiKey, "GET", url) as? JsonObject
@@ -755,6 +850,7 @@ class NextDnsApiClient(
         endpoint: String,
         from: String? = null,
         device: String? = null,
+        locale: String? = null,
         extra: Map<String, String> = emptyMap(),
     ): String {
         val builder = "${baseUrl.trimEnd('/')}/profiles/${encodeSegment(profileId)}/analytics/$endpoint"
@@ -765,6 +861,9 @@ class NextDnsApiClient(
         }
         if (!device.isNullOrBlank()) {
             builder.addQueryParameter("device", device)
+        }
+        if (!locale.isNullOrBlank()) {
+            builder.addQueryParameter("locale", locale.trim())
         }
         extra.forEach { (k, v) -> builder.addQueryParameter(k, v) }
         return builder.build().toString()
@@ -916,6 +1015,8 @@ class NextDnsApiClient(
         URLEncoder.encode(value, StandardCharsets.UTF_8.toString()).replace("+", "%20")
 
     companion object {
+        val VALID_LOG_LOCATIONS = setOf("us", "eu", "ch")
+
         fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)

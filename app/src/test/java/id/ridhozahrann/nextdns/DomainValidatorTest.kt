@@ -10,12 +10,17 @@ import org.junit.Test
 class DomainValidatorTest {
 
     @Test
-    fun `valid domains and wildcards pass validation`() {
+    fun `valid domains, Punycode, wildcard stripping, and Denylist bare TLDs work per API rules`() {
         assertNull(validateDomain("example.com"))
         assertNull(validateDomain("sub.domain.co.id"))
         assertNull(validateDomain("*.ads.example.com"))
+        assertEquals("ads.example.com", normalizeDomainInput("*.ads.example.com"))
+        assertEquals("xn--mnchen-3ya.de", normalizeDomainInput("MÜnchen.DE"))
         assertNull(validateDomain("https://Tracker.Example.COM/path"))
         assertEquals("tracker.example.com", normalizeDomainInput("https://Tracker.Example.COM/path/to/file"))
+        assertNotNull(validateDomain("zip", allowBareTld = false))
+        assertNull(validateDomain(".zip", allowBareTld = true))
+        assertEquals("zip", normalizeDomainInput(".ZIP"))
     }
 
     @Test

@@ -71,8 +71,7 @@ object YokoffingMarkdownParser {
         KnownToggleSpec(
             id = "sec_nad",
             section = "security",
-            apiKey = null,
-            candidateApiKeys = listOf("nad", "newlyActiveDomains", "newlyActive"),
+            apiKey = "newlyActiveDomains",
             headingAliases = setOf("newly active domains"),
             title = "Newly Active Domains",
             rationale = "Cenderung memblokir situs sah bertrafik rendah (false positive).",
@@ -81,8 +80,7 @@ object YokoffingMarkdownParser {
         KnownToggleSpec(
             id = "sec_free_hosting",
             section = "security",
-            apiKey = null,
-            candidateApiKeys = listOf("freeHosting", "freeHostingDomains"),
+            apiKey = "freeHostingDomains",
             headingAliases = setOf("free hosting domains"),
             title = "Free Hosting Domains",
             rationale = "Dibiarkan nonaktif agar tidak memblokir proyek atau situs sah di layanan hosting gratis.",
@@ -100,8 +98,7 @@ object YokoffingMarkdownParser {
         KnownToggleSpec(
             id = "sec_tunneling",
             section = "security",
-            apiKey = null,
-            candidateApiKeys = listOf("tunnelingEndpoints", "tunneling", "dnsTunneling"),
+            apiKey = "tunnelingEndpoints",
             headingAliases = setOf("tunneling endpoints"),
             title = "Tunneling Endpoints",
             rationale = "Memblokir endpoint tunnel berisiko. Perhatian: dapat memengaruhi alur kerja developer atau akses server rumah jarak jauh.",
@@ -111,8 +108,7 @@ object YokoffingMarkdownParser {
         KnownToggleSpec(
             id = "sec_residential_hosting",
             section = "security",
-            apiKey = null,
-            candidateApiKeys = listOf("residentialHosting", "residential"),
+            apiKey = "residentialHosting",
             headingAliases = setOf("residential hosting"),
             title = "Residential Hosting",
             rationale = "Dibiarkan nonaktif secara default menurut panduan Yokoffing.",
@@ -121,8 +117,7 @@ object YokoffingMarkdownParser {
         KnownToggleSpec(
             id = "sec_untrusted_certs",
             section = "security",
-            apiKey = null,
-            candidateApiKeys = listOf("untrustedCertificates", "untrustedCerts"),
+            apiKey = "untrustedCertificates",
             headingAliases = setOf("untrusted certificates"),
             title = "Untrusted Certificates",
             rationale = "Validasi sertifikat umumnya sudah ditangani langsung oleh browser.",
@@ -131,8 +126,7 @@ object YokoffingMarkdownParser {
         KnownToggleSpec(
             id = "sec_data_drop",
             section = "security",
-            apiKey = null,
-            candidateApiKeys = listOf("dataDropServices", "dataDrop"),
+            apiKey = "dataDropServices",
             headingAliases = setOf("data drop services"),
             title = "Data Drop Services",
             rationale = "Dibiarkan nonaktif agar layanan berbagi berkas/paste sah tidak ikut terblokir.",
@@ -141,8 +135,7 @@ object YokoffingMarkdownParser {
         KnownToggleSpec(
             id = "sec_dns_payload",
             section = "security",
-            apiKey = null,
-            candidateApiKeys = listOf("dnsPayloadDelivery", "payloadDelivery"),
+            apiKey = "dnsPayloadDelivery",
             headingAliases = setOf("dns payload delivery"),
             title = "Disrupt DNS Payload Delivery",
             rationale = "Mengganggu pengiriman muatan berbahaya melalui kueri DNS.",
@@ -170,8 +163,7 @@ object YokoffingMarkdownParser {
         KnownToggleSpec(
             id = "sec_decentralized_web",
             section = "security",
-            apiKey = null,
-            candidateApiKeys = listOf("decentralizedWebGateways", "web3Gateways"),
+            apiKey = "decentralizedWebGateways",
             headingAliases = setOf("decentralized web gateways"),
             title = "Decentralized Web Gateways",
             rationale = "Memblokir gateway web terdesentralisasi (seperti IPFS publik) yang sering dimanfaatkan untuk phishing.",
@@ -189,8 +181,7 @@ object YokoffingMarkdownParser {
         KnownToggleSpec(
             id = "sec_high_risk_tlds",
             section = "security",
-            apiKey = null,
-            candidateApiKeys = listOf("highRiskTlds", "highRiskTld"),
+            apiKey = "highRiskTlds",
             headingAliases = setOf("high-risk tlds"),
             title = "High-Risk TLDs",
             rationale = "Dibiarkan nonaktif untuk set-and-forget agar tidak memblokir domain sah secara berlebihan.",
@@ -200,11 +191,11 @@ object YokoffingMarkdownParser {
         KnownToggleSpec(
             id = "sec_dga",
             section = "security",
-            apiKey = null,
-            headingAliases = setOf("domain generation algorithms", "domain generation algorithms (dga)"),
-            title = "Domain Generation Algorithms (DGA)",
-            rationale = "Memblokir domain acak milik malware. (Catatan: NextDNS menandai field DGA terpisah sebagai deprecated pada API dan selalu mengembalikan false.)",
-            rationaleEn = "Blocks algorithmically generated malware domains. (Note: NextDNS deprecated the separate DGA API field and always returns false.)",
+            apiKey = "algorithmicallyGeneratedDomains",
+            headingAliases = setOf("domain generation algorithms", "domain generation algorithms (dga)", "algorithmically generated domains"),
+            title = "Algorithmically Generated Domains (DGA)",
+            rationale = "Memblokir domain acak milik malware melalui field resmi algorithmicallyGeneratedDomains.",
+            rationaleEn = "Blocks algorithmically generated malware domains via algorithmicallyGeneratedDomains.",
         ),
         KnownToggleSpec(
             id = "sec_csam",
@@ -220,8 +211,7 @@ object YokoffingMarkdownParser {
         KnownToggleSpec(
             id = "priv_rotating_ads",
             section = "privacy",
-            apiKey = null,
-            candidateApiKeys = listOf("rotatingAdDomains", "blockRotatingAdDomains", "rotatingAds"),
+            apiKey = "rotatingAdDomains",
             headingAliases = setOf("block rotating ad domains", "rotating ad domains"),
             title = "Block Rotating Ad Domains",
             rationale = "Memblokir domain iklan yang terus berubah-ubah untuk menghindari filter biasa.",
@@ -307,8 +297,7 @@ object YokoffingMarkdownParser {
         KnownToggleSpec(
             id = "set_bypass_age",
             section = "settings",
-            apiKey = null,
-            candidateApiKeys = listOf("bypassAgeVerification", "ageVerification", "bypassAge"),
+            apiKey = "bav",
             headingAliases = setOf("bypass age verification"),
             title = "Bypass Age Verification",
             rationale = "Direkomendasikan aktif oleh panduan Yokoffing terbaru.",
@@ -582,7 +571,6 @@ object YokoffingMarkdownParser {
         return when {
             lower.contains("switzerland") -> "ch"
             lower.contains("european union") || lower.contains("europe") -> "eu"
-            lower.contains("united kingdom") -> "gb"
             lower.contains("united states") -> "us"
             else -> null
         }

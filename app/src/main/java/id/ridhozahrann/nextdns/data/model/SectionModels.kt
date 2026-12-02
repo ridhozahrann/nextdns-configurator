@@ -5,6 +5,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
+import java.time.ZoneId
+import kotlin.math.roundToInt
 
 /**
  * Extracts genuine JSON booleans defensively without crashing if a Beta or new field
@@ -48,7 +50,9 @@ data class SecurityConfig(
         boolToggles[key] ?: fallback
 
     fun unknownBooleanKeys(knownKeys: Set<String>): List<String> =
-        boolToggles.keys.filterNot { it in knownKeys }.sorted()
+        boolToggles.keys
+            .filterNot { it in knownKeys || it in DEPRECATED_NOOP_KEYS }
+            .sorted()
 
     fun copyWithToggle(key: String, value: Boolean): SecurityConfig =
         copy(boolToggles = boolToggles + (key to value))
@@ -66,14 +70,15 @@ data class SecurityConfig(
 
     companion object {
         val EMPTY = SecurityConfig()
+        val DEPRECATED_NOOP_KEYS = setOf("idnHomographs", "typosquatting", "dga", "csam")
 
         fun fromJsonObject(obj: JsonObject): SecurityConfig {
             val tlds = linkedSetOf<String>()
             val rawTlds = obj["tlds"] as? JsonArray
             rawTlds?.forEach { item ->
                 val raw = when (item) {
-                    is JsonPrimitive -> item.content
-                    is JsonObject -> (item["id"] as? JsonPrimitive)?.content
+                    is JsonPrimitive -> item.takeIf { it.isString }?.content
+                    is JsonObject -> (item["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                     else -> null
                 }
                 raw?.trim()?.lowercase()?.removePrefix(".")
@@ -111,9 +116,9 @@ data class PrivacyConfig(
                 val ids = linkedSetOf<String>()
                 for (item in arr) {
                     when (item) {
-                        is JsonPrimitive -> if (item.content.isNotBlank()) ids.add(item.content)
+                        is JsonPrimitive -> if (item.isString && item.content.isNotBlank()) ids.add(item.content)
                         is JsonObject -> {
-                            val id = (item["id"] as? JsonPrimitive)?.content
+                            val id = (item["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                             val active = (item["active"] as? JsonPrimitive)
                                 ?.takeIf { !it.isString }
                                 ?.booleanOrNull
@@ -140,10 +145,29 @@ data class RecreationWindow(
     val start: String,
     val end: String,
 ) {
+    fun normalizedForApi(): RecreationWindow = RecreationWindow(
+        start = normalizeRecreationTime(start),
+        end = normalizeRecreationTime(end),
+    )
+
+    fun displayShort(): String = "${start.take(5)} – ${end.take(5)}"
+
     companion object {
+        fun normalizeRecreationTime(raw: String): String {
+            val parts = raw.trim().split(':')
+            val h = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 24) ?: 0
+            val m = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+            if (h == 24) return "00:00:00"
+            val totalSlots = ((h * 60 + m) / 30.0).roundToInt().coerceIn(0, 48)
+            if (totalSlots == 48) return "00:00:00"
+            val nh = totalSlots / 2
+            val nm = if (totalSlots % 2 == 0) 0 else 30
+            return String.format(java.util.Locale.ROOT, "%02d:%02d:00", nh, nm)
+        }
+
         fun fromJsonObject(obj: JsonObject): RecreationWindow? {
-            val start = (obj["start"] as? JsonPrimitive)?.content
-            val end = (obj["end"] as? JsonPrimitive)?.content
+            val start = (obj["start"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val end = (obj["end"] as? JsonPrimitive)?.takeIf { it.isString }?.content
             if (start.isNullOrBlank() || end.isNullOrBlank()) return null
             return RecreationWindow(start = start, end = end)
         }
@@ -151,16 +175,19 @@ data class RecreationWindow(
 }
 
 data class RecreationConfig(
-    val timezone: String = "Asia/Jakarta",
+    val timezone: String = defaultTimezoneId(),
     val times: Map<String, RecreationWindow> = emptyMap(),
 ) {
     companion object {
+        fun defaultTimezoneId(): String =
+            runCatching { ZoneId.systemDefault().id }.getOrDefault("UTC")
+
         val EMPTY = RecreationConfig()
 
         fun fromJsonObject(obj: JsonObject?): RecreationConfig {
             if (obj == null) return EMPTY
-            val tz = (obj["timezone"] as? JsonPrimitive)?.content
-                ?.takeIf { it.isNotBlank() } ?: "Asia/Jakarta"
+            val tz = (obj["timezone"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?.takeIf { it.isNotBlank() } ?: defaultTimezoneId()
             val parsedTimes = linkedMapOf<String, RecreationWindow>()
             val rawTimes = obj["times"] as? JsonObject
             rawTimes?.forEach { (day, value) ->
@@ -177,6 +204,8 @@ data class ParentalControlConfig(
     val boolToggles: Map<String, Boolean> = emptyMap(),
     val services: Map<String, Boolean> = emptyMap(),
     val categories: Map<String, Boolean> = emptyMap(),
+    val serviceRecreation: Map<String, Boolean> = emptyMap(),
+    val categoryRecreation: Map<String, Boolean> = emptyMap(),
     val recreation: RecreationConfig = RecreationConfig.EMPTY,
 ) {
     fun valueFor(key: String, fallback: Boolean = false): Boolean =
@@ -192,25 +221,35 @@ data class ParentalControlConfig(
         val EMPTY = ParentalControlConfig()
 
         fun fromJsonObject(obj: JsonObject): ParentalControlConfig {
-            fun parseActiveMap(raw: Any?): Map<String, Boolean> {
-                val arr = raw as? JsonArray ?: return emptyMap()
-                val map = linkedMapOf<String, Boolean>()
+            fun parseItemMaps(raw: Any?): Pair<Map<String, Boolean>, Map<String, Boolean>> {
+                val arr = raw as? JsonArray ?: return emptyMap<String, Boolean>() to emptyMap()
+                val activeMap = linkedMapOf<String, Boolean>()
+                val recreationMap = linkedMapOf<String, Boolean>()
                 for (item in arr) {
                     if (item is JsonObject) {
-                        val id = (item["id"] as? JsonPrimitive)?.content ?: continue
+                        val id = (item["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
                         val active = (item["active"] as? JsonPrimitive)
                             ?.takeIf { !it.isString }
                             ?.booleanOrNull ?: true
-                        map[id] = active
+                        val rec = (item["recreation"] as? JsonPrimitive)
+                            ?.takeIf { !it.isString }
+                            ?.booleanOrNull ?: false
+                        activeMap[id] = active
+                        recreationMap[id] = rec
                     }
                 }
-                return map
+                return activeMap to recreationMap
             }
+
+            val (svcActive, svcRec) = parseItemMaps(obj["services"])
+            val (catActive, catRec) = parseItemMaps(obj["categories"])
 
             return ParentalControlConfig(
                 boolToggles = extractBooleanMap(obj),
-                services = parseActiveMap(obj["services"]),
-                categories = parseActiveMap(obj["categories"]),
+                services = svcActive,
+                categories = catActive,
+                serviceRecreation = svcRec,
+                categoryRecreation = catRec,
                 recreation = RecreationConfig.fromJsonObject(obj["recreation"] as? JsonObject),
             )
         }
@@ -250,6 +289,35 @@ data class SettingsConfig(
                 boolToggles = bools,
                 logRetention = retention,
                 logLocation = location,
+            )
+        }
+    }
+}
+
+data class ProfileFullConfig(
+    val security: SecurityConfig,
+    val privacy: PrivacyConfig,
+    val parentalControl: ParentalControlConfig,
+    val settings: SettingsConfig,
+    val denylist: List<DomainRule>,
+    val allowlist: List<DomainRule>,
+) {
+    companion object {
+        fun fromJsonObject(obj: JsonObject): ProfileFullConfig {
+            val secObj = obj["security"] as? JsonObject ?: JsonObject(emptyMap())
+            val privObj = obj["privacy"] as? JsonObject ?: JsonObject(emptyMap())
+            val parObj = obj["parentalControl"] as? JsonObject ?: JsonObject(emptyMap())
+            val setObj = obj["settings"] as? JsonObject ?: JsonObject(emptyMap())
+            val denyArr = obj["denylist"] as? JsonArray ?: JsonArray(emptyList())
+            val allowArr = obj["allowlist"] as? JsonArray ?: JsonArray(emptyList())
+
+            return ProfileFullConfig(
+                security = SecurityConfig.fromJsonObject(secObj),
+                privacy = PrivacyConfig.fromJsonObject(privObj),
+                parentalControl = ParentalControlConfig.fromJsonObject(parObj),
+                settings = SettingsConfig.fromJsonObject(setObj),
+                denylist = denyArr.mapNotNull { (it as? JsonObject)?.let(DomainRule::fromJsonObject) },
+                allowlist = allowArr.mapNotNull { (it as? JsonObject)?.let(DomainRule::fromJsonObject) },
             )
         }
     }

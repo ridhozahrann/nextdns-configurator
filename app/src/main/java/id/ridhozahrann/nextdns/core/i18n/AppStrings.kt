@@ -270,6 +270,26 @@ interface AppStrings {
     val listConflictBadge: String
     val noLogsForReasonHint: String
     val openNextDnsAccount: String
+    // Official API Spec Additions (Roles, Log Management, Extra Statuses)
+    val roleEditor: String
+    val roleViewer: String
+    val readOnlyProfileBanner: String
+    val leaveProfileAction: String
+    val leaveProfileTitle: String
+    val leaveProfileMessagePrefix: String
+    val leaveProfileMessageSuffix: String
+    val leaveAction: String
+    val logLocationChangeTitle: String
+    val logLocationChangeMessage: String
+    val clearLogsTitle: String
+    val clearLogsSubtitle: String
+    val clearLogsAction: String
+    val clearLogsDialogTitle: String
+    val clearLogsDialogMessage: String
+    val clearLogsConfirm: String
+    val logStatusError: String
+    val logStatusRewritten: String
+    val logStatusRelayed: String
     companion object {
         val En: AppStrings = object : AppStrings {
             override val isEnglish = true
@@ -397,8 +417,8 @@ interface AppStrings {
             override val deleteDomainDesc = "Delete domain"
             override val addDomainButton = "Add domain"
             override val addToTitlePrefix = "Add to"
-            override val addDenylistHint = "Enter a domain to block (supports wildcards like *.ads.example.com)."
-            override val addAllowlistHint = "Enter a domain to always allow even if listed in blocklists."
+            override val addDenylistHint = "Enter a domain (subdomains match automatically, e.g. ads.example.com) or a bare TLD like zip."
+            override val addAllowlistHint = "Enter a domain (e.g. example.com) to allow it and its subdomains even if blocked by filter lists."
             override val domainFieldLabel = "Domain name"
             override val domainFieldPlaceholder = "e.g. tracker.example.com"
             override val addAction = "Add"
@@ -520,6 +540,25 @@ interface AppStrings {
             override val listConflictBadge = "Also in Allowlist"
             override val noLogsForReasonHint = "No entries on this page match this reason. Check Top Blocked Domains above or tap Load more."
             override val openNextDnsAccount = "Open my.nextdns.io/account"
+            override val roleEditor = "Editor"
+            override val roleViewer = "Viewer"
+            override val readOnlyProfileBanner = "Shared profile (Viewer) — configuration changes are read-only."
+            override val leaveProfileAction = "Leave profile"
+            override val leaveProfileTitle = "Leave shared profile?"
+            override val leaveProfileMessagePrefix = "Remove your access to"
+            override val leaveProfileMessageSuffix = "The owner and other members will keep this profile."
+            override val leaveAction = "Leave"
+            override val logLocationChangeTitle = "Change log storage region?"
+            override val logLocationChangeMessage = "Changing log storage location makes logs and analytics stored in the previous region unavailable in this profile."
+            override val clearLogsTitle = "Clear query logs"
+            override val clearLogsSubtitle = "Permanently deletes all logs and analytics for this profile."
+            override val clearLogsAction = "Clear logs"
+            override val clearLogsDialogTitle = "Clear all query logs?"
+            override val clearLogsDialogMessage = "All existing query history and analytics derived from it will be permanently deleted. This cannot be undone."
+            override val clearLogsConfirm = "Clear all logs"
+            override val logStatusError = "Error"
+            override val logStatusRewritten = "Rewritten"
+            override val logStatusRelayed = "Relayed"
         }
 
         val Id: AppStrings = object : AppStrings {
@@ -648,8 +687,8 @@ interface AppStrings {
             override val deleteDomainDesc = "Hapus domain"
             override val addDomainButton = "Tambah domain"
             override val addToTitlePrefix = "Tambah ke"
-            override val addDenylistHint = "Masukkan domain untuk diblokir (mendukung wildcard *.ads.example.com)."
-            override val addAllowlistHint = "Masukkan domain yang selalu diizinkan meski ada di blocklist."
+            override val addDenylistHint = "Masukkan domain (subdomain ikut diblokir otomatis, mis. ads.example.com) atau TLD saja seperti zip."
+            override val addAllowlistHint = "Masukkan domain (mis. example.com) untuk selalu mengizinkannya beserta seluruh subdomain."
             override val domainFieldLabel = "Nama domain"
             override val domainFieldPlaceholder = "contoh: tracker.example.com"
             override val addAction = "Tambahkan"
@@ -771,6 +810,25 @@ interface AppStrings {
             override val listConflictBadge = "Juga ada di Allowlist"
             override val noLogsForReasonHint = "Belum ada log di halaman ini yang cocok dengan alasan tersebut. Lihat daftar Paling sering diblokir di atas atau ketuk Muat lebih banyak."
             override val openNextDnsAccount = "Buka my.nextdns.io/account"
+            override val roleEditor = "Editor"
+            override val roleViewer = "Viewer"
+            override val readOnlyProfileBanner = "Profil bersama (Viewer) — tampilan hanya-baca, perubahan tidak dapat disimpan."
+            override val leaveProfileAction = "Keluar dari profil"
+            override val leaveProfileTitle = "Keluar dari profil bersama?"
+            override val leaveProfileMessagePrefix = "Hapus akses Anda dari profil"
+            override val leaveProfileMessageSuffix = "Pemilik dan anggota lain tetap dapat memakai profil ini."
+            override val leaveAction = "Keluar"
+            override val logLocationChangeTitle = "Ubah wilayah penyimpanan log?"
+            override val logLocationChangeMessage = "Mengubah lokasi penyimpanan membuat log dan analitik dari wilayah sebelumnya tidak lagi tersedia di profil ini."
+            override val clearLogsTitle = "Hapus seluruh log kueri"
+            override val clearLogsSubtitle = "Menghapus permanen seluruh riwayat log dan analitik pada profil ini."
+            override val clearLogsAction = "Hapus log"
+            override val clearLogsDialogTitle = "Hapus semua log kueri?"
+            override val clearLogsDialogMessage = "Seluruh riwayat log kueri dan statistik analitik profil ini akan dihapus permanen dan tidak dapat dikembalikan."
+            override val clearLogsConfirm = "Hapus semua log"
+            override val logStatusError = "Error"
+            override val logStatusRewritten = "Diarahkan ulang"
+            override val logStatusRelayed = "Diteruskan"
         }
     }
 }
