@@ -116,6 +116,7 @@ fun LogsScreen(
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
+    val canEdit = state.activeProfile?.canEditSettings != false
     val listState = rememberLazyListState()
 
     val activeAllowDomains = remember(state.allowlist) {
@@ -300,6 +301,7 @@ fun LogsScreen(
                             domains = state.topDomainsByReason,
                             isLoading = state.isLoadingTopDomainsByReason,
                             activeAllowDomains = activeAllowDomains,
+                            canEdit = canEdit,
                             strings = strings,
                             onAllowDomain = { domain ->
                                 onQuickAddDomain(DomainListType.ALLOWLIST, domain)
@@ -362,6 +364,7 @@ fun LogsScreen(
                                 entry = entry,
                                 strings = strings,
                                 isAlreadyAllowed = entry.domain.lowercase() in activeAllowDomains,
+                                canEdit = canEdit,
                                 onQuickAllow = { onQuickAddDomain(DomainListType.ALLOWLIST, entry.domain) },
                                 onQuickBlock = { onQuickAddDomain(DomainListType.DENYLIST, entry.domain) },
                                 onCopyDomain = { onCopyDomain(entry.domain) },
@@ -940,6 +943,7 @@ private fun TopDomainsByReasonGroup(
     isLoading: Boolean,
     activeAllowDomains: Set<String>,
     strings: AppStrings,
+    canEdit: Boolean = true,
     onAllowDomain: (String) -> Unit,
     onCopyDomain: (String) -> Unit,
 ) {
@@ -998,7 +1002,7 @@ private fun TopDomainsByReasonGroup(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            if (!isAllowed) {
+                            if (canEdit && !isAllowed) {
                                 FilledTonalButton(
                                     onClick = { onAllowDomain(stat.domain) },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -1048,6 +1052,7 @@ private fun LogEntryRow(
     entry: DnsLogEntry,
     strings: AppStrings,
     isAlreadyAllowed: Boolean,
+    canEdit: Boolean = true,
     onQuickAllow: () -> Unit,
     onQuickBlock: () -> Unit,
     onCopyDomain: () -> Unit,
@@ -1165,7 +1170,7 @@ private fun LogEntryRow(
                 }
             }
 
-            if (entry.isBlocked && !isAlreadyAllowed) {
+            if (canEdit && entry.isBlocked && !isAlreadyAllowed) {
                 FilledTonalButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1194,6 +1199,7 @@ private fun LogEntryRow(
                     DropdownMenuItem(
                         text = { Text(strings.allowInAllowlist) },
                         leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
+                        enabled = canEdit,
                         onClick = {
                             menuExpanded = false
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1203,6 +1209,7 @@ private fun LogEntryRow(
                     DropdownMenuItem(
                         text = { Text(strings.blockInDenylist) },
                         leadingIcon = { Icon(Icons.Rounded.Block, contentDescription = null) },
+                        enabled = canEdit,
                         onClick = {
                             menuExpanded = false
                             onQuickBlock()

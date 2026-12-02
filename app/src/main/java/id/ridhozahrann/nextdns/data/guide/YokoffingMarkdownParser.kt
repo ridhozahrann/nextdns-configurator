@@ -27,6 +27,8 @@ object YokoffingMarkdownParser {
         val rationaleEn: String,
         val defaultSetAndForgetOverride: Boolean? = null,
         val isOptional: Boolean = false,
+        val crossGuideNote: String? = null,
+        val crossGuideNoteEn: String? = null,
     )
 
     private val knownToggleSpecs = listOf(
@@ -48,6 +50,8 @@ object YokoffingMarkdownParser {
             title = "AI-Driven Threat Detection",
             rationale = "Yokoffing menyarankan nonaktif karena berpotensi memicu salah blokir (false positive).",
             rationaleEn = "Yokoffing recommends keeping off to avoid unnecessary false positives.",
+            crossGuideNote = "khanh0209q menyalakannya hanya pada skenario Kantor (OFF di HP & Rumah).",
+            crossGuideNoteEn = "khanh0209q enables this only for Office profiles (OFF for Home & Mobile).",
         ),
         KnownToggleSpec(
             id = "sec_gsb",
@@ -68,6 +72,8 @@ object YokoffingMarkdownParser {
             rationaleEn = "Blocks domains under 30 days old to stop new phishing; disable for a true set-and-forget setup.",
             defaultSetAndForgetOverride = false,
             isOptional = true,
+            crossGuideNote = "Otomatis OFF pada Set & Forget; ON di Balanced/Strict (khanh0209q selalu OFF).",
+            crossGuideNoteEn = "Automatically OFF in Set & Forget; ON in Balanced/Strict (khanh0209q keeps OFF).",
         ),
         KnownToggleSpec(
             id = "sec_nad",
@@ -105,6 +111,8 @@ object YokoffingMarkdownParser {
             rationale = "Memblokir endpoint tunnel berisiko. Perhatian: dapat memengaruhi alur kerja developer atau akses server rumah jarak jauh.",
             rationaleEn = "Blocks risky tunneling endpoints; may affect developer workflows or remote home servers.",
             isOptional = true,
+            crossGuideNote = "Peringatan developer: dapat memutus ngrok/Cloudflare Tunnel/remote server (khanh0209q memilih OFF).",
+            crossGuideNoteEn = "Developer note: may break ngrok, Cloudflare Tunnel, or home-server access (khanh0209q sets OFF).",
         ),
         KnownToggleSpec(
             id = "sec_residential_hosting",
@@ -123,6 +131,8 @@ object YokoffingMarkdownParser {
             title = "Untrusted Certificates",
             rationale = "Validasi sertifikat umumnya sudah ditangani langsung oleh browser.",
             rationaleEn = "Certificate validation is already handled by your browser.",
+            crossGuideNote = "OFF di Yokoffing (validasi browser), ON di khanh0209q untuk memblokir C2 bersertifikat palsu.",
+            crossGuideNoteEn = "OFF in Yokoffing (handled by browser), ON in khanh0209q to block untrusted-cert C2.",
         ),
         KnownToggleSpec(
             id = "sec_data_drop",
@@ -141,6 +151,8 @@ object YokoffingMarkdownParser {
             title = "Disrupt DNS Payload Delivery",
             rationale = "Mengganggu pengiriman muatan berbahaya melalui kueri DNS.",
             rationaleEn = "Disrupts malicious payload delivery over DNS queries.",
+            crossGuideNote = "ON di Yokoffing; khanh0209q mematikannya sementara demi kehati-hatian pada TXT/HTTPS record besar.",
+            crossGuideNoteEn = "ON in Yokoffing; khanh0209q keeps OFF cautiously around large TXT/HTTPS records.",
         ),
         KnownToggleSpec(
             id = "sec_rebinding",
@@ -150,6 +162,8 @@ object YokoffingMarkdownParser {
             title = "DNS Rebinding / Local Network",
             rationale = "Mencegah situs luar mengakses perangkat jaringan lokal (router, NAS, printer) lewat DNS.",
             rationaleEn = "Prevents external sites from accessing local network devices (router, NAS, printer) via DNS.",
+            crossGuideNote = "Jika sering login Wi-Fi kafe/bandara (captive portal), pertimbangkan khanh0209q HP & Laptop yang menonaktifkan ini.",
+            crossGuideNoteEn = "If Wi-Fi captive portals fail at cafés/airports, khanh0209q Phone & Laptop sets this OFF.",
         ),
         KnownToggleSpec(
             id = "sec_cryptojacking",
@@ -160,6 +174,8 @@ object YokoffingMarkdownParser {
             rationale = "Nonaktif jika sudah memakai blocklist HaGeZi (sudah tercakup). Biarkan aktif jika memakai blocklist lain.",
             rationaleEn = "Keep off when using HaGeZi (already included); enable if using other blocklists.",
             isOptional = true,
+            crossGuideNote = "OFF di Yokoffing karena HaGeZi sudah mencakupnya (khanh0209q tetap menyalakan ON).",
+            crossGuideNoteEn = "OFF in Yokoffing since HaGeZi covers cryptomining (khanh0209q leaves ON).",
         ),
         KnownToggleSpec(
             id = "sec_decentralized_web",
@@ -277,6 +293,8 @@ object YokoffingMarkdownParser {
             title = "Anonymized EDNS Client Subnet",
             rationale = "Aktifkan untuk mendapatkan rute server CDN terdekat dan tercepat tanpa mengekspos IP lengkap Anda.",
             rationaleEn = "Enable for optimal CDN routing without exposing your exact IP address.",
+            crossGuideNote = "ON di Yokoffing (rute CDN optimal); khanh0209q memilih OFF bila sudah ada server NextDNS lokal.",
+            crossGuideNoteEn = "ON in Yokoffing for CDN routing; khanh0209q sets OFF when local NextDNS servers exist.",
         ),
         KnownToggleSpec(
             id = "set_cacheboost",
@@ -286,6 +304,8 @@ object YokoffingMarkdownParser {
             title = "Cache Boost",
             rationale = "Mempercepat resolusi DNS dan menghemat kuota kueri bulanan NextDNS.",
             rationaleEn = "Speeds up DNS resolution and reduces monthly query quota usage.",
+            crossGuideNote = "ON di Yokoffing; khanh0209q memilih OFF default demi akurasi TTL (opsional ON di HP/Laptop).",
+            crossGuideNoteEn = "ON in Yokoffing; khanh0209q defaults OFF for TTL accuracy (optional ON on Phone & Laptop).",
         ),
         KnownToggleSpec(
             id = "set_cname_flattening",
@@ -304,6 +324,8 @@ object YokoffingMarkdownParser {
             title = "Bypass Age Verification",
             rationale = "Direkomendasikan aktif oleh panduan Yokoffing terbaru.",
             rationaleEn = "Recommended enabled in the latest Yokoffing guide.",
+            crossGuideNote = "Perhatian profil keluarga/anak: melewati verifikasi usia situs dewasa. Matikan di profil keluarga (khanh0209q memilih OFF).",
+            crossGuideNoteEn = "Family note: bypasses age checks on adult sites. Keep OFF on family/child profiles (khanh0209q sets OFF).",
         ),
         KnownToggleSpec(
             id = "set_web3",
@@ -414,6 +436,8 @@ object YokoffingMarkdownParser {
                             setAndForgetOverride = setAndForget,
                             rationale = matchedSpec.rationale,
                             rationaleEn = matchedSpec.rationaleEn,
+                            crossGuideNote = matchedSpec.crossGuideNote,
+                            crossGuideNoteEn = matchedSpec.crossGuideNoteEn,
                             isOptional = matchedSpec.isOptional || hasSetAndForgetSkip,
                             isNewFromGitHub = false,
                         )

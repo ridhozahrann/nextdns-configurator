@@ -13,8 +13,8 @@ android {
         applicationId = "id.ridhozahrann.nextdns"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.6.1"
+        versionCode = 12
+        versionName = "1.6.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -27,11 +27,25 @@ android {
         ?.takeIf { it.isNotBlank() }
     val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")
         ?.takeIf { it.isNotBlank() }
+    val requireReleaseSigning = System.getenv("REQUIRE_RELEASE_SIGNING")
+        .equals("true", ignoreCase = true)
+    val anyReleaseSigningEnv = releaseKeystorePath != null ||
+        releaseKeystorePassword != null ||
+        releaseKeyAlias != null ||
+        releaseKeyPassword != null
     val hasReleaseSigning = releaseKeystorePath != null &&
         releaseKeystorePassword != null &&
         releaseKeyAlias != null &&
         releaseKeyPassword != null &&
-        file(releaseKeystorePath).exists()
+        file(releaseKeystorePath).exists() &&
+        file(releaseKeystorePath).length() > 0L
+
+    if ((requireReleaseSigning || anyReleaseSigningEnv) && !hasReleaseSigning) {
+        throw GradleException(
+            "Incomplete or invalid release signing configuration. Ensure RELEASE_KEYSTORE_PATH, " +
+                "RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, and RELEASE_KEY_PASSWORD are all set and valid.",
+        )
+    }
 
     signingConfigs {
         if (hasReleaseSigning) {
@@ -53,7 +67,7 @@ android {
                 "proguard-rules.pro"
             )
             // Uses persistent release keystore when configured (enabling seamless in-place updates);
-            // falls back to debug key for local developer builds.
+            // falls back to debug key only when no release signing variables are provided locally.
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {

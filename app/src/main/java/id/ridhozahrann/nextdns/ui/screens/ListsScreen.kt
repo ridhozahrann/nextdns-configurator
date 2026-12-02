@@ -86,6 +86,7 @@ fun ListsScreen(
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
+    val canEdit = state.activeProfile?.canEditSettings != false
     val listState = rememberLazyListState()
 
     var showAddDialog by remember { mutableStateOf(false) }
@@ -124,12 +125,14 @@ fun ListsScreen(
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showAddDialog = true },
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ) {
-                Icon(imageVector = Icons.Rounded.Add, contentDescription = strings.addDomainButton)
+            if (canEdit) {
+                FloatingActionButton(
+                    onClick = { showAddDialog = true },
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ) {
+                    Icon(imageVector = Icons.Rounded.Add, contentDescription = strings.addDomainButton)
+                }
             }
         },
     ) { innerPadding ->
@@ -276,6 +279,7 @@ fun ListsScreen(
                                                 }
                                             },
                                             onCopyDomain = onCopyDomain,
+                                            enabled = canEdit,
                                         )
                                     }
                                 }
@@ -332,6 +336,7 @@ fun ListsScreen(
                                     rule = rule,
                                     listType = activeType,
                                     hasAllowlistConflict = hasConflict,
+                                    canEdit = canEdit,
                                     strings = strings,
                                     onToggleActive = { onToggleDomain(activeType, rule.id, it) },
                                     onDelete = { onDeleteDomain(activeType, rule.id) },
@@ -369,6 +374,7 @@ private fun DomainRuleRow(
     rule: DomainRule,
     listType: DomainListType,
     hasAllowlistConflict: Boolean,
+    canEdit: Boolean,
     strings: AppStrings,
     onToggleActive: (Boolean) -> Unit,
     onDelete: () -> Unit,
@@ -417,9 +423,13 @@ private fun DomainRuleRow(
         }
         Switch(
             checked = rule.active,
+            enabled = canEdit,
             onCheckedChange = onToggleActive,
         )
-        IconButton(onClick = onDelete) {
+        IconButton(
+            onClick = onDelete,
+            enabled = canEdit,
+        ) {
             Icon(
                 imageVector = Icons.Rounded.DeleteOutline,
                 contentDescription = strings.deleteDomainDesc,

@@ -233,6 +233,11 @@ class YokoffingGuideParserTest {
         val safePlan = guide.blocklistPlanFor(YokoffingTier.SET_AND_FORGET)
         assertEquals(listOf("hagezi-multi-normal", "oisd"), safePlan.recommendedBlocklistIds)
         assertTrue("adguard-dns-filter" in safePlan.omittedBlocklistIds)
+        assertEquals("abpindo", safePlan.suggestedRegionalBlocklistId)
+        assertTrue(!safePlan.regionalNoteEn.isNullOrBlank() && !safePlan.regionalNote.isNullOrBlank())
+        assertTrue(guide.clearNativeTrackingWhenApplying)
+        assertTrue(guide.clearParentalServicesWhenApplying)
+        assertTrue(!rebinding?.crossGuideNote.isNullOrBlank() && !rebinding?.crossGuideNoteEn.isNullOrBlank())
         assertEquals(
             listOf("hagezi-multi-normal", "oisd"),
             guide.blocklistPlanFor(YokoffingTier.STRICT).recommendedBlocklistIds,

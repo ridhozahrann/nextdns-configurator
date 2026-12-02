@@ -190,4 +190,60 @@ class ProfileHealthAuditorTest {
         assertFalse(unconfigured.isUsingNextDns)
         assertFalse(unconfigured.matchesProfile("abc123"))
     }
+
+    @Test
+    fun `khanh0209q Phone and Laptop allows dnsRebinding OFF and cacheBoost ecs OFF with score 100`() {
+        val report = ProfileHealthAuditor.audit(
+            security = SecurityConfig(
+                boolToggles = mapOf(
+                    "threatIntelligenceFeeds" to true,
+                    "csam" to true,
+                    "dnsRebinding" to false,
+                ),
+            ),
+            privacy = PrivacyConfig(activeBlocklistIds = setOf("hagezi-multi-normal", "oisd")),
+            parentalControl = ParentalControlConfig.EMPTY,
+            settings = SettingsConfig(
+                boolToggles = mapOf("performance.cacheBoost" to false, "performance.ecs" to false),
+            ),
+            denylist = emptyList(),
+            allowlist = listOf(DomainRule("nextdns.io", active = true)),
+            guideRepo = id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo.KHANH,
+            guideTier = id.ridhozahrann.nextdns.data.guide.YokoffingTier.SET_AND_FORGET,
+        )
+
+        assertEquals(100, report.score)
+        assertTrue(report.items.none { it.id == "sec_rebinding" })
+        assertTrue(report.items.none { it.id == "perf_cache" || it.id == "perf_ecs" })
+        assertTrue(report.items.none { it.id == "kh_legacy_extras" })
+    }
+
+    @Test
+    fun `khanh0209q Home and PC still expects dnsRebinding ON and flags legacy extras as INFO`() {
+        val report = ProfileHealthAuditor.audit(
+            security = SecurityConfig(
+                boolToggles = mapOf(
+                    "threatIntelligenceFeeds" to true,
+                    "csam" to true,
+                    "dnsRebinding" to false,
+                ),
+            ),
+            privacy = PrivacyConfig(
+                activeBlocklistIds = setOf("hagezi-multi-normal", "oisd"),
+                activeNativeIds = setOf("apple"),
+            ),
+            parentalControl = ParentalControlConfig(services = mapOf("tiktok" to true)),
+            settings = SettingsConfig(
+                boolToggles = mapOf("performance.cacheBoost" to false, "performance.ecs" to false),
+            ),
+            denylist = emptyList(),
+            allowlist = listOf(DomainRule("nextdns.io", active = true)),
+            guideRepo = id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo.KHANH,
+            guideTier = id.ridhozahrann.nextdns.data.guide.YokoffingTier.RECOMMENDED,
+        )
+
+        assertTrue(report.score < 100)
+        assertTrue(report.items.any { it.id == "sec_rebinding" && it.severity == HealthSeverity.INFO })
+        assertTrue(report.items.any { it.id == "kh_legacy_extras" && it.severity == HealthSeverity.INFO })
+    }
 }

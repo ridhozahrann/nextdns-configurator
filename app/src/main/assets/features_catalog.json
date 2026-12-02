@@ -749,6 +749,21 @@
       "sourceUrl": "https://easylist.to/",
       "isBeta": false,
       "confirmOnEnable": false
+    },
+    {
+      "id": "abpindo",
+      "name": "ABPindo (Regional Indonesia)",
+      "nameEn": "ABPindo (Indonesian Regional)",
+      "description": "Filter iklan, pop-up, dan situs pelacak lokal khusus situs web berbahasa Indonesia.",
+      "descriptionEn": "Regional ad, pop-up, and tracker filter targeting Indonesian websites.",
+      "impact": "Disarankan khanh0209q sebagai pelengkap regional jika iklan situs lokal Indonesia masih lolos.",
+      "impactEn": "Helpful regional supplement (replacing Vietnam's ABPVN/hostsVN) if local Indonesian site ads slip through.",
+      "scope": "Iklan portal berita, blog, & jaringan iklan lokal Indonesia (~10rb+ aturan)",
+      "scopeEn": "Indonesian news portals, blogs, and local ad networks (~10k+ rules)",
+      "sampleDomains": ["adclick.g.doubleclick.net", "mgid.com", "propellerads.com", "exoclick.com"],
+      "sourceUrl": "https://github.com/ABPindo/indonesianadblockrules",
+      "isBeta": false,
+      "confirmOnEnable": false
     }
   ],
   "natives": [

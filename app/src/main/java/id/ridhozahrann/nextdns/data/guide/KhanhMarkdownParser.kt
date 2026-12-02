@@ -24,6 +24,8 @@ object KhanhMarkdownParser {
         val recommendedOverride: Boolean? = null,
         val strictOverride: Boolean? = null,
         val isOptional: Boolean = false,
+        val crossGuideNote: String? = null,
+        val crossGuideNoteEn: String? = null,
     )
 
     private val knownRowSpecs = listOf(
@@ -45,6 +47,8 @@ object KhanhMarkdownParser {
             recommendedOverride = false,
             strictOverride = true,
             isOptional = true,
+            crossGuideNote = "Berbeda per skenario: OFF di HP/Rumah (minim false positive CDN/game), ON di Kantor. Yokoffing menyarankan OFF.",
+            crossGuideNoteEn = "Split by scenario: OFF for Home/Mobile (fewer CDN/game false positives), ON for Office. Yokoffing sets OFF.",
         ),
         KnownRowSpec(
             id = "kh_sec_gsb",
@@ -59,6 +63,8 @@ object KhanhMarkdownParser {
             apiKey = "nrd",
             aliases = setOf("newly registered domains"),
             title = "Newly Registered Domains (NRD)",
+            crossGuideNote = "Yokoffing mengaktifkan NRD pada mode Balanced/Strict, sementara khanh0209q mematikannya untuk set-and-forget.",
+            crossGuideNoteEn = "Yokoffing enables NRD on Balanced/Strict, while khanh0209q keeps it OFF for set-and-forget.",
         ),
         KnownRowSpec(
             id = "kh_sec_nad",
@@ -94,6 +100,8 @@ object KhanhMarkdownParser {
             apiKey = "tunnelingEndpoints",
             aliases = setOf("tunneling endpoints"),
             title = "Tunneling Endpoints",
+            crossGuideNote = "khanh0209q mematikan ini agar alat developer (Cloudflare Tunnel, ngrok) & remote access aman. Yokoffing menyarankan ON.",
+            crossGuideNoteEn = "khanh0209q keeps OFF so developer tools (Cloudflare Tunnel, ngrok) & remote access keep working. Yokoffing sets ON.",
         ),
         KnownRowSpec(
             id = "kh_sec_untrusted_certs",
@@ -101,6 +109,8 @@ object KhanhMarkdownParser {
             apiKey = "untrustedCertificates",
             aliases = setOf("untrusted certificates"),
             title = "Untrusted Certificates",
+            crossGuideNote = "ON di khanh0209q untuk memblokir C2 bersertifikat palsu. Yokoffing menonaktifkan karena browser modern sudah memeriksa sertifikat.",
+            crossGuideNoteEn = "ON in khanh0209q to block untrusted-cert C2 servers. Yokoffing leaves OFF, relying on browser checks.",
         ),
         KnownRowSpec(
             id = "kh_sec_residential_hosting",
@@ -122,6 +132,8 @@ object KhanhMarkdownParser {
             apiKey = "dnsPayloadDelivery",
             aliases = setOf("dns payload delivery"),
             title = "DNS Payload Delivery",
+            crossGuideNote = "khanh0209q mematikan ini sebagai langkah hati-hati agar TXT/HTTPS record besar (SPF/DKIM/CDN) tidak terdampak. Yokoffing menyarankan ON.",
+            crossGuideNoteEn = "khanh0209q keeps OFF cautiously to avoid impacting large TXT/HTTPS records. Yokoffing sets ON.",
         ),
         KnownRowSpec(
             id = "kh_sec_rebinding",
@@ -133,6 +145,8 @@ object KhanhMarkdownParser {
             recommendedOverride = true,
             strictOverride = true,
             isOptional = true,
+            crossGuideNote = "OFF di HP & Laptop agar halaman login Wi-Fi publik (captive portal) lancar; ON di Rumah/PC, Kantor, & Yokoffing.",
+            crossGuideNoteEn = "OFF on Phone & Laptop so café/airport Wi-Fi captive portals load; ON for Home/PC, Office, & Yokoffing.",
         ),
         KnownRowSpec(
             id = "kh_sec_cryptojacking",
@@ -140,6 +154,8 @@ object KhanhMarkdownParser {
             apiKey = "cryptojacking",
             aliases = setOf("cryptocurrency mining", "cryptojacking"),
             title = "Cryptocurrency Mining",
+            crossGuideNote = "ON di khanh0209q sebagai lapisan ganda. Yokoffing mematikannya karena HaGeZi sudah memblokir cryptojacking.",
+            crossGuideNoteEn = "ON in khanh0209q for zero-maintenance defense. Yokoffing sets OFF because HaGeZi already covers it.",
         ),
         KnownRowSpec(
             id = "kh_sec_decentralized_web",
@@ -230,6 +246,8 @@ object KhanhMarkdownParser {
             apiKey = "performance.ecs",
             aliases = setOf("anonymized edns client subnet"),
             title = "Anonymized EDNS Client Subnet (ECS)",
+            crossGuideNote = "OFF di khanh0209q untuk mencegah salah geolokasi & fragmentasi cache bila server NextDNS lokal sudah dekat (cek test.nextdns.io). Yokoffing memilih ON.",
+            crossGuideNoteEn = "OFF in khanh0209q to avoid wrong-country CDN geolocation & cache fragmentation when local NextDNS POPs exist. Yokoffing sets ON.",
         ),
         KnownRowSpec(
             id = "kh_set_cacheboost",
@@ -241,6 +259,8 @@ object KhanhMarkdownParser {
             recommendedOverride = false,
             strictOverride = false,
             isOptional = true,
+            crossGuideNote = "Router & PC: OFF. HP & Laptop: opsional ON untuk hemat baterai, atau tetap OFF demi akurasi TTL (default khanh0209q OFF; Yokoffing ON).",
+            crossGuideNoteEn = "Routers & PCs: OFF. Phones & Laptops: optionally ON to save battery, or OFF for TTL accuracy (khanh0209q default OFF; Yokoffing ON).",
         ),
         KnownRowSpec(
             id = "kh_set_cname_flattening",
@@ -255,6 +275,8 @@ object KhanhMarkdownParser {
             apiKey = "bav",
             aliases = setOf("bypass age verification"),
             title = "Bypass Age Verification",
+            crossGuideNote = "OFF di khanh0209q agar cocok untuk profil keluarga & kantor. Yokoffing menyarankan ON.",
+            crossGuideNoteEn = "OFF in khanh0209q for shared, family, or office safety. Yokoffing sets ON.",
         ),
         KnownRowSpec(
             id = "kh_set_web3",
@@ -313,6 +335,8 @@ object KhanhMarkdownParser {
         var hasRelayDenylist = false
         var homeParentalCategories = emptyList<String>()
         var officeParentalCategories = emptyList<String>()
+        var clearNativeTracking = false
+        var clearParentalServices = false
 
         for (rawLine in markdown.lineSequence()) {
             val trimmed = rawLine.trim()
@@ -387,6 +411,16 @@ object KhanhMarkdownParser {
                 continue
             }
 
+            if (currentSection == "privacy" && normCol0 == "native tracking" && "empty" in normCol1) {
+                clearNativeTracking = true
+                continue
+            }
+
+            if (currentSection == "parentalControl" && normCol0.startsWith("websites, apps") && "empty" in normCol1) {
+                clearParentalServices = true
+                continue
+            }
+
             if (currentSection == "parentalControl" && normCol0 == "categories") {
                 val (homeCats, officeCats) = parseSplitParentalCategories(rawCol2)
                 if (homeCats.isNotEmpty()) homeParentalCategories = homeCats
@@ -426,6 +460,8 @@ object KhanhMarkdownParser {
                     strictOverride = spec.strictOverride,
                     rationale = buildShortRationale(col2, col1),
                     rationaleEn = buildShortRationale(col2, col1),
+                    crossGuideNote = spec.crossGuideNote,
+                    crossGuideNoteEn = spec.crossGuideNoteEn,
                     isOptional = spec.isOptional || parsedState == null,
                     isNewFromGitHub = false,
                 )
@@ -498,6 +534,8 @@ object KhanhMarkdownParser {
         }
 
         val effectiveRemoveDefault = removeNextDnsRecommended || blocklistIds.isEmpty()
+        val khanhRegionalNoteId = "Panduan khanh0209q menambah ABPVN & hostsVN khusus wilayah Vietnam. Di Indonesia, HaGeZi Multi NORMAL + OISD sudah cukup; Anda bisa menambah ABPindo (opsional) jika iklan situs lokal Indonesia lolos."
+        val khanhRegionalNoteEn = "khanh0209q adds ABPVN & hostsVN for Vietnam. Outside Vietnam (e.g. Indonesia), HaGeZi Multi NORMAL + OISD already works great—or add a regional filter like ABPindo below if local ads slip through."
 
         val blocklistTiers = mapOf(
             YokoffingTier.SET_AND_FORGET to YokoffingBlocklistTierPlan(
@@ -507,6 +545,9 @@ object KhanhMarkdownParser {
                 omittedBlocklistIds = omittedBlocklists.toSet(),
                 rationale = "HaGeZi Multi NORMAL + OISD untuk blokir iklan & pelacak tanpa salah blokir (Phone & Laptop).",
                 rationaleEn = "HaGeZi Multi NORMAL + OISD for zero-breakage ad and tracker filtering (Phone & Laptop).",
+                regionalNote = khanhRegionalNoteId,
+                regionalNoteEn = khanhRegionalNoteEn,
+                suggestedRegionalBlocklistId = "abpindo",
             ),
             YokoffingTier.RECOMMENDED to YokoffingBlocklistTierPlan(
                 tier = YokoffingTier.RECOMMENDED,
@@ -515,6 +556,9 @@ object KhanhMarkdownParser {
                 omittedBlocklistIds = omittedBlocklists.toSet(),
                 rationale = "HaGeZi Multi NORMAL + OISD dipadukan DNS Rebinding ON untuk router & PC rumah.",
                 rationaleEn = "HaGeZi Multi NORMAL + OISD paired with DNS Rebinding ON for Home & PC profiles.",
+                regionalNote = khanhRegionalNoteId,
+                regionalNoteEn = khanhRegionalNoteEn,
+                suggestedRegionalBlocklistId = "abpindo",
             ),
             YokoffingTier.STRICT to YokoffingBlocklistTierPlan(
                 tier = YokoffingTier.STRICT,
@@ -523,6 +567,9 @@ object KhanhMarkdownParser {
                 omittedBlocklistIds = omittedBlocklists.toSet(),
                 rationale = "HaGeZi Multi NORMAL + OISD dipadukan AI Threat Detection & DNS Rebinding ON untuk jaringan kantor.",
                 rationaleEn = "HaGeZi Multi NORMAL + OISD paired with AI Threat Detection & DNS Rebinding ON for Office profiles.",
+                regionalNote = khanhRegionalNoteId,
+                regionalNoteEn = khanhRegionalNoteEn,
+                suggestedRegionalBlocklistId = "abpindo",
             ),
         )
 
@@ -585,6 +632,8 @@ object KhanhMarkdownParser {
             recommendedLogLocation = recommendedLogLocation,
             recommendedLogRetention = recommendedLogRetention,
             recommendedParentalCategories = parentalCategoriesMap,
+            clearNativeTrackingWhenApplying = clearNativeTracking,
+            clearParentalServicesWhenApplying = clearParentalServices,
             denylistPacks = denyPacks,
             allowlistPacks = allowPacks,
             source = source,

@@ -101,9 +101,9 @@ enum class YokoffingTier(
         GuideReferenceRepo.YOKOFFING -> if (isEnglish) subtitleEn else subtitle
         GuideReferenceRepo.KHANH -> when (this) {
             SET_AND_FORGET -> if (isEnglish) {
-                "HaGeZi Multi NORMAL + OISD. Local Network off for Wi-Fi captive portals; Untrusted Certs on; ECS, Cache Boost & BAV off."
+                "HaGeZi Multi NORMAL + OISD. Local Network off for Wi-Fi captive portals; Untrusted Certs on; ECS, BAV & Cache Boost off (Cache Boost optional)."
             } else {
-                "HaGeZi Multi NORMAL + OISD. Local Network nonaktif agar captive portal Wi-Fi lancar; Untrusted Certs aktif; ECS, Cache Boost & BAV nonaktif."
+                "HaGeZi Multi NORMAL + OISD. Local Network nonaktif agar captive portal Wi-Fi lancar; Untrusted Certs aktif; ECS, BAV & Cache Boost nonaktif (Cache Boost opsional)."
             }
             RECOMMENDED -> if (isEnglish) {
                 "HaGeZi Multi NORMAL + OISD with DNS Rebinding (Local Network) on for home routers and PCs; AI Threat off."
@@ -149,11 +149,16 @@ data class YokoffingToggleItem(
     val strictOverride: Boolean? = null,
     val rationale: String,
     val rationaleEn: String? = null,
+    val crossGuideNote: String? = null,
+    val crossGuideNoteEn: String? = null,
     val isOptional: Boolean = false,
     val isNewFromGitHub: Boolean = false,
 ) {
     fun localizedRationale(isEnglish: Boolean): String =
         if (isEnglish && !rationaleEn.isNullOrBlank()) rationaleEn else rationale
+
+    fun localizedCrossGuideNote(isEnglish: Boolean): String? =
+        if (isEnglish && !crossGuideNoteEn.isNullOrBlank()) crossGuideNoteEn else crossGuideNote
 
     fun targetValueFor(tier: YokoffingTier): Boolean = when (tier) {
         YokoffingTier.SET_AND_FORGET -> setAndForgetOverride ?: recommended
@@ -217,9 +222,15 @@ data class YokoffingBlocklistTierPlan(
     val omittedBlocklistIds: Set<String> = emptySet(),
     val rationale: String,
     val rationaleEn: String? = null,
+    val regionalNote: String? = null,
+    val regionalNoteEn: String? = null,
+    val suggestedRegionalBlocklistId: String? = null,
 ) {
     fun localizedRationale(isEnglish: Boolean): String =
         if (isEnglish && !rationaleEn.isNullOrBlank()) rationaleEn else rationale
+
+    fun localizedRegionalNote(isEnglish: Boolean): String? =
+        if (isEnglish && !regionalNoteEn.isNullOrBlank()) regionalNoteEn else regionalNote
 }
 
 data class YokoffingDomainPack(
@@ -255,6 +266,8 @@ data class YokoffingGuideData(
     val recommendedLogLocation: String? = "ch",
     val recommendedLogRetention: Int? = null,
     val recommendedParentalCategories: Map<YokoffingTier, List<String>> = emptyMap(),
+    val clearNativeTrackingWhenApplying: Boolean = false,
+    val clearParentalServicesWhenApplying: Boolean = false,
     val denylistPacks: List<YokoffingDomainPack> = emptyList(),
     val allowlistPacks: List<YokoffingDomainPack> = emptyList(),
     val source: GuideSource = GuideSource.BUNDLED,

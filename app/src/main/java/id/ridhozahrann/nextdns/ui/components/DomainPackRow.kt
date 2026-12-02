@@ -71,6 +71,7 @@ fun DomainPackRow(
     onTogglePack: (Boolean) -> Unit,
     onToggleSingleDomain: ((String, Boolean) -> Unit)? = null,
     onCopyDomain: ((String) -> Unit)? = null,
+    enabled: Boolean = true,
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -181,6 +182,7 @@ fun DomainPackRow(
 
             Switch(
                 checked = allEnabled,
+                enabled = enabled,
                 onCheckedChange = { next ->
                     if (next && pack.hasTradeoffWarning && !consequence.isNullOrBlank()) {
                         showTradeoffDialog = true
@@ -276,6 +278,7 @@ fun DomainPackRow(
                                 if (onToggleSingleDomain != null) {
                                     TextButton(
                                         onClick = { onToggleSingleDomain(domain, !isActive) },
+                                        enabled = enabled,
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                     ) {
                                         if (isActive) {
@@ -399,6 +402,7 @@ fun BlocklistExpandableRow(
     enabled: Boolean,
     strings: AppStrings,
     onToggle: (Boolean) -> Unit,
+    switchEnabled: Boolean = true,
 ) {
     val isEnglish = strings.isEnglish
     val context = LocalContext.current
@@ -454,6 +458,7 @@ fun BlocklistExpandableRow(
             }
             Switch(
                 checked = enabled,
+                enabled = switchEnabled,
                 onCheckedChange = onToggle,
             )
         }
