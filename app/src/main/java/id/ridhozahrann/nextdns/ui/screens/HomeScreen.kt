@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -176,9 +178,23 @@ fun HomeScreen(
     val listState = rememberLazyListState()
 
     var showApplyDialog by remember { mutableStateOf(false) }
+    var defaultCleanListsInDialog by remember { mutableStateOf(false) }
     var showTroubleshooterSheet by remember { mutableStateOf(false) }
     var showGuideDetailsSheet by remember { mutableStateOf(false) }
     var showHealthSheet by remember { mutableStateOf(false) }
+
+    val essentialAllowLower = remember(state.yokoffingGuide) {
+        state.yokoffingGuide.allowlistPacks
+            .filter { it.isEssential }
+            .flatMap { it.domains }
+            .map { it.lowercase() }
+            .toSet()
+    }
+    val extraDenyCount = state.denylist.size
+    val extraAllowCount = remember(state.allowlist, essentialAllowLower) {
+        state.allowlist.count { it.id.lowercase() !in essentialAllowLower }
+    }
+    val extraListCount = extraDenyCount + extraAllowCount
 
     val evaluation = remember(
         state.yokoffingGuide,
@@ -256,10 +272,18 @@ fun HomeScreen(
                             state = state,
                             selectedTier = selectedTier,
                             evaluation = evaluation,
+                            extraListCount = extraListCount,
                             strings = strings,
                             onSelectGuideRepo = onSelectGuideRepo,
                             onSelectTier = onSelectTier,
-                            onApplyClick = { showApplyDialog = true },
+                            onApplyClick = {
+                                defaultCleanListsInDialog = false
+                                showApplyDialog = true
+                            },
+                            onOpenCleanListsClick = {
+                                defaultCleanListsInDialog = true
+                                showApplyDialog = true
+                            },
                             onOpenDetails = { showGuideDetailsSheet = true },
                             onSyncGuide = onSyncGuide,
                         )
@@ -284,21 +308,13 @@ fun HomeScreen(
     }
 
     if (showApplyDialog) {
-        val essentialAllowLower = remember(state.yokoffingGuide) {
-            state.yokoffingGuide.allowlistPacks
-                .filter { it.isEssential }
-                .flatMap { it.domains }
-                .map { it.lowercase() }
-                .toSet()
-        }
-        val extraDenyCount = state.denylist.size
-        val extraAllowCount = state.allowlist.count { it.id.lowercase() !in essentialAllowLower }
         ApplyYokoffingDialog(
             repo = state.selectedGuideRepo,
             tier = selectedTier,
             recommendedTldCount = state.yokoffingGuide.recommendedTlds.size,
             extraDenyCount = extraDenyCount,
             extraAllowCount = extraAllowCount,
+            defaultCleanLists = defaultCleanListsInDialog,
             isEnglish = isEnglish,
             strings = strings,
             onDismiss = { showApplyDialog = false },
@@ -597,10 +613,12 @@ private fun ProtectionLevelSection(
     state: AppUiState,
     selectedTier: YokoffingTier,
     evaluation: GuideEvaluationSummary,
+    extraListCount: Int,
     strings: AppStrings,
     onSelectGuideRepo: (GuideReferenceRepo) -> Unit,
     onSelectTier: (YokoffingTier) -> Unit,
     onApplyClick: () -> Unit,
+    onOpenCleanListsClick: () -> Unit,
     onOpenDetails: () -> Unit,
     onSyncGuide: () -> Unit,
 ) {
@@ -708,30 +726,51 @@ private fun ProtectionLevelSection(
                     }
 
                     diffCount == 0 -> {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(14.dp),
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = null,
-                                    tint = Color(0xFF2E7D32),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = strings.profileAlreadyMatches,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = Color(0xFF2E7D32),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = strings.profileAlreadyMatches,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                            if (extraListCount > 0) {
+                                TextButton(
+                                    onClick = onOpenCleanListsClick,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = if (isEnglish) {
+                                            "Clean up $extraListCount extra Allowlist/Denylist entries..."
+                                        } else {
+                                            "Rapikan $extraListCount domain Allowlist/Denylist tambahan..."
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
                             }
                         }
                     }
@@ -857,6 +896,7 @@ private fun ApplyYokoffingDialog(
     recommendedTldCount: Int,
     extraDenyCount: Int,
     extraAllowCount: Int,
+    defaultCleanLists: Boolean = false,
     isEnglish: Boolean,
     strings: AppStrings,
     onDismiss: () -> Unit,
@@ -867,8 +907,10 @@ private fun ApplyYokoffingDialog(
         mutableStateOf(recommendedTldCount > 0 && tier == YokoffingTier.STRICT)
     }
     var includeAllowlist by remember { mutableStateOf(true) }
-    var cleanExtraLists by remember(repo, tier) { mutableStateOf(false) }
     val hasExtraLists = extraDenyCount > 0 || extraAllowCount > 0
+    var cleanExtraLists by remember(repo, tier, defaultCleanLists) {
+        mutableStateOf(defaultCleanLists && hasExtraLists)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -876,7 +918,10 @@ private fun ApplyYokoffingDialog(
             Text("${strings.applyDialogTitle}: ${repo.displayName} — ${tier.localizedLabel(isEnglish, repo)}")
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     text = tier.localizedSubtitle(isEnglish, repo),
                     style = MaterialTheme.typography.bodySmall,
@@ -936,10 +981,18 @@ private fun ApplyYokoffingDialog(
                 }
 
                 if (hasExtraLists) {
+                    val countPhrase = buildList {
+                        if (extraDenyCount > 0) add("$extraDenyCount Denylist")
+                        if (extraAllowCount > 0) {
+                            add(
+                                if (isEnglish) "$extraAllowCount extra Allowlist" else "$extraAllowCount Allowlist tambahan",
+                            )
+                        }
+                    }.joinToString(" & ")
                     val cleanSummary = if (isEnglish) {
-                        "Removes $extraDenyCount Denylist & $extraAllowCount extra Allowlist entries so lists match ${repo.displayName} (can be undone)."
+                        "Removes $countPhrase entries so lists match ${repo.displayName} (can be undone)."
                     } else {
-                        "Menghapus $extraDenyCount Denylist & $extraAllowCount Allowlist tambahan agar 100% sesuai panduan ${repo.displayName} (bisa di-Undo)."
+                        "Menghapus $countPhrase agar 100% sesuai panduan ${repo.displayName} (bisa di-Undo)."
                     }
                     Row(
                         modifier = Modifier
