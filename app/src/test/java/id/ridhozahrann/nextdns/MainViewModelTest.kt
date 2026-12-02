@@ -884,9 +884,158 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `viewer role blocks all mutations without calling repository`() = runTest(testDispatcher) {
+        val repo = FakeRepository().apply {
+            profiles = listOf(
+                NextDnsProfile(
+                    id = "prof_view",
+                    name = "Read Only",
+                    role = id.ridhozahrann.nextdns.data.model.ProfileRole.VIEWER,
+                ),
+            )
+            initialDenylist = listOf(DomainRule("blocked.com", active = true))
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            guideRepository = id.ridhozahrann.nextdns.data.guide.StaticYokoffingGuideRepository(),
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        val snackbars = mutableListOf<UiEvent.ShowSnackbar>()
+        val collectJob = launch {
+            vm.events.collect { if (it is UiEvent.ShowSnackbar) snackbars += it }
+        }
+        advanceUntilIdle()
+
+        vm.toggleSectionBoolean("security", "threatIntelligenceFeeds", false, "Threat Intelligence")
+        vm.applySafePreset()
+        vm.applyFullYokoffingGuide(YokoffingTier.SET_AND_FORGET, includeTlds = true, includeEssentialAllowlist = true)
+        vm.addDomain(DomainListType.DENYLIST, "evil.com")
+        vm.deleteDomain(DomainListType.DENYLIST, "blocked.com")
+        vm.updateLogLocation("ch")
+        advanceUntilIdle()
+
+        assertTrue(repo.securityPatches.isEmpty())
+        assertTrue(repo.addedDomains.isEmpty())
+        assertTrue(repo.deletedDomains.isEmpty())
+        assertTrue(repo.logMetadataPatches.isEmpty())
+        assertTrue(repo.tldUpdates.isEmpty())
+        assertTrue(snackbars.isNotEmpty())
+
+        collectJob.cancel()
+        vm.dispose()
+    }
+
+    @Test
+    fun `applyFullYokoffingGuide with cleanGuideExtras disables native trackers and parental services with Undo`() = runTest(testDispatcher) {
+        val repo = FakeRepository().apply {
+            initialPrivacy = PrivacyConfig(activeNativeIds = setOf("apple", "windows"))
+            initialParentalControl = ParentalControlConfig(services = mapOf("tiktok" to true, "roblox" to false))
+        }
+        val khanhGuide = id.ridhozahrann.nextdns.data.guide.KhanhMarkdownParser.parse(
+            """
+            <h2>2. Privacy</h2>
+            | Setting | State | Rationale |
+            | :--- | :---: | :--- |
+            | **Native Tracking** | <code>⚪&nbsp;Empty</code> | None |
+            <h2>3. Parental Control, Denylist & Allowlist</h2>
+            ### Parental Control
+            | Setting | State | Rationale |
+            | :--- | :---: | :--- |
+            | **Websites, Apps & Games** | <code>⚪&nbsp;Empty</code> | None |
+            """.trimIndent(),
+        )
+        val guideRepo = object : YokoffingGuideRepository {
+            override fun loadInitialGuide() = khanhGuide
+            override fun loadInitialGuide(repo: GuideReferenceRepo) = khanhGuide
+            override fun isCacheStale(maxAgeMillis: Long) = false
+            override suspend fun syncFromGitHub(force: Boolean) = GuideSyncResult.UpToDate(khanhGuide)
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            guideRepository = guideRepo,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        val snackbars = mutableListOf<UiEvent.ShowSnackbar>()
+        val collectJob = launch {
+            vm.events.collect { if (it is UiEvent.ShowSnackbar) snackbars += it }
+        }
+        advanceUntilIdle()
+
+        vm.applyFullYokoffingGuide(
+            tier = YokoffingTier.SET_AND_FORGET,
+            includeTlds = false,
+            includeEssentialAllowlist = false,
+            cleanExtraDomainLists = false,
+            cleanGuideExtras = true,
+        )
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.privacy.activeNativeIds.isEmpty())
+        assertEquals(null, vm.uiState.value.parentalControl.services["tiktok"])
+        assertTrue(("apple" to false) in repo.nativeTrackerUpdates)
+        assertTrue(("windows" to false) in repo.nativeTrackerUpdates)
+        assertTrue(("tiktok" to false) in repo.parentalServiceUpdates)
+
+        val undoAction = snackbars.last().onAction
+        assertTrue(undoAction != null)
+        undoAction!!.invoke()
+        advanceUntilIdle()
+
+        assertEquals(setOf("apple", "windows"), vm.uiState.value.privacy.activeNativeIds)
+        assertEquals(true, vm.uiState.value.parentalControl.services["tiktok"])
+        assertTrue(("apple" to true) in repo.nativeTrackerUpdates)
+        assertTrue(("tiktok" to true) in repo.parentalServiceUpdates)
+
+        collectJob.cancel()
+        vm.dispose()
+    }
+
+    @Test
+    fun `selectProfile reloads detailed analytics when analytics card is expanded`() = runTest(testDispatcher) {
+        val prof2 = NextDnsProfile(id = "prof2", name = "Kantor")
+        val repo = FakeRepository().apply {
+            profiles = listOf(
+                NextDnsProfile(id = "prof1", name = "Rumah"),
+                prof2,
+            )
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            guideRepository = id.ridhozahrann.nextdns.data.guide.StaticYokoffingGuideRepository(),
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.toggleDetailedAnalyticsExpanded()
+        advanceUntilIdle()
+        val callsBeforeSwitch = repo.detailedAnalyticsCalls.size
+        assertTrue(callsBeforeSwitch >= 1)
+
+        vm.selectProfile(prof2)
+        advanceUntilIdle()
+        assertEquals("prof2", vm.uiState.value.activeProfile?.id)
+        assertTrue(repo.detailedAnalyticsCalls.size > callsBeforeSwitch)
+
+        vm.dispose()
+    }
+
     private class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var initialPrivacy = PrivacyConfig.EMPTY
+        var initialParentalControl = ParentalControlConfig.EMPTY
         var initialSettings = SettingsConfig.EMPTY
         var initialDenylist = emptyList<DomainRule>()
         var initialAllowlist = emptyList<DomainRule>()
@@ -899,6 +1048,8 @@ class MainViewModelTest {
         val logMetadataPatches = mutableListOf<Pair<Int?, String?>>()
         val tldUpdates = mutableListOf<Pair<String, Boolean>>()
         val parentalCategoryUpdates = mutableListOf<Pair<String, Boolean>>()
+        val parentalServiceUpdates = mutableListOf<Pair<String, Boolean>>()
+        val nativeTrackerUpdates = mutableListOf<Pair<String, Boolean>>()
         val addedDomains = mutableListOf<Pair<DomainListType, String>>()
         val patchedDomainActives = mutableListOf<Triple<DomainListType, String, Boolean>>()
         val deletedDomains = mutableListOf<Pair<DomainListType, String>>()
@@ -971,10 +1122,14 @@ class MainViewModelTest {
             }
         }
 
-        override suspend fun setNativeTrackerEnabled(apiKey: String, profileId: String, nativeId: String, enabled: Boolean) = Unit
-        override suspend fun getParentalControl(apiKey: String, profileId: String) = ParentalControlConfig.EMPTY
+        override suspend fun setNativeTrackerEnabled(apiKey: String, profileId: String, nativeId: String, enabled: Boolean) {
+            nativeTrackerUpdates.add(nativeId to enabled)
+        }
+        override suspend fun getParentalControl(apiKey: String, profileId: String) = initialParentalControl
         override suspend fun patchParentalControl(apiKey: String, profileId: String, updates: Map<String, Boolean>) = Unit
-        override suspend fun setParentalService(apiKey: String, profileId: String, serviceId: String, active: Boolean, recreation: Boolean) = Unit
+        override suspend fun setParentalService(apiKey: String, profileId: String, serviceId: String, active: Boolean, recreation: Boolean) {
+            parentalServiceUpdates.add(serviceId to active)
+        }
         override suspend fun setParentalCategory(apiKey: String, profileId: String, categoryId: String, active: Boolean, recreation: Boolean) {
             parentalCategoryUpdates.add(categoryId to active)
         }

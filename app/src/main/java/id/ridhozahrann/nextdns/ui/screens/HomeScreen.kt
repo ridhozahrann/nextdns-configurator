@@ -153,9 +153,10 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onSelectGuideRepo: (GuideReferenceRepo) -> Unit = {},
     onSelectTier: (YokoffingTier) -> Unit,
-    onApplyFullGuide: (YokoffingTier, Boolean, Boolean, Boolean) -> Unit,
+    onApplyFullGuide: (YokoffingTier, Boolean, Boolean, Boolean, Boolean) -> Unit,
     onSyncGuide: () -> Unit,
     onToggleSectionBoolean: (String, String, Boolean, String?) -> Unit,
+    onToggleBlocklist: (String, Boolean, String) -> Unit = { _, _, _ -> },
     onApplyBlocklistTier: (YokoffingTier) -> Unit,
     onUpdateLogLocation: (String) -> Unit,
     onUpdateLogRetention: (Int) -> Unit = {},
@@ -176,6 +177,7 @@ fun HomeScreen(
     val isEnglish = strings.isEnglish
     val selectedTier = state.selectedYokoffingTier
     val listState = rememberLazyListState()
+    val canEdit = state.activeProfile?.canEditSettings != false
 
     var showApplyDialog by remember { mutableStateOf(false) }
     var defaultCleanListsInDialog by remember { mutableStateOf(false) }
@@ -194,7 +196,23 @@ fun HomeScreen(
     val extraAllowCount = remember(state.allowlist, essentialAllowLower) {
         state.allowlist.count { it.id.lowercase() !in essentialAllowLower }
     }
-    val extraListCount = extraDenyCount + extraAllowCount
+    val extraNativeCount = remember(
+        state.privacy.activeNativeIds,
+        state.yokoffingGuide.clearNativeTrackingWhenApplying,
+    ) {
+        if (state.yokoffingGuide.clearNativeTrackingWhenApplying) state.privacy.activeNativeIds.size else 0
+    }
+    val extraParentalServiceCount = remember(
+        state.parentalControl.services,
+        state.yokoffingGuide.clearParentalServicesWhenApplying,
+    ) {
+        if (state.yokoffingGuide.clearParentalServicesWhenApplying) {
+            state.parentalControl.services.count { it.value }
+        } else {
+            0
+        }
+    }
+    val extraListCount = extraDenyCount + extraAllowCount + extraNativeCount + extraParentalServiceCount
 
     val evaluation = remember(
         state.yokoffingGuide,
@@ -214,6 +232,8 @@ fun HomeScreen(
         state.settings,
         state.denylist,
         state.allowlist,
+        state.selectedGuideRepo,
+        selectedTier,
     ) {
         ProfileHealthAuditor.audit(
             security = state.security,
@@ -222,6 +242,8 @@ fun HomeScreen(
             settings = state.settings,
             denylist = state.denylist,
             allowlist = state.allowlist,
+            guideRepo = state.selectedGuideRepo,
+            guideTier = selectedTier,
         )
     }
 
@@ -311,16 +333,19 @@ fun HomeScreen(
         ApplyYokoffingDialog(
             repo = state.selectedGuideRepo,
             tier = selectedTier,
+            evaluation = evaluation,
             recommendedTldCount = state.yokoffingGuide.recommendedTlds.size,
             extraDenyCount = extraDenyCount,
             extraAllowCount = extraAllowCount,
+            extraNativeCount = extraNativeCount,
+            extraParentalServiceCount = extraParentalServiceCount,
             defaultCleanLists = defaultCleanListsInDialog,
             isEnglish = isEnglish,
             strings = strings,
             onDismiss = { showApplyDialog = false },
-            onConfirm = { includeTlds, includeAllow, cleanExtraLists ->
+            onConfirm = { includeTlds, includeAllow, cleanExtraLists, cleanGuideExtras ->
                 showApplyDialog = false
-                onApplyFullGuide(selectedTier, includeTlds, includeAllow, cleanExtraLists)
+                onApplyFullGuide(selectedTier, includeTlds, includeAllow, cleanExtraLists, cleanGuideExtras)
             },
         )
     }
@@ -349,6 +374,7 @@ fun HomeScreen(
             evaluation = evaluation,
             strings = strings,
             onToggleSectionBoolean = onToggleSectionBoolean,
+            onToggleBlocklist = onToggleBlocklist,
             onApplyBlocklistTier = onApplyBlocklistTier,
             onUpdateLogLocation = onUpdateLogLocation,
             onUpdateLogRetention = onUpdateLogRetention,
@@ -707,6 +733,7 @@ private fun ProtectionLevelSection(
                     overflow = TextOverflow.Ellipsis,
                 )
 
+                val canEdit = state.activeProfile?.canEditSettings != false
                 val diffCount = evaluation.totalDiffCount
                 when {
                     state.isApplyingGuidePreset -> {
@@ -757,16 +784,16 @@ private fun ProtectionLevelSection(
                                     )
                                 }
                             }
-                            if (extraListCount > 0) {
+                            if (canEdit && extraListCount > 0) {
                                 TextButton(
                                     onClick = onOpenCleanListsClick,
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                 ) {
                                     Text(
                                         text = if (isEnglish) {
-                                            "Clean up $extraListCount extra Allowlist/Denylist entries..."
+                                            "Clean up $extraListCount extra items (lists/trackers)..."
                                         } else {
-                                            "Rapikan $extraListCount domain Allowlist/Denylist tambahan..."
+                                            "Rapikan $extraListCount item tambahan (daftar/tracker)..."
                                         },
                                         style = MaterialTheme.typography.labelMedium,
                                     )
@@ -778,6 +805,7 @@ private fun ProtectionLevelSection(
                     else -> {
                         Button(
                             onClick = onApplyClick,
+                            enabled = canEdit,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
                         ) {
@@ -893,14 +921,22 @@ private fun TroubleshooterEntryCard(
 private fun ApplyYokoffingDialog(
     repo: GuideReferenceRepo,
     tier: YokoffingTier,
+    evaluation: GuideEvaluationSummary,
     recommendedTldCount: Int,
     extraDenyCount: Int,
     extraAllowCount: Int,
+    extraNativeCount: Int,
+    extraParentalServiceCount: Int,
     defaultCleanLists: Boolean = false,
     isEnglish: Boolean,
     strings: AppStrings,
     onDismiss: () -> Unit,
-    onConfirm: (includeTlds: Boolean, includeAllowlist: Boolean, cleanExtraLists: Boolean) -> Unit,
+    onConfirm: (
+        includeTlds: Boolean,
+        includeAllowlist: Boolean,
+        cleanExtraLists: Boolean,
+        cleanGuideExtras: Boolean,
+    ) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
     var includeTlds by remember(repo, tier, recommendedTldCount) {
@@ -908,8 +944,34 @@ private fun ApplyYokoffingDialog(
     }
     var includeAllowlist by remember { mutableStateOf(true) }
     val hasExtraLists = extraDenyCount > 0 || extraAllowCount > 0
-    var cleanExtraLists by remember(repo, tier, defaultCleanLists) {
+    val hasGuideExtras = extraNativeCount > 0 || extraParentalServiceCount > 0
+    var cleanExtraLists by remember(repo, tier, defaultCleanLists, hasExtraLists) {
         mutableStateOf(defaultCleanLists && hasExtraLists)
+    }
+    var cleanGuideExtras by remember(repo, tier, defaultCleanLists, hasGuideExtras) {
+        mutableStateOf(defaultCleanLists && !hasExtraLists && hasGuideExtras)
+    }
+    val plannedSummaryParts = remember(evaluation, isEnglish) {
+        val diffBySection = evaluation.evaluatedToggles
+            .filter { it.isSupportedByApi && !it.isMatched }
+            .groupingBy { it.item.section }
+            .eachCount()
+        buildList {
+            val secCount = diffBySection["security"] ?: 0
+            if (secCount > 0) add(if (isEnglish) "Security ($secCount)" else "Keamanan ($secCount)")
+            val privCount = (diffBySection["privacy"] ?: 0) +
+                evaluation.missingBlocklists.size +
+                evaluation.extraManagedBlocklists.size
+            if (privCount > 0) add(if (isEnglish) "Privacy & Blocklists ($privCount)" else "Privasi & Blocklist ($privCount)")
+            val parCount = (diffBySection["parentalControl"] ?: 0) +
+                evaluation.missingParentalCategories.size +
+                evaluation.extraManagedParentalCategories.size
+            if (parCount > 0) add(if (isEnglish) "Parental ($parCount)" else "Parental ($parCount)")
+            val setCount = (diffBySection["settings"] ?: 0) +
+                (if (evaluation.targetLogLocation != null) 1 else 0) +
+                (if (evaluation.targetLogRetention != null) 1 else 0)
+            if (setCount > 0) add(if (isEnglish) "Settings & Logs ($setCount)" else "Pengaturan & Log ($setCount)")
+        }
     }
 
     AlertDialog(
@@ -927,6 +989,30 @@ private fun ApplyYokoffingDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                if (plannedSummaryParts.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = strings.applyDialogSummaryHeader,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = plannedSummaryParts.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
 
                 if (recommendedTldCount > 0) {
                     Row(
@@ -1026,6 +1112,46 @@ private fun ApplyYokoffingDialog(
                     )
                 }
 
+                if (hasGuideExtras) {
+                    val guideExtrasPhrase = buildList {
+                        if (extraNativeCount > 0) {
+                            add(if (isEnglish) "$extraNativeCount Native Tracking" else "$extraNativeCount Native Tracker")
+                        }
+                        if (extraParentalServiceCount > 0) {
+                            add(if (isEnglish) "$extraParentalServiceCount Parental Services" else "$extraParentalServiceCount Layanan Parental")
+                        }
+                    }.joinToString(" & ")
+                    val cleanGuideSummary = if (isEnglish) {
+                        "Disables $guideExtrasPhrase so profile matches ${repo.displayName} (can be undone)."
+                    } else {
+                        "Menonaktifkan $guideExtrasPhrase agar sesuai panduan ${repo.displayName} (bisa di-Undo)."
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { cleanGuideExtras = !cleanGuideExtras }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Checkbox(
+                            checked = cleanGuideExtras,
+                            onCheckedChange = { cleanGuideExtras = it },
+                        )
+                        Column(modifier = Modifier.padding(start = 6.dp, top = 8.dp)) {
+                            Text(
+                                text = strings.applyDialogCleanGuideExtrasTitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = cleanGuideSummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
                 Text(
                     text = strings.applyDialogWebNote,
                     style = MaterialTheme.typography.labelSmall,
@@ -1041,6 +1167,7 @@ private fun ApplyYokoffingDialog(
                         recommendedTldCount > 0 && includeTlds,
                         includeAllowlist,
                         hasExtraLists && cleanExtraLists,
+                        hasGuideExtras && cleanGuideExtras,
                     )
                 },
             ) {
@@ -1069,6 +1196,7 @@ private fun TroubleshooterSheet(
     onDismiss: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
+    val canEdit = state.activeProfile?.canEditSettings != false
     val haptic = LocalHapticFeedback.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
@@ -1211,6 +1339,7 @@ private fun TroubleshooterSheet(
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 onAllowDomain(entry.domain)
                                             },
+                                            enabled = canEdit,
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                         ) {
                                             Text(
@@ -1241,6 +1370,7 @@ private fun TroubleshooterSheet(
                             DomainPackRow(
                                 pack = pack,
                                 activeDomainSet = activeAllowDomains,
+                                enabled = canEdit,
                                 onTogglePack = { onApplyDomainPack(pack, it) },
                                 onToggleSingleDomain = { domain, enable ->
                                     onToggleSinglePackDomain(pack.listType, domain, enable)
@@ -1271,12 +1401,15 @@ private fun TroubleshooterSheet(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = strings.resetToSetAndForgetSubtitle,
+                                text = "${strings.resetToSetAndForgetSubtitle} (${state.selectedGuideRepo.displayName})",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        FilledTonalButton(onClick = onResetToSetAndForget) {
+                        FilledTonalButton(
+                            onClick = onResetToSetAndForget,
+                            enabled = canEdit,
+                        ) {
                             Text(strings.resetAction)
                         }
                     }
@@ -1294,6 +1427,7 @@ private fun GuideDetailsSheet(
     evaluation: GuideEvaluationSummary,
     strings: AppStrings,
     onToggleSectionBoolean: (String, String, Boolean, String?) -> Unit,
+    onToggleBlocklist: (String, Boolean, String) -> Unit,
     onApplyBlocklistTier: (YokoffingTier) -> Unit,
     onUpdateLogLocation: (String) -> Unit,
     onUpdateLogRetention: (Int) -> Unit,
@@ -1307,6 +1441,7 @@ private fun GuideDetailsSheet(
     onDismiss: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
+    val canEdit = state.activeProfile?.canEditSettings != false
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
@@ -1415,6 +1550,21 @@ private fun GuideDetailsSheet(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                val crossNote = eval.item.localizedCrossGuideNote(isEnglish)
+                                if (!crossNote.isNullOrBlank()) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    ) {
+                                        Text(
+                                            text = crossNote,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        )
+                                    }
+                                }
                                 val statusText = when {
                                     !eval.isSupportedByApi -> strings.manualOnWebStatus
                                     eval.isMatched -> strings.matchedStatus
@@ -1431,6 +1581,7 @@ private fun GuideDetailsSheet(
                             if (eval.resolvedKey != null && eval.currentValue != null) {
                                 Switch(
                                     checked = eval.currentValue,
+                                    enabled = canEdit,
                                     onCheckedChange = { next ->
                                         onToggleSectionBoolean(
                                             eval.item.section,
@@ -1493,7 +1644,7 @@ private fun GuideDetailsSheet(
                             }
                             FilledTonalButton(
                                 onClick = { onApplyBlocklistTier(tier) },
-                                enabled = !evaluation.isBlocklistMatched && !state.isApplyingGuidePreset,
+                                enabled = canEdit && !evaluation.isBlocklistMatched && !state.isApplyingGuidePreset,
                             ) {
                                 Text(
                                     if (evaluation.isBlocklistMatched) strings.matchedStatus else strings.apply,
@@ -1582,6 +1733,71 @@ private fun GuideDetailsSheet(
                                 }
                             }
                         }
+
+                        val regionalNote = evaluation.blocklistPlan.localizedRegionalNote(isEnglish)
+                        val suggestedRegionalId = evaluation.blocklistPlan.suggestedRegionalBlocklistId
+                        if (!regionalNote.isNullOrBlank() || !suggestedRegionalId.isNullOrBlank()) {
+                            GroupDivider()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (!regionalNote.isNullOrBlank()) {
+                                    Text(
+                                        text = strings.regionalBlocklistNoteHeader,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = regionalNote,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (suggestedRegionalId == "abpindo") {
+                                    val isAbpIndoActive = "abpindo" in state.privacy.activeBlocklistIds
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = strings.regionalAbpindoTitle,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                                Text(
+                                                    text = strings.regionalAbpindoSubtitle,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            Switch(
+                                                checked = isAbpIndoActive,
+                                                enabled = canEdit,
+                                                onCheckedChange = { next ->
+                                                    onToggleBlocklist(
+                                                        "abpindo",
+                                                        next,
+                                                        strings.regionalAbpindoTitle,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -1612,7 +1828,7 @@ private fun GuideDetailsSheet(
                                 }
                                 FilledTonalButton(
                                     onClick = { onUpdateLogLocation(targetLoc) },
-                                    enabled = !evaluation.isLogLocationMatched,
+                                    enabled = canEdit && !evaluation.isLogLocationMatched,
                                 ) {
                                     Text(
                                         if (evaluation.isLogLocationMatched) strings.matchedStatus else strings.apply,
@@ -1650,7 +1866,7 @@ private fun GuideDetailsSheet(
                                 }
                                 FilledTonalButton(
                                     onClick = { onUpdateLogRetention(targetRet) },
-                                    enabled = !evaluation.isLogRetentionMatched,
+                                    enabled = canEdit && !evaluation.isLogRetentionMatched,
                                 ) {
                                     Text(
                                         if (evaluation.isLogRetentionMatched) strings.matchedStatus else strings.apply,
@@ -1683,6 +1899,7 @@ private fun GuideDetailsSheet(
                                         ?: catId.replace('-', ' ').replaceFirstChar { it.uppercase() }
                                     FilterChip(
                                         selected = isActive,
+                                        enabled = canEdit,
                                         onClick = { onToggleParentalCategory(catId, !isActive, label) },
                                         label = { Text(label) },
                                     )
@@ -1712,13 +1929,13 @@ private fun GuideDetailsSheet(
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     FilledTonalButton(
                                         onClick = { onApplyTldPack(recTlds, true) },
-                                        enabled = activeCount < recTlds.size && !state.isApplyingGuidePreset,
+                                        enabled = canEdit && activeCount < recTlds.size && !state.isApplyingGuidePreset,
                                     ) {
                                         Text(strings.blockAll)
                                     }
                                     TextButton(
                                         onClick = { onApplyTldPack(recTlds, false) },
-                                        enabled = activeCount > 0 && !state.isApplyingGuidePreset,
+                                        enabled = canEdit && activeCount > 0 && !state.isApplyingGuidePreset,
                                     ) {
                                         Text(strings.unblockAll)
                                     }
@@ -1731,6 +1948,7 @@ private fun GuideDetailsSheet(
                                         val isBlocked = tld in blockedSet
                                         FilterChip(
                                             selected = isBlocked,
+                                            enabled = canEdit,
                                             onClick = { onToggleTld(tld, !isBlocked) },
                                             label = {
                                                 Text(
@@ -1759,6 +1977,7 @@ private fun GuideDetailsSheet(
                                 DomainPackRow(
                                     pack = pack,
                                     activeDomainSet = activeDeny,
+                                    enabled = canEdit,
                                     onTogglePack = { onApplyDomainPack(pack, it) },
                                     onToggleSingleDomain = { domain, enable ->
                                         onToggleSinglePackDomain(pack.listType, domain, enable)
@@ -1786,6 +2005,7 @@ private fun GuideDetailsSheet(
                                 DomainPackRow(
                                     pack = pack,
                                     activeDomainSet = activeAllow,
+                                    enabled = canEdit,
                                     onTogglePack = { onApplyDomainPack(pack, it) },
                                     onToggleSingleDomain = { domain, enable ->
                                         onToggleSinglePackDomain(pack.listType, domain, enable)

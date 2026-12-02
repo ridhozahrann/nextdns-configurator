@@ -68,6 +68,7 @@ fun HealthCheckSheet(
     val haptic = LocalHapticFeedback.current
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
+    val canEdit = state.activeProfile?.canEditSettings != false
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
 
@@ -114,6 +115,19 @@ fun HealthCheckSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            val activeGuideLabel =
+                                "${state.selectedGuideRepo.displayName} · ${state.selectedYokoffingTier.localizedLabel(isEnglish, state.selectedGuideRepo)}"
+                            Text(
+                                text = "${strings.guideReferenceLabel}: $activeGuideLabel",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Surface(
@@ -389,6 +403,7 @@ fun HealthCheckSheet(
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             onApplyFix(fixAction)
                                         },
+                                        enabled = canEdit,
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                                     ) {
                                         Text(
@@ -436,10 +451,11 @@ fun HealthCheckSheet(
                         if (report.warningCount > 0) {
                             FilledTonalButton(
                                 onClick = onResetToSetAndForget,
+                                enabled = canEdit && !state.isApplyingGuidePreset,
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
                             ) {
-                                Text(strings.resetToSetAndForgetTitle)
+                                Text("${strings.resetToSetAndForgetTitle} (${state.selectedGuideRepo.displayName})")
                             }
                         }
                     }

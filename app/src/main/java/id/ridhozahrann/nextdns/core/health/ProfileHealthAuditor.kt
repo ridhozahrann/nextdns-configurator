@@ -1,6 +1,8 @@
 package id.ridhozahrann.nextdns.core.health
 
 import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
+import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
+import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.DomainSafetyHint
@@ -73,9 +75,13 @@ object ProfileHealthAuditor {
         settings: SettingsConfig,
         denylist: List<DomainRule>,
         allowlist: List<DomainRule>,
+        guideRepo: GuideReferenceRepo = GuideReferenceRepo.YOKOFFING,
+        guideTier: YokoffingTier = YokoffingTier.SET_AND_FORGET,
     ): ProfileHealthReport {
         val items = mutableListOf<HealthCheckItem>()
         var score = 100
+        val expectsRebindingOn = guideRepo != GuideReferenceRepo.KHANH ||
+            guideTier != YokoffingTier.SET_AND_FORGET
 
         // 1. Core Security protection
         val threatFeeds = security.valueFor("threatIntelligenceFeeds")
@@ -110,16 +116,26 @@ object ProfileHealthAuditor {
                 fixAction = HealthFixAction.EnableToggle("settings", "csam", "CSAM"),
             )
         }
-        if (threatFeeds && csam && rebinding) {
+        if (threatFeeds && csam && (rebinding || !expectsRebindingOn)) {
+            val messageId = if (expectsRebindingOn) {
+                "Malware, phishing, CSAM, dan DNS Rebinding terlindungi dengan baik."
+            } else {
+                "Malware & phishing dan CSAM aktif; DNS Rebinding sengaja OFF agar captive portal Wi-Fi publik lancar (khanh0209q)."
+            }
+            val messageEn = if (expectsRebindingOn) {
+                "Malware, phishing, CSAM, and DNS Rebinding protections are enabled."
+            } else {
+                "Malware, phishing, and CSAM are active; DNS Rebinding stays OFF for smooth public Wi-Fi captive portals (khanh0209q)."
+            }
             items += HealthCheckItem(
                 id = "sec_core_ok",
                 severity = HealthSeverity.GOOD,
                 titleId = "Keamanan inti aktif",
                 titleEn = "Core security is active",
-                messageId = "Malware, phishing, CSAM, dan DNS Rebinding terlindungi dengan baik.",
-                messageEn = "Malware, phishing, CSAM, and DNS Rebinding protections are enabled.",
+                messageId = messageId,
+                messageEn = messageEn,
             )
-        } else if (threatFeeds && csam && !rebinding) {
+        } else if (threatFeeds && csam && expectsRebindingOn && !rebinding) {
             score -= 5
             items += HealthCheckItem(
                 id = "sec_rebinding",
@@ -261,10 +277,19 @@ object ProfileHealthAuditor {
             }
         }
 
-        // 4. Performance & Free-tier 300k Quota efficiency
+        // 4. Performance & Free-tier 300k Quota efficiency (guide-aware)
         val cacheBoostOn = settings.valueFor("performance.cacheBoost")
         val ecsOn = settings.valueFor("performance.ecs")
-        if (!cacheBoostOn) {
+        if (guideRepo == GuideReferenceRepo.KHANH) {
+            items += HealthCheckItem(
+                id = "perf_ok",
+                severity = HealthSeverity.GOOD,
+                titleId = "Performa sesuai panduan khanh0209q",
+                titleEn = "Performance aligns with khanh0209q guide",
+                messageId = "khanh0209q menonaktifkan ECS & Cache Boost secara bawaan untuk akurasi TTL & geolokasi (Cache Boost opsional ON di HP/Laptop).",
+                messageEn = "khanh0209q defaults ECS & Cache Boost OFF for TTL accuracy and clean local resolver routing (Cache Boost optional ON on mobile).",
+            )
+        } else if (!cacheBoostOn) {
             score -= 5
             items += HealthCheckItem(
                 id = "perf_cacheboost",
@@ -367,12 +392,27 @@ object ProfileHealthAuditor {
                 severity = HealthSeverity.INFO,
                 titleId = "nextdns.io belum ada di Allowlist",
                 titleEn = "nextdns.io is not in Allowlist yet",
-                messageId = "Disarankan Yokoffing agar akses dashboard & aplikasi NextDNS tidak pernah ikut terblokir oleh blocklist pihak ketiga.",
-                messageEn = "Recommended by Yokoffing so third-party blocklists can never block NextDNS itself.",
+                messageId = "Disarankan ${guideRepo.displayName} agar akses dashboard & aplikasi NextDNS tidak pernah ikut terblokir oleh blocklist pihak ketiga.",
+                messageEn = "Recommended by ${guideRepo.displayName} so third-party blocklists can never block NextDNS itself.",
                 fixLabelId = "Izinkan",
                 fixLabelEn = "Allow",
                 fixAction = HealthFixAction.AllowNextDnsDomain,
             )
+        }
+
+        if (guideRepo == GuideReferenceRepo.KHANH) {
+            val activeNatives = privacy.activeNativeIds
+            val activeServices = parentalControl.services.count { it.value }
+            if (activeNatives.isNotEmpty() || activeServices > 0) {
+                items += HealthCheckItem(
+                    id = "kh_legacy_extras",
+                    severity = HealthSeverity.INFO,
+                    titleId = "Ada sisa setelan di luar panduan khanh0209q",
+                    titleEn = "Legacy settings outside khanh0209q found",
+                    messageId = "khanh0209q membiarkan Native Tracking & Blokir Aplikasi/Layanan kosong agar tidak redundan dengan HaGeZi. Anda bisa membersihkannya lewat opsi Terapkan panduan.",
+                    messageEn = "khanh0209q leaves Native Tracking and Websites/Apps/Games empty to avoid redundancy with HaGeZi. You can clear them via the Apply Guide dialog.",
+                )
+            }
         }
 
         val sortedItems = items.sortedBy {

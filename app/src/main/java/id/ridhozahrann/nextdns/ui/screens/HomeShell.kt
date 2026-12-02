@@ -137,13 +137,32 @@ fun HomeShell(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Column {
-                                Text(
-                                    text = activeProfile?.name ?: strings.defaultProfileName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = activeProfile?.name ?: strings.defaultProfileName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (activeProfile?.role == ProfileRole.VIEWER) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                        ) {
+                                            Text(
+                                                text = strings.readOnlyShortBadge,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                            )
+                                        }
+                                    }
+                                }
                                 if (activeProfile != null) {
                                     val sub = if (state.privateDnsDeviceName.isNotBlank()) {
                                         "${activeProfile.id} · ${state.privateDnsDeviceName}"
@@ -255,6 +274,7 @@ fun HomeShell(
                                 viewModel.toggleSectionBoolean(section, key, nextVal, title)
                             },
                             onApplyBlocklistTier = viewModel::applyYokoffingBlocklistTier,
+                            onToggleBlocklist = viewModel::toggleBlocklist,
                             onUpdateLogLocation = viewModel::updateLogLocation,
                             onUpdateLogRetention = viewModel::updateLogRetention,
                             onToggleParentalCategory = { id, active, title ->

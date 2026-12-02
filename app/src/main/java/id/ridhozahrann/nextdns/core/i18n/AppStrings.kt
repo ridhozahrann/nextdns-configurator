@@ -295,8 +295,17 @@ interface AppStrings {
     val referenceGuidePrefix: String
     val applyDialogCleanListsTitle: String
     val applyDialogCleanListsNote: String
+    val applyDialogCleanGuideExtrasTitle: String
     val logRetentionHeader: String
     val parentalCategoriesHeader: String
+    // Audit fixes & UX clarity
+    val viewerReadOnlyActionBlocked: String
+    val readOnlyShortBadge: String
+    val applyDialogSummaryHeader: String
+    val regionalBlocklistNoteHeader: String
+    val regionalAbpindoTitle: String
+    val regionalAbpindoSubtitle: String
+    val undoFailedMessage: String
     companion object {
         val En: AppStrings = object : AppStrings {
             override val isEnglish = true
@@ -363,10 +372,10 @@ interface AppStrings {
             override val recentBlockedHeader = "Recently blocked"
             override val noRecentBlocked = "No recently blocked domains found."
             override val commonAppFixesHeader = "Common app allowlists"
-            override val resetToSetAndForgetTitle = "Reset to Set & Forget"
-            override val resetToSetAndForgetSubtitle = "Restore the safest balanced Yokoffing preset."
+            override val resetToSetAndForgetTitle = "Reset to Safe Baseline"
+            override val resetToSetAndForgetSubtitle = "Restore the safest baseline tier of the selected reference guide."
             override val resetAction = "Reset"
-            override val guideDetailsTitle = "Yokoffing Guide Details"
+            override val guideDetailsTitle = "Reference Guide Details"
             override val guideDetailsFilterAll = "All"
             override val guideDetailsFilterDiff = "Not matched"
             override val guideDetailsFilterLists = "Lists & TLDs"
@@ -386,7 +395,7 @@ interface AppStrings {
             override val unblockAll = "Unblock all"
             override val nativeTrackingTitle = "Native tracking protection"
             override val nativeTrackingSubtitle = "Only select device brands you use. Optional with HaGeZi."
-            override val applyDialogTitle = "Apply Yokoffing preset?"
+            override val applyDialogTitle = "Apply preset"
             override val applyDialogTldTitleSuffix = "high-risk TLDs"
             override val applyDialogTldSubtitle = "Optional; skip for minimal maintenance."
             override val applyDialogAllowTitle = "Allow nextdns.io"
@@ -570,8 +579,16 @@ interface AppStrings {
             override val referenceGuidePrefix = "Referenced from"
             override val applyDialogCleanListsTitle = "Clean up Allowlist & Denylist outside this guide"
             override val applyDialogCleanListsNote = "Existing Allowlist & Denylist entries are kept untouched unless you enable cleanup."
+            override val applyDialogCleanGuideExtrasTitle = "Clear extras left by previous guide"
             override val logRetentionHeader = "Log retention"
             override val parentalCategoriesHeader = "Parental Control categories"
+            override val viewerReadOnlyActionBlocked = "This shared profile is read-only (Viewer role)."
+            override val readOnlyShortBadge = "Read-only"
+            override val applyDialogSummaryHeader = "Planned changes"
+            override val regionalBlocklistNoteHeader = "Regional blocklist note"
+            override val regionalAbpindoTitle = "Add ABPindo (Indonesian filter)"
+            override val regionalAbpindoSubtitle = "Optional regional supplement for Indonesian ads & pop-ups."
+            override val undoFailedMessage = "Failed to undo — reloading current server state"
         }
 
         val Id: AppStrings = object : AppStrings {
@@ -625,12 +642,12 @@ interface AppStrings {
             override val dailyAppsSafe = "WhatsApp, notifikasi & perbankan: aman dan lancar"
             override val dailyAppsCheckWarningPrefix = "Perlu perhatian"
             override val protectionLevelHeader = "Tingkat perlindungan"
-            override val protectionLevelSubtitle = "Berdasarkan panduan yokoffing/NextDNS-Config"
+            override val protectionLevelSubtitle = "Berdasarkan panduan referensi"
             override val applyPresetPrefix = "Terapkan"
             override val profileAlreadyMatches = "Profil sudah sesuai preset ini"
             override val applyingPreset = "Menerapkan preset..."
             override val reviewGuideDetails = "Lihat rincian setelan & paket"
-            override val guideSyncedCaptionPrefix = "Panduan Yokoffing"
+            override val guideSyncedCaptionPrefix = "Panduan"
             override val troubleshooterTitle = "Ada aplikasi tidak bisa memuat?"
             override val troubleshooterSubtitle = "Cek domain yang baru diblokir dan izinkan dalam satu ketukan."
             override val troubleshooterOpenAction = "Periksa"
@@ -639,10 +656,10 @@ interface AppStrings {
             override val recentBlockedHeader = "Baru saja diblokir"
             override val noRecentBlocked = "Belum ada domain yang terblokir baru-baru ini."
             override val commonAppFixesHeader = "Allowlist aplikasi umum"
-            override val resetToSetAndForgetTitle = "Kembalikan ke Set & Forget"
-            override val resetToSetAndForgetSubtitle = "Pulihkan preset Yokoffing yang paling aman dan seimbang."
+            override val resetToSetAndForgetTitle = "Kembalikan ke Mode Aman"
+            override val resetToSetAndForgetSubtitle = "Pulihkan preset dasar paling aman dari panduan yang sedang dipilih."
             override val resetAction = "Pulihkan"
-            override val guideDetailsTitle = "Rincian Panduan Yokoffing"
+            override val guideDetailsTitle = "Rincian Panduan"
             override val guideDetailsFilterAll = "Semua"
             override val guideDetailsFilterDiff = "Belum sesuai"
             override val guideDetailsFilterLists = "Daftar & TLD"
@@ -662,7 +679,7 @@ interface AppStrings {
             override val unblockAll = "Buka semua"
             override val nativeTrackingTitle = "Native tracking protection"
             override val nativeTrackingSubtitle = "Pilih hanya merek perangkat yang Anda gunakan. Opsional dengan HaGeZi."
-            override val applyDialogTitle = "Terapkan preset Yokoffing?"
+            override val applyDialogTitle = "Terapkan preset"
             override val applyDialogTldTitleSuffix = "TLD berisiko"
             override val applyDialogTldSubtitle = "Opsional; lewati untuk pemakaian santai."
             override val applyDialogAllowTitle = "Izinkan nextdns.io"
@@ -846,8 +863,16 @@ interface AppStrings {
             override val referenceGuidePrefix = "Referensi dari"
             override val applyDialogCleanListsTitle = "Bersihkan Allowlist & Denylist di luar panduan"
             override val applyDialogCleanListsNote = "Allowlist & Denylist yang sudah ada tetap aman tidak dihapus kecuali opsi pembersihan dicentang."
+            override val applyDialogCleanGuideExtrasTitle = "Bersihkan sisa panduan sebelumnya"
             override val logRetentionHeader = "Retensi log"
             override val parentalCategoriesHeader = "Kategori Parental Control"
+            override val viewerReadOnlyActionBlocked = "Profil bersama ini bersifat hanya-baca (peran Viewer)."
+            override val readOnlyShortBadge = "Hanya baca"
+            override val applyDialogSummaryHeader = "Ringkasan perubahan"
+            override val regionalBlocklistNoteHeader = "Catatan blocklist regional"
+            override val regionalAbpindoTitle = "Tambah ABPindo (Filter Indonesia)"
+            override val regionalAbpindoSubtitle = "Pelengkap regional opsional untuk iklan & pop-up situs Indonesia."
+            override val undoFailedMessage = "Gagal membatalkan — memuat ulang status server terbaru"
         }
     }
 }

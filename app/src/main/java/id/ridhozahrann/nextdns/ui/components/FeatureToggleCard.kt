@@ -32,6 +32,7 @@ fun FeatureToggleCard(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     showDivider: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -92,6 +93,7 @@ fun FeatureToggleCard(
 
             Switch(
                 checked = checked,
+                enabled = enabled,
                 onCheckedChange = onCheckedChange,
             )
         }
@@ -145,6 +147,7 @@ fun DynamicFallbackSection(
     subtitle: String,
     unknownBooleans: Map<String, Boolean>,
     onToggleUnknown: (String, Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     val strings = LocalStrings.current
     if (unknownBooleans.isEmpty()) return
@@ -178,6 +181,7 @@ fun DynamicFallbackSection(
                     }
                     Switch(
                         checked = value,
+                        enabled = enabled,
                         onCheckedChange = { onToggleUnknown(key, it) },
                     )
                 }

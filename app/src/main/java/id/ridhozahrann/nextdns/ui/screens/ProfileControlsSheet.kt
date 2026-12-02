@@ -123,6 +123,7 @@ fun ProfileControlsSheet(
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
+    val canEdit = state.activeProfile?.canEditSettings != false
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
     var pendingConfirm by remember { mutableStateOf<PendingConfirm?>(null) }
@@ -142,6 +143,7 @@ fun ProfileControlsSheet(
         currentValue: Boolean,
         newValue: Boolean,
     ) {
+        if (!canEdit) return
         val title = meta.localizedTitle(isEnglish)
         if (meta.needsConfirmation(newValue)) {
             val actionVerb = if (newValue) strings.confirmEnablePrefix else strings.confirmDisablePrefix
@@ -207,6 +209,7 @@ fun ProfileControlsSheet(
                                             requestFeatureToggle("security", meta, checked, next)
                                         },
                                         showDivider = idx < features.lastIndex,
+                                        enabled = canEdit,
                                     )
                                 }
                             }
@@ -230,6 +233,7 @@ fun ProfileControlsSheet(
                                     tlds.forEach { tld ->
                                         InputChip(
                                             selected = true,
+                                            enabled = canEdit,
                                             onClick = { onToggleTld(tld, false) },
                                             label = {
                                                 Text(
@@ -264,6 +268,7 @@ fun ProfileControlsSheet(
                                 onToggleUnknown = { key, next ->
                                     onToggleSectionBoolean("security", key, next, key)
                                 },
+                                enabled = canEdit,
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                         }
@@ -286,6 +291,7 @@ fun ProfileControlsSheet(
                                             requestFeatureToggle("privacy", meta, checked, next)
                                         },
                                         showDivider = idx < features.lastIndex,
+                                        enabled = canEdit,
                                     )
                                 }
                             }
@@ -323,6 +329,7 @@ fun ProfileControlsSheet(
                                                 onToggleBlocklist(bl.id, next, title)
                                             }
                                         },
+                                        switchEnabled = canEdit,
                                     )
                                     if (idx < blocklists.lastIndex) GroupDivider()
                                 }
@@ -361,6 +368,7 @@ fun ProfileControlsSheet(
                                         }
                                         Switch(
                                             checked = enabled,
+                                            enabled = canEdit,
                                             onCheckedChange = { next ->
                                                 onToggleNative(native.id, next, title)
                                             },
@@ -385,6 +393,7 @@ fun ProfileControlsSheet(
                                 onToggleUnknown = { key, next ->
                                     onToggleSectionBoolean("privacy", key, next, key)
                                 },
+                                enabled = canEdit,
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                         }
@@ -407,6 +416,7 @@ fun ProfileControlsSheet(
                                             requestFeatureToggle("parentalControl", meta, checked, next)
                                         },
                                         showDivider = idx < features.lastIndex,
+                                        enabled = canEdit,
                                     )
                                 }
                             }
@@ -444,6 +454,7 @@ fun ProfileControlsSheet(
                                         }
                                         Switch(
                                             checked = active,
+                                            enabled = canEdit,
                                             onCheckedChange = { next ->
                                                 if (next && cat.confirmOnEnable) {
                                                     pendingConfirm = PendingConfirm(
@@ -534,6 +545,7 @@ fun ProfileControlsSheet(
                                         )
                                         Switch(
                                             checked = active,
+                                            enabled = canEdit,
                                             onCheckedChange = { next ->
                                                 if (next && svc.confirmOnEnable) {
                                                     pendingConfirm = PendingConfirm(
@@ -570,7 +582,7 @@ fun ProfileControlsSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { editingDay = day }
+                                        .clickable(enabled = canEdit) { editingDay = day }
                                         .padding(horizontal = 16.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -609,6 +621,7 @@ fun ProfileControlsSheet(
                                 onToggleUnknown = { key, next ->
                                     onToggleSectionBoolean("parentalControl", key, next, key)
                                 },
+                                enabled = canEdit,
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                         }
@@ -631,6 +644,7 @@ fun ProfileControlsSheet(
                                             requestFeatureToggle("settings", meta, checked, next)
                                         },
                                         showDivider = idx < features.lastIndex,
+                                        enabled = canEdit,
                                     )
                                 }
                             }
@@ -647,6 +661,7 @@ fun ProfileControlsSheet(
                             options = RETENTION_OPTIONS.map { sec ->
                                 sec to formatRetentionLabel(sec, isEnglish)
                             },
+                            enabled = canEdit,
                             onSelect = onUpdateLogRetention,
                         )
                         Spacer(modifier = Modifier.height(16.dp))
@@ -661,6 +676,7 @@ fun ProfileControlsSheet(
                             options = LOCATION_OPTIONS.map { code ->
                                 code to formatLocationLabel(code, isEnglish)
                             },
+                            enabled = canEdit,
                             onSelect = { selected ->
                                 if (!selected.equals(state.settings.logLocation, ignoreCase = true)) {
                                     pendingConfirm = PendingConfirm(
@@ -737,6 +753,7 @@ fun ProfileControlsSheet(
                                 onToggleUnknown = { key, next ->
                                     onToggleSectionBoolean("settings", key, next, key)
                                 },
+                                enabled = canEdit,
                             )
                         }
                     }
@@ -779,27 +796,29 @@ private fun <T> LogMetadataDropdown(
     label: String,
     currentDisplay: String,
     options: List<Pair<T, String>>,
+    enabled: Boolean = true,
     onSelect: (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
     ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
+        expanded = expanded && enabled,
+        onExpandedChange = { if (enabled) expanded = it },
     ) {
         OutlinedTextField(
             value = currentDisplay,
             onValueChange = {},
             readOnly = true,
+            enabled = enabled,
             label = { Text(label) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded && enabled) },
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(
-            expanded = expanded,
+            expanded = expanded && enabled,
             onDismissRequest = { expanded = false },
         ) {
             options.forEach { (value, display) ->
