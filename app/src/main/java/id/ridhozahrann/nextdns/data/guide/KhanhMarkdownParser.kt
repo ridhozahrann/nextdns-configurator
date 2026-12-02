@@ -305,10 +305,14 @@ object KhanhMarkdownParser {
         val toggles = mutableListOf<YokoffingToggleItem>()
         val seenIds = mutableSetOf<String>()
         var recommendedLogLocation: String? = "ch"
+        var recommendedLogRetention: Int? = null
         val blocklistIds = linkedSetOf<String>()
+        val omittedBlocklists = linkedSetOf<String>()
         var removeNextDnsRecommended = false
         val allowNextDns = mutableListOf<String>()
         var hasRelayDenylist = false
+        var homeParentalCategories = emptyList<String>()
+        var officeParentalCategories = emptyList<String>()
 
         for (rawLine in markdown.lineSequence()) {
             val trimmed = rawLine.trim()
@@ -370,12 +374,23 @@ object KhanhMarkdownParser {
                 }
                 if ("nextdns ads" in lower0 && ("omitted" in normCol1 || "removing" in col2.lowercase(Locale.ROOT))) {
                     removeNextDnsRecommended = true
+                    omittedBlocklists += "nextdns-recommended"
+                }
+                if ("adguard" in lower0 && ("omitted" in normCol1 || "🚫" in col1)) {
+                    omittedBlocklists += "adguard-dns-filter"
                 }
                 continue
             }
 
             if (normCol0 == "storage location") {
                 recommendedLogLocation = parseLocation(col1) ?: recommendedLogLocation
+                continue
+            }
+
+            if (currentSection == "parentalControl" && normCol0 == "categories") {
+                val (homeCats, officeCats) = parseSplitParentalCategories(rawCol2)
+                if (homeCats.isNotEmpty()) homeParentalCategories = homeCats
+                if (officeCats.isNotEmpty()) officeParentalCategories = officeCats
                 continue
             }
 
@@ -414,6 +429,45 @@ object KhanhMarkdownParser {
                     isOptional = spec.isOptional || parsedState == null,
                     isNewFromGitHub = false,
                 )
+
+                // Parse Enable Logs inline sub-settings (Log client IP addresses, Log domains, Retention)
+                if (spec.id == "kh_set_logs_enabled") {
+                    parseLogSubSettings(col2)?.let { sub ->
+                        if (sub.retentionSeconds != null) {
+                            recommendedLogRetention = sub.retentionSeconds
+                        }
+                        if (sub.logClientIp != null && seenIds.add("kh_set_logs_drop_ip")) {
+                            val dropIp = !sub.logClientIp
+                            toggles += YokoffingToggleItem(
+                                id = "kh_set_logs_drop_ip",
+                                section = "settings",
+                                apiKey = "logs.drop.ip",
+                                heading = "Log client IP addresses",
+                                title = "Don't Log Client IPs",
+                                recommended = dropIp,
+                                rationale = "Panduan khanh0209q mencatat IP klien (drop.ip = OFF) agar mudah melacak perangkat yang mengalami salah blokir.",
+                                rationaleEn = "khanh0209q logs client IPs (drop.ip = OFF) so false positives are easy to spot per device.",
+                                isOptional = false,
+                                isNewFromGitHub = false,
+                            )
+                        }
+                        if (sub.logDomains != null && seenIds.add("kh_set_logs_drop_domain")) {
+                            val dropDomain = !sub.logDomains
+                            toggles += YokoffingToggleItem(
+                                id = "kh_set_logs_drop_domain",
+                                section = "settings",
+                                apiKey = "logs.drop.domain",
+                                heading = "Log domains",
+                                title = "Don't Log Domains",
+                                recommended = dropDomain,
+                                rationale = "Panduan khanh0209q mencatat domain (drop.domain = OFF) agar mudah menemukan dan mengizinkan false positive.",
+                                rationaleEn = "khanh0209q logs domains (drop.domain = OFF) to make spotting and allowlisting false positives effortless.",
+                                isOptional = false,
+                                isNewFromGitHub = false,
+                            )
+                        }
+                    }
+                }
             } else if (parsedState != null && normCol0.length >= 3) {
                 val dynamicId = "kh_dyn_${currentSection}_${YokoffingToggleItem.normalizeMatchToken(col0)}"
                 if (!seenIds.add(dynamicId)) continue
@@ -450,6 +504,7 @@ object KhanhMarkdownParser {
                 tier = YokoffingTier.SET_AND_FORGET,
                 recommendedBlocklistIds = resolvedBlocklists,
                 removeNextDnsRecommended = effectiveRemoveDefault,
+                omittedBlocklistIds = omittedBlocklists.toSet(),
                 rationale = "HaGeZi Multi NORMAL + OISD untuk blokir iklan & pelacak tanpa salah blokir (Phone & Laptop).",
                 rationaleEn = "HaGeZi Multi NORMAL + OISD for zero-breakage ad and tracker filtering (Phone & Laptop).",
             ),
@@ -457,6 +512,7 @@ object KhanhMarkdownParser {
                 tier = YokoffingTier.RECOMMENDED,
                 recommendedBlocklistIds = resolvedBlocklists,
                 removeNextDnsRecommended = effectiveRemoveDefault,
+                omittedBlocklistIds = omittedBlocklists.toSet(),
                 rationale = "HaGeZi Multi NORMAL + OISD dipadukan DNS Rebinding ON untuk router & PC rumah.",
                 rationaleEn = "HaGeZi Multi NORMAL + OISD paired with DNS Rebinding ON for Home & PC profiles.",
             ),
@@ -464,10 +520,21 @@ object KhanhMarkdownParser {
                 tier = YokoffingTier.STRICT,
                 recommendedBlocklistIds = resolvedBlocklists,
                 removeNextDnsRecommended = effectiveRemoveDefault,
+                omittedBlocklistIds = omittedBlocklists.toSet(),
                 rationale = "HaGeZi Multi NORMAL + OISD dipadukan AI Threat Detection & DNS Rebinding ON untuk jaringan kantor.",
                 rationaleEn = "HaGeZi Multi NORMAL + OISD paired with AI Threat Detection & DNS Rebinding ON for Office profiles.",
             ),
         )
+
+        val parentalCategoriesMap = buildMap<YokoffingTier, List<String>> {
+            if (homeParentalCategories.isNotEmpty()) {
+                put(YokoffingTier.SET_AND_FORGET, homeParentalCategories)
+                put(YokoffingTier.RECOMMENDED, homeParentalCategories)
+            }
+            if (officeParentalCategories.isNotEmpty()) {
+                put(YokoffingTier.STRICT, officeParentalCategories)
+            }
+        }
 
         val allowPacks = if (allowNextDns.isNotEmpty() || markdown.contains("nextdns.io", ignoreCase = true)) {
             listOf(
@@ -516,6 +583,8 @@ object KhanhMarkdownParser {
             recommendedNativeBrands = emptyList(),
             recommendedTlds = emptyList(),
             recommendedLogLocation = recommendedLogLocation,
+            recommendedLogRetention = recommendedLogRetention,
+            recommendedParentalCategories = parentalCategoriesMap,
             denylistPacks = denyPacks,
             allowlistPacks = allowPacks,
             source = source,
@@ -523,6 +592,80 @@ object KhanhMarkdownParser {
             etag = etag,
             repoUrl = GuideReferenceRepo.KHANH.repoUrl,
         )
+    }
+
+    private data class ParsedLogSubSettings(
+        val logClientIp: Boolean?,
+        val logDomains: Boolean?,
+        val retentionSeconds: Int?,
+    )
+
+    private fun parseLogSubSettings(rationaleText: String): ParsedLogSubSettings? {
+        val ipMatch = Regex("log client ip(?: addresses)?\\s*:\\s*(on|off)", RegexOption.IGNORE_CASE)
+            .find(rationaleText)
+        val domainMatch = Regex("log domains?\\s*:\\s*(on|off)", RegexOption.IGNORE_CASE)
+            .find(rationaleText)
+        val retentionMatch = Regex("retention\\s*:\\s*([0-9]+\\s*(?:hour|hours|day|days|week|weeks|month|months|year|years))", RegexOption.IGNORE_CASE)
+            .find(rationaleText)
+
+        val logIp = ipMatch?.groupValues?.get(1)?.equals("on", ignoreCase = true)
+        val logDomain = domainMatch?.groupValues?.get(1)?.equals("on", ignoreCase = true)
+        val retentionSec = retentionMatch?.groupValues?.get(1)?.let(::parseRetentionSeconds)
+        if (logIp == null && logDomain == null && retentionSec == null) return null
+        return ParsedLogSubSettings(
+            logClientIp = logIp,
+            logDomains = logDomain,
+            retentionSeconds = retentionSec,
+        )
+    }
+
+    private fun parseRetentionSeconds(raw: String): Int? {
+        val norm = raw.lowercase(Locale.ROOT).replace(whitespaceRegex, " ").trim()
+        return when (norm) {
+            "1 hour" -> 3600
+            "6 hours" -> 21600
+            "1 day", "24 hours" -> 86400
+            "1 week", "7 days" -> 604800
+            "1 month", "30 days" -> 2592000
+            "3 months" -> 7776000
+            "6 months" -> 15552000
+            "1 year" -> 31536000
+            "2 years" -> 63072000
+            else -> null
+        }
+    }
+
+    private fun parseSplitParentalCategories(rawCol2: String): Pair<List<String>, List<String>> {
+        val segments = rawCol2.split(brTagRegex)
+        var home = emptyList<String>()
+        var office = emptyList<String>()
+        for (segment in segments) {
+            val cleaned = cleanText(segment)
+            val lower = cleaned.lowercase(Locale.ROOT)
+            if (lower.contains("don't add") || lower.contains("do not add")) continue
+            val extracted = extractParentalCategoryIds(lower)
+            if (extracted.isEmpty()) continue
+            when {
+                "home:" in lower -> home = extracted
+                "office:" in lower -> office = extracted
+            }
+        }
+        return home to office
+    }
+
+    private fun extractParentalCategoryIds(textLower: String): List<String> {
+        val known = listOf(
+            "porn" to "porn",
+            "gambling" to "gambling",
+            "dating" to "dating",
+            "piracy" to "piracy",
+            "social networks" to "social-networks",
+            "online gaming" to "online-gaming",
+            "video streaming" to "video-streaming",
+        )
+        return known.mapNotNull { (needle, id) ->
+            if (Regex("\\b${Regex.escape(needle)}\\b").containsMatchIn(textLower)) id else null
+        }
     }
 
     private fun mapTopSection(headingText: String): String? {

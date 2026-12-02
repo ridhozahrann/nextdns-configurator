@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -74,6 +76,7 @@ import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatLogTimestamp
 import id.ridhozahrann.nextdns.core.util.formatRelativeSyncTime
+import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingBlocklistTierPlan
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
@@ -117,6 +120,9 @@ private data class GuideEvaluationSummary(
     val missingBlocklists: List<String>,
     val extraManagedBlocklists: List<String>,
     val targetLogLocation: String?,
+    val targetLogRetention: Int?,
+    val missingParentalCategories: List<String>,
+    val extraManagedParentalCategories: List<String>,
     val toggleDiffCount: Int,
     val matchedToggleCount: Int,
     val actionableToggleCount: Int,
@@ -127,11 +133,17 @@ private data class GuideEvaluationSummary(
     val isLogLocationMatched: Boolean
         get() = targetLogLocation == null
 
+    val isLogRetentionMatched: Boolean
+        get() = targetLogRetention == null
+
     val totalDiffCount: Int
         get() = toggleDiffCount +
             missingBlocklists.size +
             extraManagedBlocklists.size +
-            (if (targetLogLocation != null) 1 else 0)
+            (if (targetLogLocation != null) 1 else 0) +
+            (if (targetLogRetention != null) 1 else 0) +
+            missingParentalCategories.size +
+            extraManagedParentalCategories.size
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -141,11 +153,13 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onSelectGuideRepo: (GuideReferenceRepo) -> Unit = {},
     onSelectTier: (YokoffingTier) -> Unit,
-    onApplyFullGuide: (YokoffingTier, Boolean, Boolean) -> Unit,
+    onApplyFullGuide: (YokoffingTier, Boolean, Boolean, Boolean) -> Unit,
     onSyncGuide: () -> Unit,
     onToggleSectionBoolean: (String, String, Boolean, String?) -> Unit,
     onApplyBlocklistTier: (YokoffingTier) -> Unit,
     onUpdateLogLocation: (String) -> Unit,
+    onUpdateLogRetention: (Int) -> Unit = {},
+    onToggleParentalCategory: (String, Boolean, String) -> Unit = { _, _, _ -> },
     onApplyTldPack: (List<String>, Boolean) -> Unit,
     onToggleTld: (String, Boolean) -> Unit,
     onApplyDomainPack: (YokoffingDomainPack, Boolean) -> Unit,
@@ -164,9 +178,23 @@ fun HomeScreen(
     val listState = rememberLazyListState()
 
     var showApplyDialog by remember { mutableStateOf(false) }
+    var defaultCleanListsInDialog by remember { mutableStateOf(false) }
     var showTroubleshooterSheet by remember { mutableStateOf(false) }
     var showGuideDetailsSheet by remember { mutableStateOf(false) }
     var showHealthSheet by remember { mutableStateOf(false) }
+
+    val essentialAllowLower = remember(state.yokoffingGuide) {
+        state.yokoffingGuide.allowlistPacks
+            .filter { it.isEssential }
+            .flatMap { it.domains }
+            .map { it.lowercase() }
+            .toSet()
+    }
+    val extraDenyCount = state.denylist.size
+    val extraAllowCount = remember(state.allowlist, essentialAllowLower) {
+        state.allowlist.count { it.id.lowercase() !in essentialAllowLower }
+    }
+    val extraListCount = extraDenyCount + extraAllowCount
 
     val evaluation = remember(
         state.yokoffingGuide,
@@ -244,10 +272,18 @@ fun HomeScreen(
                             state = state,
                             selectedTier = selectedTier,
                             evaluation = evaluation,
+                            extraListCount = extraListCount,
                             strings = strings,
                             onSelectGuideRepo = onSelectGuideRepo,
                             onSelectTier = onSelectTier,
-                            onApplyClick = { showApplyDialog = true },
+                            onApplyClick = {
+                                defaultCleanListsInDialog = false
+                                showApplyDialog = true
+                            },
+                            onOpenCleanListsClick = {
+                                defaultCleanListsInDialog = true
+                                showApplyDialog = true
+                            },
                             onOpenDetails = { showGuideDetailsSheet = true },
                             onSyncGuide = onSyncGuide,
                         )
@@ -276,12 +312,15 @@ fun HomeScreen(
             repo = state.selectedGuideRepo,
             tier = selectedTier,
             recommendedTldCount = state.yokoffingGuide.recommendedTlds.size,
+            extraDenyCount = extraDenyCount,
+            extraAllowCount = extraAllowCount,
+            defaultCleanLists = defaultCleanListsInDialog,
             isEnglish = isEnglish,
             strings = strings,
             onDismiss = { showApplyDialog = false },
-            onConfirm = { includeTlds, includeAllow ->
+            onConfirm = { includeTlds, includeAllow, cleanExtraLists ->
                 showApplyDialog = false
-                onApplyFullGuide(selectedTier, includeTlds, includeAllow)
+                onApplyFullGuide(selectedTier, includeTlds, includeAllow, cleanExtraLists)
             },
         )
     }
@@ -312,6 +351,8 @@ fun HomeScreen(
             onToggleSectionBoolean = onToggleSectionBoolean,
             onApplyBlocklistTier = onApplyBlocklistTier,
             onUpdateLogLocation = onUpdateLogLocation,
+            onUpdateLogRetention = onUpdateLogRetention,
+            onToggleParentalCategory = onToggleParentalCategory,
             onApplyTldPack = onApplyTldPack,
             onToggleTld = onToggleTld,
             onApplyDomainPack = onApplyDomainPack,
@@ -572,10 +613,12 @@ private fun ProtectionLevelSection(
     state: AppUiState,
     selectedTier: YokoffingTier,
     evaluation: GuideEvaluationSummary,
+    extraListCount: Int,
     strings: AppStrings,
     onSelectGuideRepo: (GuideReferenceRepo) -> Unit,
     onSelectTier: (YokoffingTier) -> Unit,
     onApplyClick: () -> Unit,
+    onOpenCleanListsClick: () -> Unit,
     onOpenDetails: () -> Unit,
     onSyncGuide: () -> Unit,
 ) {
@@ -683,30 +726,51 @@ private fun ProtectionLevelSection(
                     }
 
                     diffCount == 0 -> {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(14.dp),
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = null,
-                                    tint = Color(0xFF2E7D32),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = strings.profileAlreadyMatches,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = Color(0xFF2E7D32),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = strings.profileAlreadyMatches,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                            if (extraListCount > 0) {
+                                TextButton(
+                                    onClick = onOpenCleanListsClick,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = if (isEnglish) {
+                                            "Clean up $extraListCount extra Allowlist/Denylist entries..."
+                                        } else {
+                                            "Rapikan $extraListCount domain Allowlist/Denylist tambahan..."
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
                             }
                         }
                     }
@@ -830,16 +894,23 @@ private fun ApplyYokoffingDialog(
     repo: GuideReferenceRepo,
     tier: YokoffingTier,
     recommendedTldCount: Int,
+    extraDenyCount: Int,
+    extraAllowCount: Int,
+    defaultCleanLists: Boolean = false,
     isEnglish: Boolean,
     strings: AppStrings,
     onDismiss: () -> Unit,
-    onConfirm: (includeTlds: Boolean, includeAllowlist: Boolean) -> Unit,
+    onConfirm: (includeTlds: Boolean, includeAllowlist: Boolean, cleanExtraLists: Boolean) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
     var includeTlds by remember(repo, tier, recommendedTldCount) {
         mutableStateOf(recommendedTldCount > 0 && tier == YokoffingTier.STRICT)
     }
     var includeAllowlist by remember { mutableStateOf(true) }
+    val hasExtraLists = extraDenyCount > 0 || extraAllowCount > 0
+    var cleanExtraLists by remember(repo, tier, defaultCleanLists) {
+        mutableStateOf(defaultCleanLists && hasExtraLists)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -847,7 +918,10 @@ private fun ApplyYokoffingDialog(
             Text("${strings.applyDialogTitle}: ${repo.displayName} — ${tier.localizedLabel(isEnglish, repo)}")
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     text = tier.localizedSubtitle(isEnglish, repo),
                     style = MaterialTheme.typography.bodySmall,
@@ -906,6 +980,52 @@ private fun ApplyYokoffingDialog(
                     }
                 }
 
+                if (hasExtraLists) {
+                    val countPhrase = buildList {
+                        if (extraDenyCount > 0) add("$extraDenyCount Denylist")
+                        if (extraAllowCount > 0) {
+                            add(
+                                if (isEnglish) "$extraAllowCount extra Allowlist" else "$extraAllowCount Allowlist tambahan",
+                            )
+                        }
+                    }.joinToString(" & ")
+                    val cleanSummary = if (isEnglish) {
+                        "Removes $countPhrase entries so lists match ${repo.displayName} (can be undone)."
+                    } else {
+                        "Menghapus $countPhrase agar 100% sesuai panduan ${repo.displayName} (bisa di-Undo)."
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { cleanExtraLists = !cleanExtraLists }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Checkbox(
+                            checked = cleanExtraLists,
+                            onCheckedChange = { cleanExtraLists = it },
+                        )
+                        Column(modifier = Modifier.padding(start = 6.dp, top = 8.dp)) {
+                            Text(
+                                text = strings.applyDialogCleanListsTitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = cleanSummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = strings.applyDialogCleanListsNote,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
                 Text(
                     text = strings.applyDialogWebNote,
                     style = MaterialTheme.typography.labelSmall,
@@ -917,7 +1037,11 @@ private fun ApplyYokoffingDialog(
             Button(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onConfirm(recommendedTldCount > 0 && includeTlds, includeAllowlist)
+                    onConfirm(
+                        recommendedTldCount > 0 && includeTlds,
+                        includeAllowlist,
+                        hasExtraLists && cleanExtraLists,
+                    )
                 },
             ) {
                 Text(strings.applyNow)
@@ -1172,6 +1296,8 @@ private fun GuideDetailsSheet(
     onToggleSectionBoolean: (String, String, Boolean, String?) -> Unit,
     onApplyBlocklistTier: (YokoffingTier) -> Unit,
     onUpdateLogLocation: (String) -> Unit,
+    onUpdateLogRetention: (Int) -> Unit,
+    onToggleParentalCategory: (String, Boolean, String) -> Unit,
     onApplyTldPack: (List<String>, Boolean) -> Unit,
     onToggleTld: (String, Boolean) -> Unit,
     onApplyDomainPack: (YokoffingDomainPack, Boolean) -> Unit,
@@ -1497,6 +1623,75 @@ private fun GuideDetailsSheet(
                     }
                 }
 
+                val targetRet = state.yokoffingGuide.recommendedLogRetention
+                if (targetRet != null) {
+                    item {
+                        SectionHeader(title = strings.logRetentionHeader)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TonalGroup {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = formatRetentionLabel(targetRet, isEnglish),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = formatRetentionLabel(state.settings.logRetention, isEnglish),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = { onUpdateLogRetention(targetRet) },
+                                    enabled = !evaluation.isLogRetentionMatched,
+                                ) {
+                                    Text(
+                                        if (evaluation.isLogRetentionMatched) strings.matchedStatus else strings.apply,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val recCats = state.yokoffingGuide.parentalCategoriesFor(tier)
+                if (recCats.isNotEmpty()) {
+                    item {
+                        val catLookup = remember(state.catalog) {
+                            state.catalog.parentalCategories.associateBy { it.id }
+                        }
+                        SectionHeader(title = strings.parentalCategoriesHeader)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TonalGroup {
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                recCats.forEach { catId ->
+                                    val isActive = state.parentalControl.categories[catId] == true
+                                    val label = catLookup[catId]?.name
+                                        ?: catId.replace('-', ' ').replaceFirstChar { it.uppercase() }
+                                    FilterChip(
+                                        selected = isActive,
+                                        onClick = { onToggleParentalCategory(catId, !isActive, label) },
+                                        label = { Text(label) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 val recTlds = state.yokoffingGuide.recommendedTlds
                 if (recTlds.isNotEmpty()) {
                     item {
@@ -1677,11 +1872,22 @@ private fun evaluateGuideProfile(
     val extraManagedBlocklists = state.privacy.activeBlocklistIds.filter { id ->
         id !in desiredBlocklists && (
             (blocklistPlan.removeNextDnsRecommended && id == "nextdns-recommended") ||
+                id in blocklistPlan.omittedBlocklistIds ||
                 id in YokoffingGuideData.MANAGED_HAGEZI_AND_DEFAULT_BLOCKLISTS
             )
     }
     val targetLogLocation = guide.recommendedLogLocation
         ?.takeIf { !it.equals(state.settings.logLocation, ignoreCase = true) }
+    val targetLogRetention = guide.recommendedLogRetention
+        ?.takeIf { it != state.settings.logRetention }
+    val recommendedCategories = guide.parentalCategoriesFor(tier)
+    val managedCategories = guide.managedParentalCategories()
+    val missingParentalCategories = recommendedCategories.filter {
+        state.parentalControl.categories[it] != true
+    }
+    val extraManagedParentalCategories = managedCategories.filter { id ->
+        id !in recommendedCategories && state.parentalControl.categories[id] == true
+    }
 
     return GuideEvaluationSummary(
         evaluatedToggles = evaluated,
@@ -1689,6 +1895,9 @@ private fun evaluateGuideProfile(
         missingBlocklists = missingBlocklists,
         extraManagedBlocklists = extraManagedBlocklists,
         targetLogLocation = targetLogLocation,
+        targetLogRetention = targetLogRetention,
+        missingParentalCategories = missingParentalCategories,
+        extraManagedParentalCategories = extraManagedParentalCategories,
         toggleDiffCount = diffToggles,
         matchedToggleCount = matched,
         actionableToggleCount = actionable.size,

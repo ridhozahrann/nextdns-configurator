@@ -293,6 +293,10 @@ interface AppStrings {
     // Multi-repo reference guide selector
     val guideReferenceLabel: String
     val referenceGuidePrefix: String
+    val applyDialogCleanListsTitle: String
+    val applyDialogCleanListsNote: String
+    val logRetentionHeader: String
+    val parentalCategoriesHeader: String
     companion object {
         val En: AppStrings = object : AppStrings {
             override val isEnglish = true
@@ -564,6 +568,10 @@ interface AppStrings {
             override val logStatusRelayed = "Relayed"
             override val guideReferenceLabel = "Reference guide"
             override val referenceGuidePrefix = "Referenced from"
+            override val applyDialogCleanListsTitle = "Clean up Allowlist & Denylist outside this guide"
+            override val applyDialogCleanListsNote = "Existing Allowlist & Denylist entries are kept untouched unless you enable cleanup."
+            override val logRetentionHeader = "Log retention"
+            override val parentalCategoriesHeader = "Parental Control categories"
         }
 
         val Id: AppStrings = object : AppStrings {
@@ -836,6 +844,10 @@ interface AppStrings {
             override val logStatusRelayed = "Diteruskan"
             override val guideReferenceLabel = "Panduan referensi"
             override val referenceGuidePrefix = "Referensi dari"
+            override val applyDialogCleanListsTitle = "Bersihkan Allowlist & Denylist di luar panduan"
+            override val applyDialogCleanListsNote = "Allowlist & Denylist yang sudah ada tetap aman tidak dihapus kecuali opsi pembersihan dicentang."
+            override val logRetentionHeader = "Retensi log"
+            override val parentalCategoriesHeader = "Kategori Parental Control"
         }
     }
 }

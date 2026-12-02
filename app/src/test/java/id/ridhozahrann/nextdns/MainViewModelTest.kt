@@ -786,6 +786,104 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `applyFullYokoffingGuide with cleanExtraDomainLists matches khanh guide and Undo restores deleted rules`() = runTest {
+        val repo = FakeRepository().apply {
+            initialPrivacy = PrivacyConfig(activeBlocklistIds = setOf("adguard-dns-filter", "nextdns-recommended"))
+            initialSettings = SettingsConfig(logLocation = "us", logRetention = 2592000)
+            initialDenylist = listOf(
+                DomainRule("ads.old.com", active = true),
+                DomainRule("paused.old.com", active = false),
+            )
+            initialAllowlist = listOf(
+                DomainRule("nextdns.io", active = true),
+                DomainRule("extra.allowed.com", active = true),
+            )
+        }
+        val khanhGuide = id.ridhozahrann.nextdns.data.guide.KhanhMarkdownParser.parse(
+            """
+            <h2>2. Privacy</h2>
+            ### Blocklists
+            | Blocklist | Status | Rationale |
+            | :--- | :---: | :--- |
+            | **OISD** + **HaGeZi - Multi NORMAL** | <code>🟢&nbsp;Active</code> | Balanced |
+            | **NextDNS Ads & Trackers Blocklist**<br>**AdGuard DNS Filter** | <code>🚫&nbsp;Omitted</code> | Overlap |
+            <h2>3. Parental Control, Denylist & Allowlist</h2>
+            ### Parental Control
+            | Setting | State | Rationale |
+            | :--- | :---: | :--- |
+            | **Categories** | <code>🟡&nbsp;Split</code> | • **Home:** <code>Gambling</code><br>• **Office:** <code>Porn</code> • <code>Gambling</code> • <code>Dating</code> • <code>Piracy</code> |
+            ### Denylist & Allowlist
+            | Setting | State | Rationale |
+            | :--- | :---: | :--- |
+            | **Denylist** | <code>⚪&nbsp;Empty</code> | Empty |
+            | **Allowlist**<br>↳&nbsp;<code>nextdns.io</code> | <code>✅&nbsp;Allowed</code> | Failsafe |
+            <h2>4. Settings & Performance</h2>
+            ### Logs & Block Page
+            | Setting | State | Rationale |
+            | :--- | :---: | :--- |
+            | **Enable Logs** | <code>🟢&nbsp;ON</code> | `Log client IP addresses`: `ON` • `Log domains`: `ON` • `Retention`: `1 week` |
+            | **Storage Location** | <code>Switzerland</code> | CH |
+            """.trimIndent(),
+        )
+        val guideRepo = object : YokoffingGuideRepository {
+            override fun loadInitialGuide() = khanhGuide
+            override fun loadInitialGuide(repo: GuideReferenceRepo) = khanhGuide
+            override fun isCacheStale(maxAgeMillis: Long) = false
+            override suspend fun syncFromGitHub(force: Boolean) = GuideSyncResult.UpToDate(khanhGuide)
+        }
+
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            guideRepository = guideRepo,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        val snackbars = mutableListOf<UiEvent.ShowSnackbar>()
+        val collectJob = launch {
+            vm.events.collect { if (it is UiEvent.ShowSnackbar) snackbars += it }
+        }
+        advanceUntilIdle()
+
+        vm.applyFullYokoffingGuide(
+            tier = YokoffingTier.SET_AND_FORGET,
+            includeTlds = false,
+            includeEssentialAllowlist = true,
+            cleanExtraDomainLists = true,
+        )
+        advanceUntilIdle()
+
+        // Lists cleaned to match khanh0209q: Denylist empty, Allowlist only nextdns.io
+        assertTrue(vm.uiState.value.denylist.isEmpty())
+        assertEquals(listOf("nextdns.io"), vm.uiState.value.allowlist.map { it.id })
+        // Omitted AdGuard + default blocklist removed; Normal + OISD enabled
+        assertEquals(setOf("hagezi-multi-normal", "oisd"), vm.uiState.value.privacy.activeBlocklistIds)
+        // Log location & 1-week retention & gambling parental category applied
+        assertEquals("ch", vm.uiState.value.settings.logLocation)
+        assertEquals(604800, vm.uiState.value.settings.logRetention)
+        assertEquals(true, vm.uiState.value.parentalControl.categories["gambling"])
+        assertTrue(("gambling" to true) in repo.parentalCategoryUpdates)
+
+        // Trigger Undo and verify everything (including paused Denylist rule) is restored
+        val undoAction = snackbars.last().onAction
+        assertTrue(undoAction != null)
+        undoAction!!.invoke()
+        advanceUntilIdle()
+
+        assertEquals(2, vm.uiState.value.denylist.size)
+        assertEquals(listOf("nextdns.io", "extra.allowed.com"), vm.uiState.value.allowlist.map { it.id })
+        assertEquals(2592000, vm.uiState.value.settings.logRetention)
+        assertTrue((DomainListType.DENYLIST to "paused.old.com") in repo.addedDomains)
+        assertTrue(Triple(DomainListType.DENYLIST, "paused.old.com", false) in repo.patchedDomainActives)
+        assertTrue(("gambling" to false) in repo.parentalCategoryUpdates)
+
+        collectJob.cancel()
+        vm.dispose()
+    }
+
     private class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var initialPrivacy = PrivacyConfig.EMPTY
@@ -800,7 +898,9 @@ class MainViewModelTest {
         val settingsPatches = mutableListOf<Pair<String, Boolean>>()
         val logMetadataPatches = mutableListOf<Pair<Int?, String?>>()
         val tldUpdates = mutableListOf<Pair<String, Boolean>>()
+        val parentalCategoryUpdates = mutableListOf<Pair<String, Boolean>>()
         val addedDomains = mutableListOf<Pair<DomainListType, String>>()
+        val patchedDomainActives = mutableListOf<Triple<DomainListType, String, Boolean>>()
         val deletedDomains = mutableListOf<Pair<DomainListType, String>>()
         val renamedProfiles = mutableListOf<Pair<String, String>>()
         val deletedProfileIds = mutableListOf<String>()
@@ -875,14 +975,18 @@ class MainViewModelTest {
         override suspend fun getParentalControl(apiKey: String, profileId: String) = ParentalControlConfig.EMPTY
         override suspend fun patchParentalControl(apiKey: String, profileId: String, updates: Map<String, Boolean>) = Unit
         override suspend fun setParentalService(apiKey: String, profileId: String, serviceId: String, active: Boolean, recreation: Boolean) = Unit
-        override suspend fun setParentalCategory(apiKey: String, profileId: String, categoryId: String, active: Boolean, recreation: Boolean) = Unit
+        override suspend fun setParentalCategory(apiKey: String, profileId: String, categoryId: String, active: Boolean, recreation: Boolean) {
+            parentalCategoryUpdates.add(categoryId to active)
+        }
         override suspend fun patchRecreation(apiKey: String, profileId: String, recreation: RecreationConfig) = Unit
         override suspend fun getDomainList(apiKey: String, profileId: String, type: DomainListType) =
             if (type == DomainListType.DENYLIST) initialDenylist else initialAllowlist
         override suspend fun addDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) {
             addedDomains.add(type to domain)
         }
-        override suspend fun patchDomainActive(apiKey: String, profileId: String, type: DomainListType, domain: String, active: Boolean) = Unit
+        override suspend fun patchDomainActive(apiKey: String, profileId: String, type: DomainListType, domain: String, active: Boolean) {
+            patchedDomainActives.add(Triple(type, domain, active))
+        }
         override suspend fun deleteDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) {
             deletedDomains.add(type to domain)
         }
