@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -491,7 +492,14 @@ class NextDnsApiClient(
     ) {
         val body = buildJsonObject {
             retention?.let { put("retention", it) }
-            location?.let { put("location", it) }
+            location?.let { raw ->
+                val trimmed = raw.trim()
+                if (trimmed.isEmpty()) {
+                    put("location", JsonNull)
+                } else {
+                    put("location", trimmed)
+                }
+            }
         }
         executeJson(
             apiKey,

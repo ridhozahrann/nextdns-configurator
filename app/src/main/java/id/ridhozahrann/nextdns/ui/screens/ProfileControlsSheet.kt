@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,6 +58,7 @@ import id.ridhozahrann.nextdns.ui.components.ConfirmChangeDialog
 import id.ridhozahrann.nextdns.ui.components.DynamicFallbackSection
 import id.ridhozahrann.nextdns.ui.components.FeatureToggleCard
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
+import id.ridhozahrann.nextdns.ui.components.GroupedListRow
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
@@ -161,7 +163,7 @@ fun ProfileControlsSheet(
                 .fillMaxWidth()
                 .verticalLazyScrollbar(listState),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             item {
                 Row(
@@ -181,6 +183,7 @@ fun ProfileControlsSheet(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(14.dp))
             }
 
             when (category) {
@@ -203,6 +206,7 @@ fun ProfileControlsSheet(
                                     )
                                 }
                             }
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
 
@@ -240,6 +244,7 @@ fun ProfileControlsSheet(
                                     }
                                 }
                             }
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
 
@@ -256,6 +261,7 @@ fun ProfileControlsSheet(
                                     onToggleSectionBoolean("security", key, next, key)
                                 },
                             )
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
                 }
@@ -279,6 +285,7 @@ fun ProfileControlsSheet(
                                     )
                                 }
                             }
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
 
@@ -316,6 +323,7 @@ fun ProfileControlsSheet(
                                     if (idx < blocklists.lastIndex) GroupDivider()
                                 }
                             }
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
 
@@ -357,6 +365,7 @@ fun ProfileControlsSheet(
                                     if (idx < natives.lastIndex) GroupDivider()
                                 }
                             }
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
 
@@ -373,6 +382,7 @@ fun ProfileControlsSheet(
                                     onToggleSectionBoolean("privacy", key, next, key)
                                 },
                             )
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
                 }
@@ -396,6 +406,7 @@ fun ProfileControlsSheet(
                                     )
                                 }
                             }
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
 
@@ -447,6 +458,7 @@ fun ProfileControlsSheet(
                                     if (idx < categories.lastIndex) GroupDivider()
                                 }
                             }
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
 
@@ -466,15 +478,43 @@ fun ProfileControlsSheet(
                                 leadingIcon = {
                                     Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
                                 },
+                                trailingIcon = {
+                                    if (serviceSearch.isNotEmpty()) {
+                                        IconButton(onClick = { serviceSearch = "" }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = strings.clearSearchDesc,
+                                            )
+                                        }
+                                    }
+                                },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Spacer(modifier = Modifier.height(8.dp))
-                            TonalGroup {
-                                filteredServices.forEachIndexed { idx, svc ->
-                                    val active = state.parentalControl.services[svc.id] == true
-                                    val title = svc.localizedName(isEnglish)
+                        }
+
+                        if (filteredServices.isEmpty()) {
+                            item {
+                                TonalGroup {
+                                    Text(
+                                        text = strings.noDomainMatch,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(16.dp),
+                                    )
+                                }
+                            }
+                        } else {
+                            itemsIndexed(
+                                items = filteredServices,
+                                key = { _, svc -> svc.id },
+                                contentType = { _, _ -> "parental_service" },
+                            ) { idx, svc ->
+                                val active = state.parentalControl.services[svc.id] == true
+                                val title = svc.localizedName(isEnglish)
+                                GroupedListRow(index = idx, count = filteredServices.size) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -505,9 +545,12 @@ fun ProfileControlsSheet(
                                             },
                                         )
                                     }
-                                    if (idx < filteredServices.lastIndex) GroupDivider()
                                 }
                             }
+                        }
+
+                        item {
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
 
@@ -547,6 +590,7 @@ fun ProfileControlsSheet(
                                 if (idx < WEEK_DAYS.lastIndex) GroupDivider()
                             }
                         }
+                        Spacer(modifier = Modifier.height(16.dp))
                     }
 
                     val unknown = state.parentalControl.unknownBooleanKeys(
@@ -562,6 +606,7 @@ fun ProfileControlsSheet(
                                     onToggleSectionBoolean("parentalControl", key, next, key)
                                 },
                             )
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
                 }
@@ -585,6 +630,7 @@ fun ProfileControlsSheet(
                                     )
                                 }
                             }
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
 
@@ -599,6 +645,7 @@ fun ProfileControlsSheet(
                             },
                             onSelect = onUpdateLogRetention,
                         )
+                        Spacer(modifier = Modifier.height(16.dp))
                     }
 
                     item {
@@ -612,6 +659,7 @@ fun ProfileControlsSheet(
                             },
                             onSelect = onUpdateLogLocation,
                         )
+                        Spacer(modifier = Modifier.height(16.dp))
                     }
 
                     val unknown = state.settings.unknownBooleanKeys(

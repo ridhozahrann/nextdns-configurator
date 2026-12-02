@@ -61,6 +61,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.TimeUnit
 
 enum class AuthStage {
     INITIALIZING,
@@ -159,6 +160,7 @@ class MainViewModel(
     private var detailedAnalyticsJob: Job? = null
     private var reasonDomainsJob: Job? = null
     private var dnsTestJob: Job? = null
+    private var troubleshooterLoadJob: Job? = null
     private var guideSyncJob: Job? = null
 
     private val _uiState = MutableStateFlow(
@@ -250,6 +252,7 @@ class MainViewModel(
                 )
             }
             loadAllForActiveProfile()
+            syncYokoffingGuideIfStale()
         } catch (e: CancellationException) {
             throw e
         } catch (e: NextDnsException) {
@@ -287,6 +290,7 @@ class MainViewModel(
         loadMoreLogsJob?.cancel()
         detailedAnalyticsJob?.cancel()
         reasonDomainsJob?.cancel()
+        troubleshooterLoadJob?.cancel()
         prefsStore.activeProfileId = profile.id
         _uiState.update {
             it.copy(
@@ -313,6 +317,7 @@ class MainViewModel(
                 isLoadingDetailedAnalytics = false,
                 hasLoadedDetailedAnalytics = false,
                 recentBlockedLogs = emptyList(),
+                isLoadingRecentBlocked = false,
             )
         }
         loadAllForActiveProfile()
@@ -487,6 +492,7 @@ class MainViewModel(
         detailedAnalyticsJob?.cancel()
         reasonDomainsJob?.cancel()
         dnsTestJob?.cancel()
+        troubleshooterLoadJob?.cancel()
         scope.launch {
             keyStore.deleteApiKey()
             prefsStore.activeProfileId = null
@@ -625,8 +631,12 @@ class MainViewModel(
                             denylist = deny.getOrDefault(it.denylist),
                             allowlist = allow.getOrDefault(it.allowlist),
                             logs = logsPage.getOrNull()?.entries ?: it.logs,
-                            nextCursor = logsPage.getOrNull()?.nextCursor,
-                            analytics = analytics.getOrDefault(AnalyticsStatusSummary.EMPTY),
+                            nextCursor = if (logsPage.isSuccess) {
+                                logsPage.getOrNull()?.nextCursor
+                            } else {
+                                it.nextCursor
+                            },
+                            analytics = analytics.getOrDefault(it.analytics),
                         )
                     }
                 }
@@ -1001,7 +1011,8 @@ class MainViewModel(
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
         val prev = _uiState.value.settings.logLocation
-        _uiState.update { it.copy(settings = it.settings.copy(logLocation = location)) }
+        val normalized = location.trim().ifEmpty { null }
+        _uiState.update { it.copy(settings = it.settings.copy(logLocation = normalized)) }
         markSaving()
 
         scope.launch {
@@ -1095,14 +1106,101 @@ class MainViewModel(
                 allowDomainQuick("nextdns.io")
             }
             is HealthFixAction.RemoveFromDenylist -> {
-                action.domains.forEach { domain ->
-                    deleteDomain(DomainListType.DENYLIST, domain)
-                }
+                removeDomainsBatch(DomainListType.DENYLIST, action.domains)
             }
             is HealthFixAction.PauseInAllowlist -> {
-                action.domains.forEach { domain ->
-                    toggleDomainActive(DomainListType.ALLOWLIST, domain, false)
+                pauseDomainsBatch(DomainListType.ALLOWLIST, action.domains)
+            }
+        }
+    }
+
+    private fun removeDomainsBatch(type: DomainListType, domains: List<String>) {
+        if (domains.size <= 1) {
+            domains.firstOrNull()?.let { deleteDomain(type, it) }
+            return
+        }
+        val apiKey = currentApiKey ?: return
+        val profileId = _uiState.value.activeProfile?.id ?: return
+        val targetLower = domains.map { it.lowercase() }.toSet()
+        val prevList = domainListFor(type)
+        val removed = prevList.filter { it.id.lowercase() in targetLower }
+        if (removed.isEmpty()) return
+
+        setDomainListFor(type, prevList.filterNot { it.id.lowercase() in targetLower })
+        markSaving()
+
+        scope.launch {
+            try {
+                for (rule in removed) {
+                    repository.deleteDomain(apiKey, profileId, type, rule.id)
                 }
+                if (!isCurrentProfile(profileId)) return@launch
+                markSaved()
+                val label = type.localizedLabel(isEn())
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Removed ${removed.size} domains from $label"
+                        } else {
+                            "${removed.size} domain dihapus dari $label"
+                        },
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
+                setDomainListFor(type, prevList)
+                markError()
+                _events.tryEmit(UiEvent.ShowSnackbar(s().saveFailedUnchanged))
+                loadAllForActiveProfile()
+            }
+        }
+    }
+
+    private fun pauseDomainsBatch(type: DomainListType, domains: List<String>) {
+        if (domains.size <= 1) {
+            domains.firstOrNull()?.let { toggleDomainActive(type, it, false) }
+            return
+        }
+        val apiKey = currentApiKey ?: return
+        val profileId = _uiState.value.activeProfile?.id ?: return
+        val targetLower = domains.map { it.lowercase() }.toSet()
+        val prevList = domainListFor(type)
+        val toPause = prevList.filter { it.active && it.id.lowercase() in targetLower }
+        if (toPause.isEmpty()) return
+
+        setDomainListFor(
+            type,
+            prevList.map { if (it.id.lowercase() in targetLower) it.copy(active = false) else it },
+        )
+        markSaving()
+
+        scope.launch {
+            try {
+                for (rule in toPause) {
+                    repository.patchDomainActive(apiKey, profileId, type, rule.id, false)
+                }
+                if (!isCurrentProfile(profileId)) return@launch
+                markSaved()
+                val label = type.localizedLabel(isEn())
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Paused ${toPause.size} domains in $label"
+                        } else {
+                            "${toPause.size} domain dijeda di $label"
+                        },
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!isCurrentProfile(profileId)) return@launch
+                setDomainListFor(type, prevList)
+                markError()
+                _events.tryEmit(UiEvent.ShowSnackbar(s().saveFailedUnchanged))
+                loadAllForActiveProfile()
             }
         }
     }
@@ -1110,7 +1208,8 @@ class MainViewModel(
     fun loadRecentBlockedForTroubleshooter() {
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
-        scope.launch {
+        troubleshooterLoadJob?.cancel()
+        troubleshooterLoadJob = scope.launch {
             _uiState.update { it.copy(isLoadingRecentBlocked = true) }
             try {
                 val page = repository.getLogs(
@@ -2573,12 +2672,18 @@ class MainViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             val catalog = FeatureCatalog.loadFromAssets(appContext)
             val prefsStore = SharedPreferencesStore(appContext)
+            val sharedClient = NextDnsApiClient.defaultOkHttpClient()
+            val guideClient = sharedClient.newBuilder()
+                .connectTimeout(12, TimeUnit.SECONDS)
+                .readTimeout(12, TimeUnit.SECONDS)
+                .build()
             val guideRepository = GitHubYokoffingGuideRepository.forAndroid(
                 appContext = appContext,
                 prefsStore = prefsStore,
+                client = guideClient,
             )
             return MainViewModel(
-                repository = NextDnsApiClient(),
+                repository = NextDnsApiClient(client = sharedClient),
                 keyStore = AndroidKeystoreApiKeyStore(appContext),
                 prefsStore = prefsStore,
                 catalog = catalog,

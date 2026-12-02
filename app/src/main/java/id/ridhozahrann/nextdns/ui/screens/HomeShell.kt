@@ -3,6 +3,9 @@ package id.ridhozahrann.nextdns.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.data.model.DomainListType
+import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.ui.components.ProfileSwitcherSheet
 import id.ridhozahrann.nextdns.ui.components.SyncStatusBanner
 import id.ridhozahrann.nextdns.ui.state.AppUiState
@@ -75,7 +80,7 @@ fun HomeShell(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
-    var selectedTab by remember { mutableStateOf(HomeTab.HOME) }
+    var selectedTab by rememberSaveable { mutableStateOf(HomeTab.HOME) }
     var showProfileSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
@@ -104,8 +109,10 @@ fun HomeShell(
     fun copyToClipboard(text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("nextdns", text))
-        coroutineScope.launch {
-            snackbarHostState.showSnackbar("${strings.copiedPrefix} $text")
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("${strings.copiedPrefix} $text")
+            }
         }
     }
 
@@ -201,115 +208,127 @@ fun HomeShell(
             SyncStatusBanner(syncStatus = state.syncStatus)
 
             Box(modifier = Modifier.weight(1f)) {
-                when (selectedTab) {
-                    HomeTab.HOME -> HomeScreen(
-                        state = state,
-                        onRefresh = viewModel::refreshProfileData,
-                        onSelectTier = viewModel::setYokoffingTier,
-                        onApplyFullGuide = viewModel::applyFullYokoffingGuide,
-                        onSyncGuide = { viewModel.syncYokoffingGuide(force = true) },
-                        onToggleSectionBoolean = { section, key, nextVal, title ->
-                            viewModel.toggleSectionBoolean(section, key, nextVal, title)
-                        },
-                        onApplyBlocklistTier = viewModel::applyYokoffingBlocklistTier,
-                        onUpdateLogLocation = viewModel::updateLogLocation,
-                        onApplyTldPack = { tlds, blockAll ->
-                            viewModel.applyTldPack(tlds, blockAll)
-                        },
-                        onToggleTld = { tld, blocked ->
-                            viewModel.toggleTld(tld, blocked)
-                        },
-                        onApplyDomainPack = { pack, enable ->
-                            viewModel.applyDomainPack(pack, enable)
-                        },
-                        onOpenTroubleshooter = viewModel::loadRecentBlockedForTroubleshooter,
-                        onAllowDomainQuick = viewModel::allowDomainQuick,
-                        onResetToSetAndForget = viewModel::applySafePreset,
-                        onToggleSinglePackDomain = { listType, domain, enable ->
-                            val list = if (listType == DomainListType.ALLOWLIST) state.allowlist else state.denylist
-                            val existing = list.firstOrNull { it.id.equals(domain, ignoreCase = true) }
-                            if (enable) {
-                                if (existing != null) {
-                                    viewModel.toggleDomainActive(listType, existing.id, true)
+                Crossfade(
+                    targetState = selectedTab,
+                    animationSpec = tween(durationMillis = 150),
+                    label = "homeTab",
+                ) { tab ->
+                    when (tab) {
+                        HomeTab.HOME -> HomeScreen(
+                            state = state,
+                            onRefresh = viewModel::refreshProfileData,
+                            onSelectTier = viewModel::setYokoffingTier,
+                            onApplyFullGuide = viewModel::applyFullYokoffingGuide,
+                            onSyncGuide = { viewModel.syncYokoffingGuide(force = true) },
+                            onToggleSectionBoolean = { section, key, nextVal, title ->
+                                viewModel.toggleSectionBoolean(section, key, nextVal, title)
+                            },
+                            onApplyBlocklistTier = viewModel::applyYokoffingBlocklistTier,
+                            onUpdateLogLocation = viewModel::updateLogLocation,
+                            onApplyTldPack = { tlds, blockAll ->
+                                viewModel.applyTldPack(tlds, blockAll)
+                            },
+                            onToggleTld = { tld, blocked ->
+                                viewModel.toggleTld(tld, blocked)
+                            },
+                            onApplyDomainPack = { pack, enable ->
+                                viewModel.applyDomainPack(pack, enable)
+                            },
+                            onOpenTroubleshooter = viewModel::loadRecentBlockedForTroubleshooter,
+                            onAllowDomainQuick = viewModel::allowDomainQuick,
+                            onResetToSetAndForget = viewModel::applySafePreset,
+                            onToggleSinglePackDomain = { listType, domain, enable ->
+                                val list = if (listType == DomainListType.ALLOWLIST) state.allowlist else state.denylist
+                                val existing = list.firstOrNull { it.id.equals(domain, ignoreCase = true) }
+                                if (enable) {
+                                    if (existing != null) {
+                                        viewModel.toggleDomainActive(listType, existing.id, true)
+                                    } else {
+                                        viewModel.addDomain(listType, domain)
+                                    }
+                                } else if (existing != null) {
+                                    viewModel.toggleDomainActive(listType, existing.id, false)
+                                }
+                            },
+                            onCopyDomain = ::copyToClipboard,
+                            onCheckDnsConnection = viewModel::checkDnsConnection,
+                            onApplyHealthFix = viewModel::applyHealthFix,
+                            onOpenLogs = { blockedOnly ->
+                                if (blockedOnly) {
+                                    viewModel.setLogStatusFilter(LogStatusFilter.BLOCKED)
+                                }
+                                selectedTab = HomeTab.LOGS
+                            },
+                        )
+
+                        HomeTab.LOGS -> LogsScreen(
+                            state = state,
+                            onSearchChange = viewModel::updateLogSearchQuery,
+                            onSelectStatus = viewModel::setLogStatusFilter,
+                            onRefresh = viewModel::reloadLogs,
+                            onLoadMore = viewModel::loadMoreLogs,
+                            onQuickAddDomain = { listType, domain ->
+                                if (listType == DomainListType.ALLOWLIST) {
+                                    viewModel.allowDomainQuick(domain)
                                 } else {
                                     viewModel.addDomain(listType, domain)
                                 }
-                            } else if (existing != null) {
-                                viewModel.toggleDomainActive(listType, existing.id, false)
-                            }
-                        },
-                        onCopyDomain = ::copyToClipboard,
-                        onCheckDnsConnection = viewModel::checkDnsConnection,
-                        onApplyHealthFix = viewModel::applyHealthFix,
-                    )
+                            },
+                            onCopyDomain = ::copyToClipboard,
+                            onToggleDetailedAnalytics = viewModel::toggleDetailedAnalyticsExpanded,
+                            onSelectAnalyticsRange = viewModel::setAnalyticsRange,
+                            onSelectDeviceFilter = viewModel::setLogDeviceFilter,
+                            onSelectReasonFilter = viewModel::setLogReasonFilter,
+                            onClearFilters = viewModel::clearLogFilters,
+                        )
 
-                    HomeTab.LOGS -> LogsScreen(
-                        state = state,
-                        onSearchChange = viewModel::updateLogSearchQuery,
-                        onSelectStatus = viewModel::setLogStatusFilter,
-                        onRefresh = viewModel::reloadLogs,
-                        onLoadMore = viewModel::loadMoreLogs,
-                        onQuickAddDomain = { listType, domain ->
-                            if (listType == DomainListType.ALLOWLIST) {
-                                viewModel.allowDomainQuick(domain)
-                            } else {
-                                viewModel.addDomain(listType, domain)
-                            }
-                        },
-                        onCopyDomain = ::copyToClipboard,
-                        onToggleDetailedAnalytics = viewModel::toggleDetailedAnalyticsExpanded,
-                        onSelectAnalyticsRange = viewModel::setAnalyticsRange,
-                        onSelectDeviceFilter = viewModel::setLogDeviceFilter,
-                        onSelectReasonFilter = viewModel::setLogReasonFilter,
-                        onClearFilters = viewModel::clearLogFilters,
-                    )
+                        HomeTab.LISTS -> ListsScreen(
+                            state = state,
+                            onSelectListType = viewModel::setActiveListType,
+                            onSearchChange = viewModel::updateListSearch,
+                            onRefresh = viewModel::refreshProfileData,
+                            onAddDomain = { type, domain, onErr ->
+                                viewModel.addDomain(type, domain, onErr)
+                            },
+                            onToggleDomain = viewModel::toggleDomainActive,
+                            onDeleteDomain = viewModel::deleteDomain,
+                            onApplyDomainPack = { pack, enable ->
+                                viewModel.applyDomainPack(pack, enable)
+                            },
+                            onCopyDomain = ::copyToClipboard,
+                        )
 
-                    HomeTab.LISTS -> ListsScreen(
-                        state = state,
-                        onSelectListType = viewModel::setActiveListType,
-                        onSearchChange = viewModel::updateListSearch,
-                        onRefresh = viewModel::refreshProfileData,
-                        onAddDomain = { type, domain, onErr ->
-                            viewModel.addDomain(type, domain, onErr)
-                        },
-                        onToggleDomain = viewModel::toggleDomainActive,
-                        onDeleteDomain = viewModel::deleteDomain,
-                        onApplyDomainPack = { pack, enable ->
-                            viewModel.applyDomainPack(pack, enable)
-                        },
-                        onCopyDomain = ::copyToClipboard,
-                    )
-
-                    HomeTab.SETTINGS -> SettingsScreen(
-                        state = state,
-                        onSelectLanguage = viewModel::setAppLanguage,
-                        onSetThemeMode = viewModel::setThemeMode,
-                        onSetShowBeta = viewModel::setShowBetaFeatures,
-                        onPrivateDnsDeviceNameChange = viewModel::setPrivateDnsDeviceName,
-                        onCopyHostname = ::copyToClipboard,
-                        onToggleSectionBoolean = { section, key, nextVal, title ->
-                            viewModel.toggleSectionBoolean(section, key, nextVal, title)
-                        },
-                        onToggleBlocklist = { id, enabled, title ->
-                            viewModel.toggleBlocklist(id, enabled, title)
-                        },
-                        onToggleNative = { id, enabled, title ->
-                            viewModel.toggleNativeTracker(id, enabled, title)
-                        },
-                        onToggleTld = { tld, blocked ->
-                            viewModel.toggleTld(tld, blocked)
-                        },
-                        onToggleParentalCategory = { id, active, title ->
-                            viewModel.toggleParentalCategory(id, active, title)
-                        },
-                        onToggleParentalService = { id, active, title ->
-                            viewModel.toggleParentalService(id, active, title)
-                        },
-                        onUpdateRecreationSchedule = viewModel::updateRecreationSchedule,
-                        onUpdateLogRetention = viewModel::updateLogRetention,
-                        onUpdateLogLocation = viewModel::updateLogLocation,
-                        onLogout = viewModel::logout,
-                    )
+                        HomeTab.SETTINGS -> SettingsScreen(
+                            state = state,
+                            onSelectLanguage = viewModel::setAppLanguage,
+                            onSetThemeMode = viewModel::setThemeMode,
+                            onSetShowBeta = viewModel::setShowBetaFeatures,
+                            onPrivateDnsDeviceNameChange = viewModel::setPrivateDnsDeviceName,
+                            onCopyHostname = ::copyToClipboard,
+                            onToggleSectionBoolean = { section, key, nextVal, title ->
+                                viewModel.toggleSectionBoolean(section, key, nextVal, title)
+                            },
+                            onToggleBlocklist = { id, enabled, title ->
+                                viewModel.toggleBlocklist(id, enabled, title)
+                            },
+                            onToggleNative = { id, enabled, title ->
+                                viewModel.toggleNativeTracker(id, enabled, title)
+                            },
+                            onToggleTld = { tld, blocked ->
+                                viewModel.toggleTld(tld, blocked)
+                            },
+                            onToggleParentalCategory = { id, active, title ->
+                                viewModel.toggleParentalCategory(id, active, title)
+                            },
+                            onToggleParentalService = { id, active, title ->
+                                viewModel.toggleParentalService(id, active, title)
+                            },
+                            onUpdateRecreationSchedule = viewModel::updateRecreationSchedule,
+                            onUpdateLogRetention = viewModel::updateLogRetention,
+                            onUpdateLogLocation = viewModel::updateLogLocation,
+                            onLogout = viewModel::logout,
+                        )
+                    }
                 }
             }
         }

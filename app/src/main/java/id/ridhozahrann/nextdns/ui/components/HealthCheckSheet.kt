@@ -36,7 +36,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +65,7 @@ fun HealthCheckSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -382,7 +385,10 @@ fun HealthCheckSheet(
                                 if (fixAction != null && !fixLabel.isNullOrBlank()) {
                                     Spacer(modifier = Modifier.height(2.dp))
                                     FilledTonalButton(
-                                        onClick = { onApplyFix(fixAction) },
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onApplyFix(fixAction)
+                                        },
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                                     ) {
                                         Text(

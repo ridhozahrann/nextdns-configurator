@@ -41,6 +41,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -605,6 +606,99 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `stale guide triggers background GitHub sync on authentication`() = runTest {
+        var syncForceArg: Boolean? = null
+        val guideData = YokoffingGuideData()
+        val guideRepo = object : YokoffingGuideRepository {
+            override fun loadInitialGuide() = guideData
+            override fun isCacheStale(maxAgeMillis: Long) = true
+            override suspend fun syncFromGitHub(force: Boolean): GuideSyncResult {
+                syncForceArg = force
+                return GuideSyncResult.Updated(guideData)
+            }
+        }
+        val vm = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            guideRepository = guideRepo,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        assertEquals(false, syncForceArg)
+        vm.dispose()
+    }
+
+    @Test
+    fun `updateLogLocation stores null in state for blank input and preserves analytics on partial refresh failure`() = runTest {
+        val repo = FakeRepository().apply {
+            analyticsSummary = AnalyticsStatusSummary(totalQueries = 120, blockedQueries = 24)
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertEquals(120, vm.uiState.value.analytics.totalQueries)
+
+        vm.updateLogLocation("ch")
+        advanceUntilIdle()
+        assertEquals("ch", vm.uiState.value.settings.logLocation)
+
+        vm.updateLogLocation("")
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.settings.logLocation)
+        assertEquals(listOf(null to "ch", null to ""), repo.logMetadataPatches)
+
+        repo.failAnalytics = true
+        vm.refreshProfileData()
+        advanceUntilIdle()
+        assertEquals(120, vm.uiState.value.analytics.totalQueries)
+        vm.dispose()
+    }
+
+    @Test
+    fun `applyHealthFix removes multiple denylist domains in batch with single summary snackbar`() = runTest {
+        val repo = FakeRepository().apply {
+            initialDenylist = listOf(
+                DomainRule("a.com", active = true),
+                DomainRule("b.com", active = true),
+            )
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        val events = mutableListOf<UiEvent>()
+        val job = launch { vm.events.collect { events.add(it) } }
+
+        vm.applyHealthFix(
+            id.ridhozahrann.nextdns.data.model.HealthFixAction.RemoveFromDenylist(listOf("a.com", "b.com")),
+        )
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.denylist.isEmpty())
+        assertEquals(listOf(DomainListType.DENYLIST to "a.com", DomainListType.DENYLIST to "b.com"), repo.deletedDomains)
+        assertEquals(1, events.count { it is UiEvent.ShowSnackbar })
+
+        job.cancel()
+        vm.dispose()
+    }
+
     private class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var initialPrivacy = PrivacyConfig.EMPTY
@@ -613,8 +707,11 @@ class MainViewModelTest {
         var initialAllowlist = emptyList<DomainRule>()
         var dnsConnectionResult = id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult(status = "unconfigured")
         var logsEntries = emptyList<DnsLogEntry>()
+        var analyticsSummary = AnalyticsStatusSummary.EMPTY
+        var failAnalytics = false
         val securityPatches = mutableListOf<Map<String, Boolean>>()
         val settingsPatches = mutableListOf<Pair<String, Boolean>>()
+        val logMetadataPatches = mutableListOf<Pair<Int?, String?>>()
         val tldUpdates = mutableListOf<Pair<String, Boolean>>()
         val addedDomains = mutableListOf<Pair<DomainListType, String>>()
         val deletedDomains = mutableListOf<Pair<DomainListType, String>>()
@@ -706,7 +803,9 @@ class MainViewModelTest {
             settingsPatches.add(key to value)
         }
 
-        override suspend fun patchLogMetadata(apiKey: String, profileId: String, retention: Int?, location: String?) = Unit
+        override suspend fun patchLogMetadata(apiKey: String, profileId: String, retention: Int?, location: String?) {
+            logMetadataPatches.add(retention to location)
+        }
         override suspend fun getLogs(
             apiKey: String,
             profileId: String,
@@ -728,7 +827,10 @@ class MainViewModelTest {
             profileId: String,
             from: String?,
             device: String?,
-        ) = AnalyticsStatusSummary.EMPTY
+        ): AnalyticsStatusSummary {
+            if (failAnalytics) throw NextDnsException(statusCode = 500, userMessage = "Analytics error")
+            return analyticsSummary
+        }
 
         override suspend fun getTopDomainsByReason(
             apiKey: String,

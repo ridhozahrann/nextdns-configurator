@@ -65,6 +65,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,6 +86,7 @@ import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.data.model.StatusSeriesBucket
 import id.ridhozahrann.nextdns.data.model.TopDomainStat
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
+import id.ridhozahrann.nextdns.ui.components.GroupedListRow
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.components.StatusDot
@@ -347,38 +350,26 @@ fun LogsScreen(
                     itemsIndexed(
                         items = displayedLogs,
                         key = { idx, entry -> "${entry.timestamp ?: ""}_${entry.domain}_$idx" },
+                        contentType = { _, _ -> "log_entry" },
                     ) { idx, entry ->
                         val isLast = idx == displayedLogs.lastIndex
-                        val shape = when {
-                            displayedLogs.size == 1 -> RoundedCornerShape(20.dp)
-                            idx == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-                            isLast -> RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
-                            else -> RoundedCornerShape(0.dp)
-                        }
-                        Surface(
-                            shape = shape,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = if (isLast) 12.dp else 0.dp),
+                        GroupedListRow(
+                            index = idx,
+                            count = displayedLogs.size,
+                            modifier = Modifier.padding(bottom = if (isLast) 12.dp else 0.dp),
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                LogEntryRow(
-                                    entry = entry,
-                                    strings = strings,
-                                    isAlreadyAllowed = entry.domain.lowercase() in activeAllowDomains,
-                                    onQuickAllow = { onQuickAddDomain(DomainListType.ALLOWLIST, entry.domain) },
-                                    onQuickBlock = { onQuickAddDomain(DomainListType.DENYLIST, entry.domain) },
-                                    onCopyDomain = { onCopyDomain(entry.domain) },
-                                    onSelectReason = onSelectReasonFilter,
-                                    onSelectDevice = { devId, devName ->
-                                        onSelectDeviceFilter(devId, devName)
-                                    },
-                                )
-                                if (!isLast) {
-                                    GroupDivider()
-                                }
-                            }
+                            LogEntryRow(
+                                entry = entry,
+                                strings = strings,
+                                isAlreadyAllowed = entry.domain.lowercase() in activeAllowDomains,
+                                onQuickAllow = { onQuickAddDomain(DomainListType.ALLOWLIST, entry.domain) },
+                                onQuickBlock = { onQuickAddDomain(DomainListType.DENYLIST, entry.domain) },
+                                onCopyDomain = { onCopyDomain(entry.domain) },
+                                onSelectReason = onSelectReasonFilter,
+                                onSelectDevice = { devId, devName ->
+                                    onSelectDeviceFilter(devId, devName)
+                                },
+                            )
                         }
                     }
                 }
@@ -1064,7 +1055,9 @@ private fun LogEntryRow(
     onSelectDevice: (deviceId: String, deviceName: String?) -> Unit,
 ) {
     val isEnglish = strings.isEnglish
+    val haptic = LocalHapticFeedback.current
     var menuExpanded by remember { mutableStateOf(false) }
+    var detailsExpanded by remember { mutableStateOf(false) }
 
     val (dotColor, statusText) = when {
         entry.isBlocked -> MaterialTheme.colorScheme.error to strings.logStatusBlocked
@@ -1073,133 +1066,162 @@ private fun LogEntryRow(
     }
 
     val reasonDetails = remember(entry) { entry.effectiveReasonDetails() }
+    val detailParts = remember(entry) {
+        buildList {
+            entry.protocol?.takeIf { it.isNotBlank() }?.let { add("Protocol: $it") }
+            entry.root?.takeIf { it.isNotBlank() && !it.equals(entry.domain, ignoreCase = true) }?.let {
+                add("Root: $it")
+            }
+            entry.clientIp?.takeIf { it.isNotBlank() }?.let { add("IP: $it") }
+        }
+    }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .clickable(enabled = detailParts.isNotEmpty()) { detailsExpanded = !detailsExpanded },
     ) {
-        StatusDot(color = dotColor)
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = entry.domain,
-                style = MaterialTheme.typography.bodyMedium,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val metaParts = listOfNotNull(
-                statusText,
-                formatLogTimestamp(entry.timestamp, isEnglish),
-                entry.deviceName?.takeIf { it.isNotBlank() },
-            )
-            Text(
-                text = metaParts.joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (reasonDetails.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    reasonDetails.forEach { reason ->
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (entry.isBlocked) {
-                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onSelectReason(reason) },
-                        ) {
-                            Text(
-                                text = reason.name,
-                                style = MaterialTheme.typography.labelSmall,
+            StatusDot(color = dotColor)
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = entry.domain,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val metaParts = listOfNotNull(
+                    statusText,
+                    formatLogTimestamp(entry.timestamp, isEnglish),
+                    entry.deviceName?.takeIf { it.isNotBlank() },
+                )
+                Text(
+                    text = metaParts.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (reasonDetails.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        reasonDetails.forEach { reason ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
                                 color = if (entry.isBlocked) {
-                                    MaterialTheme.colorScheme.onErrorContainer
+                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
                                 },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            )
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onSelectReason(reason) },
+                            ) {
+                                Text(
+                                    text = reason.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (entry.isBlocked) {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        if (entry.isBlocked && !isAlreadyAllowed) {
-            FilledTonalButton(
-                onClick = onQuickAllow,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = strings.allow,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-        }
-
-        Box {
-            IconButton(onClick = { menuExpanded = true }) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = strings.quickActionsDesc,
-                )
-            }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text(strings.allowInAllowlist) },
-                    leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
+            if (entry.isBlocked && !isAlreadyAllowed) {
+                FilledTonalButton(
                     onClick = {
-                        menuExpanded = false
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onQuickAllow()
                     },
-                )
-                DropdownMenuItem(
-                    text = { Text(strings.blockInDenylist) },
-                    leadingIcon = { Icon(Icons.Rounded.Block, contentDescription = null) },
-                    onClick = {
-                        menuExpanded = false
-                        onQuickBlock()
-                    },
-                )
-                if (!entry.deviceId.isNullOrBlank()) {
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = strings.allow,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = strings.quickActionsDesc,
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
                     DropdownMenuItem(
-                        text = { Text(strings.filterByDeviceAction) },
-                        leadingIcon = { Icon(Icons.Rounded.Devices, contentDescription = null) },
+                        text = { Text(strings.allowInAllowlist) },
+                        leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
-                            onSelectDevice(entry.deviceId, entry.deviceName)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onQuickAllow()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(strings.blockInDenylist) },
+                        leadingIcon = { Icon(Icons.Rounded.Block, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onQuickBlock()
+                        },
+                    )
+                    if (!entry.deviceId.isNullOrBlank()) {
+                        DropdownMenuItem(
+                            text = { Text(strings.filterByDeviceAction) },
+                            leadingIcon = { Icon(Icons.Rounded.Devices, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onSelectDevice(entry.deviceId, entry.deviceName)
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(strings.copy) },
+                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onCopyDomain()
                         },
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text(strings.copy) },
-                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
-                    onClick = {
-                        menuExpanded = false
-                        onCopyDomain()
-                    },
-                )
             }
+        }
+
+        AnimatedVisibility(visible = detailsExpanded && detailParts.isNotEmpty()) {
+            Text(
+                text = detailParts.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 34.dp, end = 16.dp, bottom = 12.dp),
+            )
         }
     }
 }

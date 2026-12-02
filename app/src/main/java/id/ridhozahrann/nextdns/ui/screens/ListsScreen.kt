@@ -65,6 +65,7 @@ import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.ui.components.DomainPackRow
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
+import id.ridhozahrann.nextdns.ui.components.GroupedListRow
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
@@ -321,35 +322,20 @@ fun ListsScreen(
                         itemsIndexed(
                             items = filteredRules,
                             key = { _, rule -> "${activeType.name}:${rule.id}" },
+                            contentType = { _, _ -> "domain_rule" },
                         ) { idx, rule ->
-                            val isLast = idx == filteredRules.lastIndex
-                            val shape = when {
-                                filteredRules.size == 1 -> RoundedCornerShape(20.dp)
-                                idx == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-                                isLast -> RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
-                                else -> RoundedCornerShape(0.dp)
-                            }
                             val hasConflict = activeType == DomainListType.DENYLIST &&
                                 rule.active &&
                                 rule.id.lowercase() in oppositeActiveLower
-                            Surface(
-                                shape = shape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    DomainRuleRow(
-                                        rule = rule,
-                                        listType = activeType,
-                                        hasAllowlistConflict = hasConflict,
-                                        strings = strings,
-                                        onToggleActive = { onToggleDomain(activeType, rule.id, it) },
-                                        onDelete = { onDeleteDomain(activeType, rule.id) },
-                                    )
-                                    if (!isLast) {
-                                        GroupDivider()
-                                    }
-                                }
+                            GroupedListRow(index = idx, count = filteredRules.size) {
+                                DomainRuleRow(
+                                    rule = rule,
+                                    listType = activeType,
+                                    hasAllowlistConflict = hasConflict,
+                                    strings = strings,
+                                    onToggleActive = { onToggleDomain(activeType, rule.id, it) },
+                                    onDelete = { onDeleteDomain(activeType, rule.id) },
+                                )
                             }
                         }
                     }

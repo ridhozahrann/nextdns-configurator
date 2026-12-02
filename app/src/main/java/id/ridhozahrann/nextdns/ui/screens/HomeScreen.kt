@@ -61,7 +61,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -152,6 +154,7 @@ fun HomeScreen(
     onCopyDomain: (String) -> Unit = {},
     onCheckDnsConnection: () -> Unit = {},
     onApplyHealthFix: (HealthFixAction) -> Unit = {},
+    onOpenLogs: (blockedOnly: Boolean) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -226,6 +229,7 @@ fun HomeScreen(
                             totalDiffCount = evaluation.totalDiffCount,
                             healthReport = healthReport,
                             strings = strings,
+                            onOpenLogs = onOpenLogs,
                             onOpenHealthCheck = {
                                 onCheckDnsConnection()
                                 showHealthSheet = true
@@ -383,6 +387,7 @@ private fun QuietStatusSection(
     totalDiffCount: Int,
     healthReport: ProfileHealthReport,
     strings: AppStrings,
+    onOpenLogs: (blockedOnly: Boolean) -> Unit,
     onOpenHealthCheck: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
@@ -455,7 +460,12 @@ private fun QuietStatusSection(
                 )
             }
 
-            Column(horizontalAlignment = Alignment.End) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier
+                    .clickable { onOpenLogs(state.analytics.blockedQueries > 0) }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            ) {
                 Text(
                     text = "${numberFmt.format(state.analytics.totalQueries)} ${strings.queriesLabel}",
                     style = MaterialTheme.typography.labelLarge,
@@ -477,6 +487,7 @@ private fun QuietStatusSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(enabled = !appsSafe, onClick = onOpenHealthCheck)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -488,11 +499,20 @@ private fun QuietStatusSection(
                 text = if (appsSafe) {
                     strings.dailyAppsSafe
                 } else {
-                    "${strings.dailyAppsCheckWarningPrefix} ${breakageWarnings.joinToString(", ")}"
+                    "${strings.dailyAppsCheckWarningPrefix}: ${breakageWarnings.joinToString(", ")}"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
             )
+            if (!appsSafe) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = strings.healthCheckEntryTitle,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
 
         GroupDivider()
@@ -594,6 +614,20 @@ private fun ProtectionLevelSection(
                     text = selectedTier.localizedSubtitle(isEnglish),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                val activeBlText = remember(state.privacy.activeBlocklistIds, isEnglish) {
+                    state.privacy.activeBlocklistIds.sorted().joinToString(" + ").ifEmpty {
+                        if (isEnglish) "None" else "Tidak ada"
+                    }
+                }
+                Text(
+                    text = "${strings.blocklistsHeader}: $activeBlText",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
 
                 val diffCount = evaluation.totalDiffCount
@@ -766,6 +800,7 @@ private fun ApplyYokoffingDialog(
     onDismiss: () -> Unit,
     onConfirm: (includeTlds: Boolean, includeAllowlist: Boolean) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     var includeTlds by remember(tier) { mutableStateOf(tier == YokoffingTier.STRICT) }
     var includeAllowlist by remember { mutableStateOf(true) }
 
@@ -840,7 +875,12 @@ private fun ApplyYokoffingDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(includeTlds, includeAllowlist) }) {
+            Button(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onConfirm(includeTlds, includeAllowlist)
+                },
+            ) {
                 Text(strings.applyNow)
             }
         },
@@ -866,6 +906,7 @@ private fun TroubleshooterSheet(
     onDismiss: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
+    val haptic = LocalHapticFeedback.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
     val recentBlocked = remember(state.recentBlockedLogs) {
@@ -984,15 +1025,36 @@ private fun TroubleshooterSheet(
                                         )
                                     }
 
-                                    FilledTonalButton(
-                                        onClick = { onAllowDomain(entry.domain) },
-                                        enabled = !alreadyAllowed,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    ) {
-                                        Text(
-                                            text = strings.allow,
-                                            style = MaterialTheme.typography.labelMedium,
-                                        )
+                                    if (alreadyAllowed) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CheckCircle,
+                                                contentDescription = null,
+                                                tint = Color(0xFF2E7D32),
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Text(
+                                                text = strings.logStatusAllowed,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = Color(0xFF2E7D32),
+                                            )
+                                        }
+                                    } else {
+                                        FilledTonalButton(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onAllowDomain(entry.domain)
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        ) {
+                                            Text(
+                                                text = strings.allow,
+                                                style = MaterialTheme.typography.labelMedium,
+                                            )
+                                        }
                                     }
                                 }
                                 if (index < recentBlocked.lastIndex) {

@@ -274,4 +274,16 @@ class NextDnsApiClientTest {
         assertFalse(offResult.isUsingNextDns)
         assertFalse(offResult.matchesProfile("abc123"))
     }
+
+    @Test
+    fun `patchLogMetadata sends JSON null when location is cleared`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        client.patchLogMetadata("key", "abc123", location = "")
+
+        val req = server.takeRequest()
+        assertEquals("PATCH", req.method)
+        assertEquals("/profiles/abc123/settings/logs", req.path)
+        assertEquals("""{"location":null}""", req.body.readUtf8())
+    }
 }

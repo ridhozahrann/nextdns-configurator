@@ -180,9 +180,11 @@ class GitHubYokoffingGuideRepository(
         fun forAndroid(
             appContext: Context,
             prefsStore: PreferencesStore,
+            client: OkHttpClient = defaultGuideHttpClient(),
         ): GitHubYokoffingGuideRepository = GitHubYokoffingGuideRepository(
             markdownStore = AndroidGuideMarkdownStore(appContext),
             prefsStore = prefsStore,
+            client = client,
         )
 
         fun defaultGuideHttpClient(): OkHttpClient = OkHttpClient.Builder()
