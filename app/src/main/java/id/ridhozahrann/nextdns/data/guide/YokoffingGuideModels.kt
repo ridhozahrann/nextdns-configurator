@@ -214,6 +214,7 @@ data class YokoffingBlocklistTierPlan(
     val tier: YokoffingTier,
     val recommendedBlocklistIds: List<String>,
     val removeNextDnsRecommended: Boolean = true,
+    val omittedBlocklistIds: Set<String> = emptySet(),
     val rationale: String,
     val rationaleEn: String? = null,
 ) {
@@ -252,6 +253,8 @@ data class YokoffingGuideData(
     val recommendedNativeBrands: List<String> = emptyList(),
     val recommendedTlds: List<String> = emptyList(),
     val recommendedLogLocation: String? = "ch",
+    val recommendedLogRetention: Int? = null,
+    val recommendedParentalCategories: Map<YokoffingTier, List<String>> = emptyMap(),
     val denylistPacks: List<YokoffingDomainPack> = emptyList(),
     val allowlistPacks: List<YokoffingDomainPack> = emptyList(),
     val source: GuideSource = GuideSource.BUNDLED,
@@ -261,6 +264,12 @@ data class YokoffingGuideData(
 ) {
     fun blocklistPlanFor(tier: YokoffingTier): YokoffingBlocklistTierPlan =
         blocklistTiers[tier] ?: defaultBlocklistPlan(tier)
+
+    fun parentalCategoriesFor(tier: YokoffingTier): List<String> =
+        recommendedParentalCategories[tier].orEmpty()
+
+    fun managedParentalCategories(): Set<String> =
+        recommendedParentalCategories.values.flatten().toSet()
 
     fun togglesForSection(section: String): List<YokoffingToggleItem> =
         toggles.filter { it.section == section }

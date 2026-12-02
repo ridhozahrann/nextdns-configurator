@@ -18,6 +18,7 @@ object YokoffingMarkdownParser {
     private data class KnownToggleSpec(
         val id: String,
         val section: String,
+        val targetSection: String? = null,
         val apiKey: String?,
         val candidateApiKeys: List<String> = emptyList(),
         val headingAliases: Set<String>,
@@ -200,6 +201,7 @@ object YokoffingMarkdownParser {
         KnownToggleSpec(
             id = "sec_csam",
             section = "security",
+            targetSection = "settings",
             apiKey = "csam",
             headingAliases = setOf("block child sexual abuse material", "child sexual abuse material", "csam"),
             title = "Child Sexual Abuse Material (CSAM)",
@@ -403,7 +405,7 @@ object YokoffingMarkdownParser {
                         }
                         toggles += YokoffingToggleItem(
                             id = matchedSpec.id,
-                            section = sectionKey,
+                            section = matchedSpec.targetSection ?: sectionKey,
                             apiKey = matchedSpec.apiKey,
                             candidateApiKeys = matchedSpec.candidateApiKeys,
                             heading = cleanHeading,

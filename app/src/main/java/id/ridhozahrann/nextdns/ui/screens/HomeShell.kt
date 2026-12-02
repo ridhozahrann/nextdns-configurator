@@ -256,6 +256,10 @@ fun HomeShell(
                             },
                             onApplyBlocklistTier = viewModel::applyYokoffingBlocklistTier,
                             onUpdateLogLocation = viewModel::updateLogLocation,
+                            onUpdateLogRetention = viewModel::updateLogRetention,
+                            onToggleParentalCategory = { id, active, title ->
+                                viewModel.toggleParentalCategory(id, active, title)
+                            },
                             onApplyTldPack = { tlds, blockAll ->
                                 viewModel.applyTldPack(tlds, blockAll)
                             },

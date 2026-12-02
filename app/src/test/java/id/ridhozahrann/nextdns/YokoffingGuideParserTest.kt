@@ -42,7 +42,8 @@ class YokoffingGuideParserTest {
         assertEquals(true, toggleByApiKey("security", "dnsRebinding")?.recommended)
         assertEquals(false, toggleByApiKey("security", "cryptojacking")?.recommended)
         assertEquals(true, toggleByApiKey("security", "parking")?.recommended)
-        assertEquals(true, toggleByApiKey("security", "csam")?.recommended)
+        assertEquals(true, toggleByApiKey("settings", "csam")?.recommended)
+        assertNull(toggleByApiKey("security", "csam"))
         assertEquals(true, toggleByApiKey("security", "algorithmicallyGeneratedDomains")?.recommended)
         assertEquals(false, toggleByApiKey("security", "newlyActiveDomains")?.recommended)
         assertEquals(false, toggleByApiKey("security", "highRiskTlds")?.recommended)
@@ -213,24 +214,33 @@ class YokoffingGuideParserTest {
         assertEquals(false, toggleByApiKey("privacy", "disguisedTrackers")?.recommended)
         assertEquals(true, toggleByApiKey("privacy", "allowAffiliate")?.recommended)
 
-        // Settings
+        // Settings + inline log sub-settings (Log client IP ON -> drop.ip=false, Log domains ON -> drop.domain=false, Retention 1 week)
+        assertEquals(true, toggleByApiKey("settings", "logs.enabled")?.recommended)
+        assertEquals(false, toggleByApiKey("settings", "logs.drop.ip")?.recommended)
+        assertEquals(false, toggleByApiKey("settings", "logs.drop.domain")?.recommended)
+        assertEquals(604800, guide.recommendedLogRetention)
         assertEquals(false, toggleByApiKey("settings", "performance.ecs")?.recommended)
         assertEquals(false, toggleByApiKey("settings", "performance.cacheBoost")?.recommended)
         assertEquals(false, toggleByApiKey("settings", "bav")?.recommended)
         assertEquals(true, toggleByApiKey("settings", "csam")?.recommended)
 
-        // Blocklists & log location & essential allowlist
-        assertEquals(
-            listOf("hagezi-multi-normal", "oisd"),
-            guide.blocklistPlanFor(YokoffingTier.SET_AND_FORGET).recommendedBlocklistIds,
-        )
+        // Parental Control Split Categories
+        assertEquals(listOf("gambling"), guide.parentalCategoriesFor(YokoffingTier.SET_AND_FORGET))
+        assertEquals(listOf("gambling"), guide.parentalCategoriesFor(YokoffingTier.RECOMMENDED))
+        assertEquals(listOf("porn", "gambling", "dating", "piracy"), guide.parentalCategoriesFor(YokoffingTier.STRICT))
+
+        // Blocklists (including explicitly omitted adguard-dns-filter) & log location & essential allowlist
+        val safePlan = guide.blocklistPlanFor(YokoffingTier.SET_AND_FORGET)
+        assertEquals(listOf("hagezi-multi-normal", "oisd"), safePlan.recommendedBlocklistIds)
+        assertTrue("adguard-dns-filter" in safePlan.omittedBlocklistIds)
         assertEquals(
             listOf("hagezi-multi-normal", "oisd"),
             guide.blocklistPlanFor(YokoffingTier.STRICT).recommendedBlocklistIds,
         )
         assertEquals("ch", guide.recommendedLogLocation)
         assertTrue(guide.recommendedTlds.isEmpty())
-        assertTrue(guide.allowlistPacks.any { it.isEssential && "nextdns.io" in it.domains })
+        assertEquals(1, guide.allowlistPacks.size)
+        assertTrue(guide.allowlistPacks.any { it.isEssential && it.domains == listOf("nextdns.io") })
 
         // Future dynamic GitHub row detection
         val dynamicDoc = """

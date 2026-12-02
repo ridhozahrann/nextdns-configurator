@@ -1749,6 +1749,7 @@ class MainViewModel(
         val toDisable = prevPriv.activeBlocklistIds.filter { id ->
             id !in desired && (
                 (plan.removeNextDnsRecommended && id == "nextdns-recommended") ||
+                    id in plan.omittedBlocklistIds ||
                     id in YokoffingGuideData.MANAGED_HAGEZI_AND_DEFAULT_BLOCKLISTS
                 )
         }
@@ -1857,6 +1858,7 @@ class MainViewModel(
         tier: YokoffingTier,
         includeTlds: Boolean,
         includeEssentialAllowlist: Boolean,
+        cleanExtraDomainLists: Boolean = false,
     ) {
         if (_uiState.value.isApplyingGuidePreset) return
         val apiKey = currentApiKey ?: return
@@ -1870,6 +1872,7 @@ class MainViewModel(
         val prevPriv = state.privacy
         val prevPar = state.parentalControl
         val prevSet = state.settings
+        val prevDeny = state.denylist
         val prevAllow = state.allowlist
 
         val securityUpdates = linkedMapOf<String, Boolean>()
@@ -1911,12 +1914,22 @@ class MainViewModel(
         val blocklistsToDisable = prevPriv.activeBlocklistIds.filter { id ->
             id !in desiredBlocklists && (
                 (blocklistPlan.removeNextDnsRecommended && id == "nextdns-recommended") ||
+                    id in blocklistPlan.omittedBlocklistIds ||
                     id in YokoffingGuideData.MANAGED_HAGEZI_AND_DEFAULT_BLOCKLISTS
                 )
         }
 
         val targetLogLocation = guide.recommendedLogLocation
             ?.takeIf { !it.equals(prevSet.logLocation, ignoreCase = true) }
+        val targetLogRetention = guide.recommendedLogRetention
+            ?.takeIf { it != prevSet.logRetention }
+
+        val recommendedCategories = guide.parentalCategoriesFor(tier)
+        val managedCategories = guide.managedParentalCategories()
+        val categoriesToEnable = recommendedCategories.filter { prevPar.categories[it] != true }
+        val categoriesToDisable = managedCategories.filter { id ->
+            id !in recommendedCategories && prevPar.categories[id] == true
+        }
 
         val currentTldSet = prevSec.normalizedTldSet()
         val tldsToAdd = if (includeTlds) {
@@ -1930,6 +1943,7 @@ class MainViewModel(
         } else {
             emptyList()
         }
+        val essentialAllowLower = essentialAllowDomains.map { it.lowercase() }.toSet()
         val existingAllowByLower = prevAllow.associateBy { it.id.lowercase() }
         val allowToAdd = mutableListOf<String>()
         val allowToActivate = mutableListOf<String>()
@@ -1941,10 +1955,21 @@ class MainViewModel(
             }
         }
 
+        val denyToDelete = if (cleanExtraDomainLists) prevDeny else emptyList()
+        val allowToDelete = if (cleanExtraDomainLists) {
+            prevAllow.filter { it.id.lowercase() !in essentialAllowLower }
+        } else {
+            emptyList()
+        }
+
         val totalChanges = securityUpdates.size + privacyUpdates.size + parentalUpdates.size +
             settingsUpdates.size + blocklistsToEnable.size + blocklistsToDisable.size +
-            (if (targetLogLocation != null) 1 else 0) + tldsToAdd.size +
-            allowToAdd.size + allowToActivate.size
+            (if (targetLogLocation != null) 1 else 0) +
+            (if (targetLogRetention != null) 1 else 0) +
+            categoriesToEnable.size + categoriesToDisable.size +
+            tldsToAdd.size +
+            allowToAdd.size + allowToActivate.size +
+            denyToDelete.size + allowToDelete.size
 
         val selectedRepo = state.selectedGuideRepo
         val repoName = selectedRepo.displayName
@@ -1973,14 +1998,26 @@ class MainViewModel(
             boolToggles = prevPriv.boolToggles + privacyUpdates,
             activeBlocklistIds = nextBlocklistIds,
         )
-        val nextPar = prevPar.copy(boolToggles = prevPar.boolToggles + parentalUpdates)
+        val nextCategories = prevPar.categories.toMutableMap().apply {
+            categoriesToEnable.forEach { put(it, true) }
+            categoriesToDisable.forEach { remove(it) }
+        }
+        val nextPar = prevPar.copy(
+            boolToggles = prevPar.boolToggles + parentalUpdates,
+            categories = nextCategories,
+        )
         val nextSet = prevSet.copy(
             boolToggles = prevSet.boolToggles + settingsUpdates,
             logLocation = targetLogLocation ?: prevSet.logLocation,
+            logRetention = targetLogRetention ?: prevSet.logRetention,
         )
         val activateSet = allowToActivate.toSet()
+        val deletedAllowIds = allowToDelete.map { it.id.lowercase() }.toSet()
+        val nextDeny = if (cleanExtraDomainLists) emptyList() else prevDeny
         val nextAllow = allowToAdd.map { DomainRule(id = it, active = true) } +
-            prevAllow.map { if (it.id in activateSet) it.copy(active = true) else it }
+            prevAllow
+                .filterNot { it.id.lowercase() in deletedAllowIds }
+                .map { if (it.id in activateSet) it.copy(active = true) else it }
 
         _uiState.update {
             it.copy(
@@ -1988,6 +2025,7 @@ class MainViewModel(
                 privacy = nextPriv,
                 parentalControl = nextPar,
                 settings = nextSet,
+                denylist = nextDeny,
                 allowlist = nextAllow,
                 isApplyingGuidePreset = true,
             )
@@ -2005,11 +2043,22 @@ class MainViewModel(
                 if (parentalUpdates.isNotEmpty()) {
                     repository.patchParentalControl(apiKey, profileId, parentalUpdates)
                 }
+                for (cat in categoriesToEnable) {
+                    repository.setParentalCategory(apiKey, profileId, cat, true)
+                }
+                for (cat in categoriesToDisable) {
+                    repository.setParentalCategory(apiKey, profileId, cat, false)
+                }
                 for ((key, value) in settingsUpdates) {
                     repository.patchSettingsKey(apiKey, profileId, key, value)
                 }
-                if (targetLogLocation != null) {
-                    repository.patchLogMetadata(apiKey, profileId, location = targetLogLocation)
+                if (targetLogLocation != null || targetLogRetention != null) {
+                    repository.patchLogMetadata(
+                        apiKey = apiKey,
+                        profileId = profileId,
+                        retention = targetLogRetention,
+                        location = targetLogLocation,
+                    )
                 }
                 for (id in blocklistsToEnable) {
                     repository.setBlocklistEnabled(apiKey, profileId, id, true)
@@ -2025,6 +2074,12 @@ class MainViewModel(
                 }
                 for (domain in allowToActivate) {
                     repository.patchDomainActive(apiKey, profileId, DomainListType.ALLOWLIST, domain, true)
+                }
+                for (rule in denyToDelete) {
+                    repository.deleteDomain(apiKey, profileId, DomainListType.DENYLIST, rule.id)
+                }
+                for (rule in allowToDelete) {
+                    repository.deleteDomain(apiKey, profileId, DomainListType.ALLOWLIST, rule.id)
                 }
 
                 if (!isCurrentProfile(profileId)) return@launch
@@ -2044,15 +2099,21 @@ class MainViewModel(
                                 prevPriv = prevPriv,
                                 prevPar = prevPar,
                                 prevSet = prevSet,
+                                prevDeny = prevDeny,
                                 prevAllow = prevAllow,
                                 changedSecKeys = securityUpdates.keys,
                                 changedPrivKeys = privacyUpdates.keys,
                                 changedParKeys = parentalUpdates.keys,
                                 changedSetKeys = settingsUpdates.keys,
+                                enabledCategories = categoriesToEnable,
+                                disabledCategories = categoriesToDisable,
                                 addedTlds = tldsToAdd,
                                 addedAllowDomains = allowToAdd,
                                 activatedAllowDomains = allowToActivate,
+                                deletedDenyRules = denyToDelete,
+                                deletedAllowRules = allowToDelete,
                                 prevLogLocation = if (targetLogLocation != null) prevSet.logLocation else null,
+                                prevLogRetention = if (targetLogRetention != null) prevSet.logRetention else null,
                             )
                         },
                     ),
@@ -2067,6 +2128,7 @@ class MainViewModel(
                         privacy = prevPriv,
                         parentalControl = prevPar,
                         settings = prevSet,
+                        denylist = prevDeny,
                         allowlist = prevAllow,
                         isApplyingGuidePreset = false,
                     )
@@ -2090,6 +2152,7 @@ class MainViewModel(
                         privacy = prevPriv,
                         parentalControl = prevPar,
                         settings = prevSet,
+                        denylist = prevDeny,
                         allowlist = prevAllow,
                         isApplyingGuidePreset = false,
                     )
@@ -2110,15 +2173,21 @@ class MainViewModel(
         prevPriv: PrivacyConfig,
         prevPar: ParentalControlConfig,
         prevSet: SettingsConfig,
+        prevDeny: List<DomainRule>,
         prevAllow: List<DomainRule>,
         changedSecKeys: Set<String>,
         changedPrivKeys: Set<String>,
         changedParKeys: Set<String>,
         changedSetKeys: Set<String>,
+        enabledCategories: List<String>,
+        disabledCategories: List<String>,
         addedTlds: List<String>,
         addedAllowDomains: List<String>,
         activatedAllowDomains: List<String>,
+        deletedDenyRules: List<DomainRule>,
+        deletedAllowRules: List<DomainRule>,
         prevLogLocation: String?,
+        prevLogRetention: Int?,
     ) {
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
@@ -2137,6 +2206,7 @@ class MainViewModel(
                 privacy = prevPriv,
                 parentalControl = prevPar,
                 settings = prevSet,
+                denylist = prevDeny,
                 allowlist = prevAllow,
                 isApplyingGuidePreset = true,
             )
@@ -2148,9 +2218,20 @@ class MainViewModel(
                 if (secRestore.isNotEmpty()) repository.patchSecurity(apiKey, profileId, secRestore)
                 if (privRestore.isNotEmpty()) repository.patchPrivacy(apiKey, profileId, privRestore)
                 if (parRestore.isNotEmpty()) repository.patchParentalControl(apiKey, profileId, parRestore)
+                for (cat in enabledCategories) {
+                    repository.setParentalCategory(apiKey, profileId, cat, false)
+                }
+                for (cat in disabledCategories) {
+                    repository.setParentalCategory(apiKey, profileId, cat, true)
+                }
                 for ((k, v) in setRestore) repository.patchSettingsKey(apiKey, profileId, k, v)
-                if (!prevLogLocation.isNullOrBlank()) {
-                    repository.patchLogMetadata(apiKey, profileId, location = prevLogLocation)
+                if (!prevLogLocation.isNullOrBlank() || prevLogRetention != null) {
+                    repository.patchLogMetadata(
+                        apiKey = apiKey,
+                        profileId = profileId,
+                        retention = prevLogRetention,
+                        location = prevLogLocation,
+                    )
                 }
                 for (id in blToEnable) repository.setBlocklistEnabled(apiKey, profileId, id, true)
                 for (id in blToDisable) repository.setBlocklistEnabled(apiKey, profileId, id, false)
@@ -2160,6 +2241,18 @@ class MainViewModel(
                 }
                 for (domain in activatedAllowDomains) {
                     repository.patchDomainActive(apiKey, profileId, DomainListType.ALLOWLIST, domain, false)
+                }
+                for (rule in deletedDenyRules) {
+                    repository.addDomain(apiKey, profileId, DomainListType.DENYLIST, rule.id)
+                    if (!rule.active) {
+                        repository.patchDomainActive(apiKey, profileId, DomainListType.DENYLIST, rule.id, false)
+                    }
+                }
+                for (rule in deletedAllowRules) {
+                    repository.addDomain(apiKey, profileId, DomainListType.ALLOWLIST, rule.id)
+                    if (!rule.active) {
+                        repository.patchDomainActive(apiKey, profileId, DomainListType.ALLOWLIST, rule.id, false)
+                    }
                 }
 
                 if (!isCurrentProfile(profileId)) return@launch
