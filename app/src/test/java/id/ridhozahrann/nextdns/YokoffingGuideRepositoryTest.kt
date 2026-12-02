@@ -2,9 +2,11 @@ package id.ridhozahrann.nextdns
 
 import id.ridhozahrann.nextdns.core.storage.InMemoryPreferencesStore
 import id.ridhozahrann.nextdns.data.guide.GitHubYokoffingGuideRepository
+import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.GuideSource
 import id.ridhozahrann.nextdns.data.guide.GuideSyncResult
 import id.ridhozahrann.nextdns.data.guide.InMemoryGuideMarkdownStore
+import id.ridhozahrann.nextdns.data.guide.MultiRepoGuideRepository
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -105,5 +107,60 @@ class YokoffingGuideRepositoryTest {
         val afterBad = repo.loadInitialGuide()
         assertEquals(GuideSource.CACHED_GITHUB, afterBad.source)
         assertEquals(true, afterBad.toggles.first { it.apiKey == "googleSafeBrowsing" }.recommended)
+    }
+
+    @Test
+    fun `MultiRepoGuideRepository tracks ETag and caches independently for Yokoffing and khanh0209q`() = runTest {
+        val prefs = InMemoryPreferencesStore()
+        val yokoffingStore = InMemoryGuideMarkdownStore(bundled = sampleValidReadme(gsbEnabled = false))
+        val khanhSample = """
+            <h2>1. Security</h2>
+            | Feature | State | Why I chose this |
+            | :--- | :---: | :--- |
+            | **Threat Intelligence Feeds** | <code>🟢&nbsp;ON</code> | Core threat feeds. |
+            | **Google Safe Browsing** | <code>⚪&nbsp;OFF</code> | Too many CNAME false positives. |
+            | **Dynamic DNS Hostnames** | <code>🟢&nbsp;ON</code> | Blocks abused DDNS. |
+            | **Untrusted Certificates** | <code>🟢&nbsp;ON</code> | Blocks self-signed C2. |
+            | **Parked Domains** | <code>🟢&nbsp;ON</code> | Blocks parked ad pages. |
+            <h2>4. Settings & Performance</h2>
+            | Setting | State | Rationale |
+            | :--- | :---: | :--- |
+            | **Storage Location** | Switzerland | Swiss privacy laws. |
+        """.trimIndent()
+        val khanhStore = InMemoryGuideMarkdownStore(bundled = khanhSample)
+
+        val multi = MultiRepoGuideRepository(
+            mapOf(
+                GuideReferenceRepo.YOKOFFING to GitHubYokoffingGuideRepository(
+                    markdownStore = yokoffingStore,
+                    prefsStore = prefs,
+                    guideRepo = GuideReferenceRepo.YOKOFFING,
+                    rawReadmeUrl = server.url("/yokoffing.md").toString(),
+                ),
+                GuideReferenceRepo.KHANH to GitHubYokoffingGuideRepository(
+                    markdownStore = khanhStore,
+                    prefsStore = prefs,
+                    guideRepo = GuideReferenceRepo.KHANH,
+                    rawReadmeUrl = server.url("/khanh.md").toString(),
+                ),
+            ),
+        )
+
+        val khanhBundled = multi.loadInitialGuide(GuideReferenceRepo.KHANH)
+        assertEquals(GuideReferenceRepo.KHANH, khanhBundled.repo)
+        assertTrue(multi.isCacheStale(GuideReferenceRepo.KHANH))
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("ETag", "\"khanh-etag\"")
+                .setBody(khanhSample),
+        )
+        val syncResult = multi.syncFromGitHub(GuideReferenceRepo.KHANH, force = true)
+        assertTrue(syncResult is GuideSyncResult.Updated)
+        assertEquals("\"khanh-etag\"", prefs.khanhGuideEtag)
+        assertEquals(null, prefs.yokoffingGuideEtag)
+        assertFalse(multi.isCacheStale(GuideReferenceRepo.KHANH))
+        assertTrue(multi.isCacheStale(GuideReferenceRepo.YOKOFFING))
     }
 }

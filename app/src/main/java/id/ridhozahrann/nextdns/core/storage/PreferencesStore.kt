@@ -42,9 +42,12 @@ interface PreferencesStore {
     var appLanguage: AppLanguage
     var activeProfileId: String?
     var privateDnsDeviceName: String
+    var selectedGuideRepoId: String?
     var selectedYokoffingTierId: String?
     var yokoffingGuideEtag: String?
     var yokoffingGuideSyncedAtMillis: Long?
+    var khanhGuideEtag: String?
+    var khanhGuideSyncedAtMillis: Long?
 }
 
 class SharedPreferencesStore(context: Context) : PreferencesStore {
@@ -81,6 +84,16 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
         get() = prefs.getString("private_dns_device_name", "") ?: ""
         set(value) = prefs.edit().putString("private_dns_device_name", value.trim()).apply()
 
+    override var selectedGuideRepoId: String?
+        get() = prefs.getString("selected_guide_repo_id", null)
+        set(value) {
+            if (value == null) {
+                prefs.edit().remove("selected_guide_repo_id").apply()
+            } else {
+                prefs.edit().putString("selected_guide_repo_id", value).apply()
+            }
+        }
+
     override var selectedYokoffingTierId: String?
         get() = prefs.getString("yokoffing_tier_id", null)
         set(value) {
@@ -114,6 +127,30 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
                 prefs.edit().putLong("yokoffing_guide_synced_at", value).apply()
             }
         }
+
+    override var khanhGuideEtag: String?
+        get() = prefs.getString("khanh_guide_etag", null)
+        set(value) {
+            if (value == null) {
+                prefs.edit().remove("khanh_guide_etag").apply()
+            } else {
+                prefs.edit().putString("khanh_guide_etag", value).apply()
+            }
+        }
+
+    override var khanhGuideSyncedAtMillis: Long?
+        get() = if (prefs.contains("khanh_guide_synced_at")) {
+            prefs.getLong("khanh_guide_synced_at", 0L).takeIf { it > 0L }
+        } else {
+            null
+        }
+        set(value) {
+            if (value == null) {
+                prefs.edit().remove("khanh_guide_synced_at").apply()
+            } else {
+                prefs.edit().putLong("khanh_guide_synced_at", value).apply()
+            }
+        }
 }
 
 class InMemoryPreferencesStore(
@@ -123,7 +160,10 @@ class InMemoryPreferencesStore(
     override var appLanguage: AppLanguage = AppLanguage.SYSTEM,
     override var activeProfileId: String? = null,
     override var privateDnsDeviceName: String = "",
+    override var selectedGuideRepoId: String? = null,
     override var selectedYokoffingTierId: String? = null,
     override var yokoffingGuideEtag: String? = null,
     override var yokoffingGuideSyncedAtMillis: Long? = null,
+    override var khanhGuideEtag: String? = null,
+    override var khanhGuideSyncedAtMillis: Long? = null,
 ) : PreferencesStore

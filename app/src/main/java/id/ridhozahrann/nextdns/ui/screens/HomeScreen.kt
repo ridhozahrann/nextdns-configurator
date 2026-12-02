@@ -74,6 +74,7 @@ import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatLogTimestamp
 import id.ridhozahrann.nextdns.core.util.formatRelativeSyncTime
+import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingBlocklistTierPlan
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
@@ -138,6 +139,7 @@ private data class GuideEvaluationSummary(
 fun HomeScreen(
     state: AppUiState,
     onRefresh: () -> Unit,
+    onSelectGuideRepo: (GuideReferenceRepo) -> Unit = {},
     onSelectTier: (YokoffingTier) -> Unit,
     onApplyFullGuide: (YokoffingTier, Boolean, Boolean) -> Unit,
     onSyncGuide: () -> Unit,
@@ -243,6 +245,7 @@ fun HomeScreen(
                             selectedTier = selectedTier,
                             evaluation = evaluation,
                             strings = strings,
+                            onSelectGuideRepo = onSelectGuideRepo,
                             onSelectTier = onSelectTier,
                             onApplyClick = { showApplyDialog = true },
                             onOpenDetails = { showGuideDetailsSheet = true },
@@ -270,6 +273,7 @@ fun HomeScreen(
 
     if (showApplyDialog) {
         ApplyYokoffingDialog(
+            repo = state.selectedGuideRepo,
             tier = selectedTier,
             recommendedTldCount = state.yokoffingGuide.recommendedTlds.size,
             isEnglish = isEnglish,
@@ -454,7 +458,7 @@ private fun QuietStatusSection(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = selectedTier.localizedLabel(isEnglish),
+                    text = "${state.selectedGuideRepo.displayName} · ${selectedTier.localizedLabel(isEnglish, state.selectedGuideRepo)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -569,18 +573,21 @@ private fun ProtectionLevelSection(
     selectedTier: YokoffingTier,
     evaluation: GuideEvaluationSummary,
     strings: AppStrings,
+    onSelectGuideRepo: (GuideReferenceRepo) -> Unit,
     onSelectTier: (YokoffingTier) -> Unit,
     onApplyClick: () -> Unit,
     onOpenDetails: () -> Unit,
     onSyncGuide: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
+    val selectedRepo = state.selectedGuideRepo
+    val repos = GuideReferenceRepo.entries
     val tiers = YokoffingTier.entries
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHeader(
             title = strings.protectionLevelHeader,
-            subtitle = strings.protectionLevelSubtitle,
+            subtitle = "${strings.referenceGuidePrefix} ${selectedRepo.repoSlug}",
         )
 
         TonalGroup {
@@ -590,6 +597,33 @@ private fun ProtectionLevelSection(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = strings.guideReferenceLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        repos.forEachIndexed { index, repo ->
+                            SegmentedButton(
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = repos.size,
+                                ),
+                                selected = repo == selectedRepo,
+                                onClick = { onSelectGuideRepo(repo) },
+                                label = {
+                                    Text(
+                                        text = repo.displayName,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     tiers.forEachIndexed { index, tier ->
                         SegmentedButton(
@@ -601,7 +635,7 @@ private fun ProtectionLevelSection(
                             onClick = { onSelectTier(tier) },
                             label = {
                                 Text(
-                                    text = tier.localizedShortLabel(isEnglish),
+                                    text = tier.localizedShortLabel(isEnglish, selectedRepo),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -611,7 +645,7 @@ private fun ProtectionLevelSection(
                 }
 
                 Text(
-                    text = selectedTier.localizedSubtitle(isEnglish),
+                    text = selectedTier.localizedSubtitle(isEnglish, selectedRepo),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -684,7 +718,7 @@ private fun ProtectionLevelSection(
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Text(
-                                text = "${strings.applyPresetPrefix} ${selectedTier.localizedLabel(isEnglish)} ($diffCount)",
+                                text = "${strings.applyPresetPrefix} ${selectedTier.localizedLabel(isEnglish, selectedRepo)} ($diffCount)",
                             )
                         }
                     }
@@ -718,7 +752,7 @@ private fun ProtectionLevelSection(
                         isEnglish = isEnglish,
                     )
                     Text(
-                        text = "${state.yokoffingGuide.source.localizedLabel(isEnglish)} · ${strings.guideSyncedCaptionPrefix} $relativeSync",
+                        text = "${state.yokoffingGuide.source.localizedLabel(isEnglish)} · ${selectedRepo.displayName} $relativeSync",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -793,6 +827,7 @@ private fun TroubleshooterEntryCard(
 
 @Composable
 private fun ApplyYokoffingDialog(
+    repo: GuideReferenceRepo,
     tier: YokoffingTier,
     recommendedTldCount: Int,
     isEnglish: Boolean,
@@ -801,44 +836,48 @@ private fun ApplyYokoffingDialog(
     onConfirm: (includeTlds: Boolean, includeAllowlist: Boolean) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    var includeTlds by remember(tier) { mutableStateOf(tier == YokoffingTier.STRICT) }
+    var includeTlds by remember(repo, tier, recommendedTldCount) {
+        mutableStateOf(recommendedTldCount > 0 && tier == YokoffingTier.STRICT)
+    }
     var includeAllowlist by remember { mutableStateOf(true) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("${strings.applyDialogTitle}: ${tier.localizedLabel(isEnglish)}")
+            Text("${strings.applyDialogTitle}: ${repo.displayName} — ${tier.localizedLabel(isEnglish, repo)}")
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = tier.localizedSubtitle(isEnglish),
+                    text = tier.localizedSubtitle(isEnglish, repo),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { includeTlds = !includeTlds }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Checkbox(
-                        checked = includeTlds,
-                        onCheckedChange = { includeTlds = it },
-                    )
-                    Column(modifier = Modifier.padding(start = 6.dp, top = 8.dp)) {
-                        Text(
-                            text = "$recommendedTldCount ${strings.applyDialogTldTitleSuffix}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
+                if (recommendedTldCount > 0) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { includeTlds = !includeTlds }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Checkbox(
+                            checked = includeTlds,
+                            onCheckedChange = { includeTlds = it },
                         )
-                        Text(
-                            text = strings.applyDialogTldSubtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Column(modifier = Modifier.padding(start = 6.dp, top = 8.dp)) {
+                            Text(
+                                text = "$recommendedTldCount ${strings.applyDialogTldTitleSuffix}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = strings.applyDialogTldSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
 
@@ -878,7 +917,7 @@ private fun ApplyYokoffingDialog(
             Button(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onConfirm(includeTlds, includeAllowlist)
+                    onConfirm(recommendedTldCount > 0 && includeTlds, includeAllowlist)
                 },
             ) {
                 Text(strings.applyNow)
@@ -1177,12 +1216,12 @@ private fun GuideDetailsSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${strings.guideDetailsTitle} (${tier.localizedLabel(isEnglish)})",
+                            text = "${state.selectedGuideRepo.displayName} (${tier.localizedLabel(isEnglish, state.selectedGuideRepo)})",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = state.yokoffingGuide.source.localizedLabel(isEnglish),
+                            text = "${state.yokoffingGuide.source.localizedLabel(isEnglish)} · ${state.selectedGuideRepo.repoSlug}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1582,7 +1621,7 @@ private fun GuideDetailsSheet(
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(strings.openGitHubRepo)
+                    Text("${strings.openGitHubRepo} (${state.selectedGuideRepo.repoSlug})")
                 }
             }
         }

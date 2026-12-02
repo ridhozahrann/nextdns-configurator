@@ -5,6 +5,7 @@ import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.InMemoryApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.InMemoryPreferencesStore
 import id.ridhozahrann.nextdns.data.api.NextDnsRepository
+import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.GuideSyncResult
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideRepository
@@ -701,6 +702,52 @@ class MainViewModelTest {
         vm.clearProfileLogs()
         advanceUntilIdle()
         assertEquals(1, repo.clearLogsCount)
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `setGuideReferenceRepo persists selection, switches guide, and syncs if stale`() = runTest {
+        val prefs = InMemoryPreferencesStore()
+        val yokoffingGuide = YokoffingGuideData(repo = GuideReferenceRepo.YOKOFFING, repoUrl = GuideReferenceRepo.YOKOFFING.repoUrl)
+        val khanhGuide = YokoffingGuideData(repo = GuideReferenceRepo.KHANH, repoUrl = GuideReferenceRepo.KHANH.repoUrl)
+        val syncedRepos = mutableListOf<GuideReferenceRepo>()
+
+        val guideRepo = object : YokoffingGuideRepository {
+            override fun loadInitialGuide() = yokoffingGuide
+            override fun loadInitialGuide(repo: GuideReferenceRepo) =
+                if (repo == GuideReferenceRepo.KHANH) khanhGuide else yokoffingGuide
+            override fun isCacheStale(maxAgeMillis: Long) = false
+            override fun isCacheStale(repo: GuideReferenceRepo, maxAgeMillis: Long) =
+                repo == GuideReferenceRepo.KHANH
+            override suspend fun syncFromGitHub(force: Boolean) = GuideSyncResult.UpToDate(yokoffingGuide)
+            override suspend fun syncFromGitHub(repo: GuideReferenceRepo, force: Boolean): GuideSyncResult {
+                syncedRepos += repo
+                return GuideSyncResult.Updated(loadInitialGuide(repo))
+            }
+        }
+
+        val vm = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            guideRepository = guideRepo,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        assertEquals(GuideReferenceRepo.YOKOFFING, vm.uiState.value.selectedGuideRepo)
+        assertEquals(GuideReferenceRepo.YOKOFFING, vm.uiState.value.yokoffingGuide.repo)
+
+        vm.setGuideReferenceRepo(GuideReferenceRepo.KHANH)
+        advanceUntilIdle()
+
+        assertEquals(GuideReferenceRepo.KHANH, vm.uiState.value.selectedGuideRepo)
+        assertEquals(GuideReferenceRepo.KHANH, vm.uiState.value.yokoffingGuide.repo)
+        assertEquals(GuideReferenceRepo.KHANH.id, prefs.selectedGuideRepoId)
+        assertEquals(listOf(GuideReferenceRepo.KHANH), syncedRepos)
 
         vm.dispose()
     }

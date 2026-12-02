@@ -247,6 +247,7 @@ fun HomeShell(
                         HomeTab.HOME -> HomeScreen(
                             state = state,
                             onRefresh = viewModel::refreshProfileData,
+                            onSelectGuideRepo = viewModel::setGuideReferenceRepo,
                             onSelectTier = viewModel::setYokoffingTier,
                             onApplyFullGuide = viewModel::applyFullYokoffingGuide,
                             onSyncGuide = { viewModel.syncYokoffingGuide(force = true) },

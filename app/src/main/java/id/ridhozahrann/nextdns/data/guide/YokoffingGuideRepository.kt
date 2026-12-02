@@ -13,8 +13,13 @@ import java.util.concurrent.TimeUnit
 
 interface YokoffingGuideRepository {
     fun loadInitialGuide(): YokoffingGuideData
+    fun loadInitialGuide(repo: GuideReferenceRepo): YokoffingGuideData = loadInitialGuide()
     fun isCacheStale(maxAgeMillis: Long = DEFAULT_AUTO_SYNC_TTL_MS): Boolean
+    fun isCacheStale(repo: GuideReferenceRepo, maxAgeMillis: Long = DEFAULT_AUTO_SYNC_TTL_MS): Boolean =
+        isCacheStale(maxAgeMillis)
     suspend fun syncFromGitHub(force: Boolean = false): GuideSyncResult
+    suspend fun syncFromGitHub(repo: GuideReferenceRepo, force: Boolean = false): GuideSyncResult =
+        syncFromGitHub(force)
 
     companion object {
         const val DEFAULT_AUTO_SYNC_TTL_MS = 24L * 60L * 60L * 1000L // 24 hours
@@ -29,9 +34,11 @@ interface GuideMarkdownStore {
 
 class AndroidGuideMarkdownStore(
     private val appContext: Context,
+    private val cacheFileName: String = CACHE_FILE_NAME,
+    private val bundledAssetName: String = BUNDLED_ASSET_NAME,
 ) : GuideMarkdownStore {
     private val cacheFile: File
-        get() = File(appContext.filesDir, CACHE_FILE_NAME)
+        get() = File(appContext.filesDir, cacheFileName)
 
     override fun readCached(): String? = runCatching {
         if (cacheFile.exists()) cacheFile.readText() else null
@@ -42,7 +49,7 @@ class AndroidGuideMarkdownStore(
     }
 
     override fun readBundled(): String? = runCatching {
-        appContext.assets.open(BUNDLED_ASSET_NAME).bufferedReader().use { it.readText() }
+        appContext.assets.open(bundledAssetName).bufferedReader().use { it.readText() }
     }.getOrNull()
 
     companion object {
@@ -66,20 +73,65 @@ class InMemoryGuideMarkdownStore(
 class GitHubYokoffingGuideRepository(
     private val markdownStore: GuideMarkdownStore,
     private val prefsStore: PreferencesStore,
-    private val rawReadmeUrl: String = YokoffingGuideData.RAW_README_URL,
+    private val guideRepo: GuideReferenceRepo = GuideReferenceRepo.YOKOFFING,
+    private val rawReadmeUrl: String = guideRepo.rawReadmeUrl,
     private val client: OkHttpClient = defaultGuideHttpClient(),
     private val nowProvider: () -> Long = { System.currentTimeMillis() },
 ) : YokoffingGuideRepository {
+
+    private fun readEtag(): String? = when (guideRepo) {
+        GuideReferenceRepo.YOKOFFING -> prefsStore.yokoffingGuideEtag
+        GuideReferenceRepo.KHANH -> prefsStore.khanhGuideEtag
+    }
+
+    private fun writeEtag(value: String?) {
+        when (guideRepo) {
+            GuideReferenceRepo.YOKOFFING -> prefsStore.yokoffingGuideEtag = value
+            GuideReferenceRepo.KHANH -> prefsStore.khanhGuideEtag = value
+        }
+    }
+
+    private fun readSyncedAt(): Long? = when (guideRepo) {
+        GuideReferenceRepo.YOKOFFING -> prefsStore.yokoffingGuideSyncedAtMillis
+        GuideReferenceRepo.KHANH -> prefsStore.khanhGuideSyncedAtMillis
+    }
+
+    private fun writeSyncedAt(value: Long?) {
+        when (guideRepo) {
+            GuideReferenceRepo.YOKOFFING -> prefsStore.yokoffingGuideSyncedAtMillis = value
+            GuideReferenceRepo.KHANH -> prefsStore.khanhGuideSyncedAtMillis = value
+        }
+    }
+
+    private fun parseMarkdown(
+        markdown: String,
+        source: GuideSource,
+        lastSyncedAtMillis: Long?,
+        etag: String?,
+    ): YokoffingGuideData = when (guideRepo) {
+        GuideReferenceRepo.YOKOFFING -> YokoffingMarkdownParser.parse(
+            markdown = markdown,
+            source = source,
+            lastSyncedAtMillis = lastSyncedAtMillis,
+            etag = etag,
+        )
+        GuideReferenceRepo.KHANH -> KhanhMarkdownParser.parse(
+            markdown = markdown,
+            source = source,
+            lastSyncedAtMillis = lastSyncedAtMillis,
+            etag = etag,
+        )
+    }
 
     override fun loadInitialGuide(): YokoffingGuideData {
         val cached = markdownStore.readCached()
         if (!cached.isNullOrBlank()) {
             val parsed = runCatching {
-                YokoffingMarkdownParser.parse(
+                parseMarkdown(
                     markdown = cached,
                     source = GuideSource.CACHED_GITHUB,
-                    lastSyncedAtMillis = prefsStore.yokoffingGuideSyncedAtMillis,
-                    etag = prefsStore.yokoffingGuideEtag,
+                    lastSyncedAtMillis = readSyncedAt(),
+                    etag = readEtag(),
                 )
             }.getOrNull()
             if (parsed != null && parsed.toggles.isNotEmpty()) {
@@ -90,13 +142,13 @@ class GitHubYokoffingGuideRepository(
     }
 
     override fun isCacheStale(maxAgeMillis: Long): Boolean {
-        val lastSynced = prefsStore.yokoffingGuideSyncedAtMillis ?: return true
+        val lastSynced = readSyncedAt() ?: return true
         return (nowProvider() - lastSynced) >= maxAgeMillis
     }
 
     override suspend fun syncFromGitHub(force: Boolean): GuideSyncResult = withContext(Dispatchers.IO) {
         val fallback = loadInitialGuide()
-        val savedEtag = prefsStore.yokoffingGuideEtag
+        val savedEtag = readEtag()
         val hasValidCache = !markdownStore.readCached().isNullOrBlank()
 
         val requestBuilder = Request.Builder()
@@ -113,7 +165,7 @@ class GitHubYokoffingGuideRepository(
                 val now = nowProvider()
                 when (response.code) {
                     304 -> {
-                        prefsStore.yokoffingGuideSyncedAtMillis = now
+                        writeSyncedAt(now)
                         val upToDate = fallback.copy(
                             source = GuideSource.LIVE_GITHUB,
                             lastSyncedAtMillis = now,
@@ -124,7 +176,7 @@ class GitHubYokoffingGuideRepository(
                     in 200..299 -> {
                         val markdown = response.body?.string().orEmpty()
                         val newEtag = response.header("ETag")
-                        val parsed = YokoffingMarkdownParser.parse(
+                        val parsed = parseMarkdown(
                             markdown = markdown,
                             source = GuideSource.LIVE_GITHUB,
                             lastSyncedAtMillis = now,
@@ -138,8 +190,8 @@ class GitHubYokoffingGuideRepository(
                             )
                         }
                         markdownStore.writeCached(markdown)
-                        prefsStore.yokoffingGuideEtag = newEtag
-                        prefsStore.yokoffingGuideSyncedAtMillis = now
+                        writeEtag(newEtag)
+                        writeSyncedAt(now)
                         return@withContext GuideSyncResult.Updated(parsed)
                     }
                     else -> {
@@ -167,8 +219,8 @@ class GitHubYokoffingGuideRepository(
 
     private fun loadBundledGuide(): YokoffingGuideData {
         val raw = markdownStore.readBundled().orEmpty()
-        if (raw.isBlank()) return YokoffingGuideData.EMPTY
-        return YokoffingMarkdownParser.parse(
+        if (raw.isBlank()) return YokoffingGuideData.EMPTY.copy(repo = guideRepo, repoUrl = guideRepo.repoUrl)
+        return parseMarkdown(
             markdown = raw,
             source = GuideSource.BUNDLED,
             lastSyncedAtMillis = null,
@@ -180,10 +232,16 @@ class GitHubYokoffingGuideRepository(
         fun forAndroid(
             appContext: Context,
             prefsStore: PreferencesStore,
+            guideRepo: GuideReferenceRepo = GuideReferenceRepo.YOKOFFING,
             client: OkHttpClient = defaultGuideHttpClient(),
         ): GitHubYokoffingGuideRepository = GitHubYokoffingGuideRepository(
-            markdownStore = AndroidGuideMarkdownStore(appContext),
+            markdownStore = AndroidGuideMarkdownStore(
+                appContext = appContext,
+                cacheFileName = guideRepo.cacheFileName,
+                bundledAssetName = guideRepo.bundledAssetName,
+            ),
             prefsStore = prefsStore,
+            guideRepo = guideRepo,
             client = client,
         )
 
@@ -191,6 +249,49 @@ class GitHubYokoffingGuideRepository(
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(12, TimeUnit.SECONDS)
             .build()
+    }
+}
+
+class MultiRepoGuideRepository(
+    private val repositories: Map<GuideReferenceRepo, YokoffingGuideRepository>,
+) : YokoffingGuideRepository {
+
+    private fun repoFor(repo: GuideReferenceRepo): YokoffingGuideRepository =
+        repositories[repo] ?: repositories.values.first()
+
+    override fun loadInitialGuide(): YokoffingGuideData =
+        repoFor(GuideReferenceRepo.YOKOFFING).loadInitialGuide()
+
+    override fun loadInitialGuide(repo: GuideReferenceRepo): YokoffingGuideData =
+        repoFor(repo).loadInitialGuide()
+
+    override fun isCacheStale(maxAgeMillis: Long): Boolean =
+        repoFor(GuideReferenceRepo.YOKOFFING).isCacheStale(maxAgeMillis)
+
+    override fun isCacheStale(repo: GuideReferenceRepo, maxAgeMillis: Long): Boolean =
+        repoFor(repo).isCacheStale(maxAgeMillis)
+
+    override suspend fun syncFromGitHub(force: Boolean): GuideSyncResult =
+        repoFor(GuideReferenceRepo.YOKOFFING).syncFromGitHub(force)
+
+    override suspend fun syncFromGitHub(repo: GuideReferenceRepo, force: Boolean): GuideSyncResult =
+        repoFor(repo).syncFromGitHub(force)
+
+    companion object {
+        fun forAndroid(
+            appContext: Context,
+            prefsStore: PreferencesStore,
+            client: OkHttpClient = GitHubYokoffingGuideRepository.defaultGuideHttpClient(),
+        ): MultiRepoGuideRepository = MultiRepoGuideRepository(
+            repositories = GuideReferenceRepo.entries.associateWith { repo ->
+                GitHubYokoffingGuideRepository.forAndroid(
+                    appContext = appContext,
+                    prefsStore = prefsStore,
+                    guideRepo = repo,
+                    client = client,
+                )
+            },
+        )
     }
 }
 

@@ -1,5 +1,7 @@
 package id.ridhozahrann.nextdns
 
+import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
+import id.ridhozahrann.nextdns.data.guide.KhanhMarkdownParser
 import id.ridhozahrann.nextdns.data.guide.YokoffingMarkdownParser
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import org.junit.Assert.assertEquals
@@ -163,5 +165,84 @@ class YokoffingGuideParserTest {
 
         // Log location updated dynamically
         assertEquals("eu", guide.recommendedLogLocation)
+    }
+
+    @Test
+    fun `parses bundled khanh0209q README fallback accurately including Split rows`() {
+        val candidatePaths = listOf(
+            File("src/main/assets/khanh_readme_fallback.md"),
+            File("app/src/main/assets/khanh_readme_fallback.md"),
+        )
+        val file = candidatePaths.firstOrNull { it.exists() }
+            ?: error("khanh_readme_fallback.md not found from ${File(".").absolutePath}")
+
+        val guide = KhanhMarkdownParser.parse(file.readText())
+        assertEquals(GuideReferenceRepo.KHANH, guide.repo)
+        assertEquals(GuideReferenceRepo.KHANH.repoUrl, guide.repoUrl)
+        assertTrue("Expected >= 25 toggles in khanh guide, got ${guide.toggles.size}", guide.toggles.size >= 25)
+
+        fun toggleByApiKey(section: String, apiKey: String) =
+            guide.toggles.firstOrNull { it.section == section && it.apiKey == apiKey }
+
+        // Security ON/OFF
+        assertEquals(true, toggleByApiKey("security", "threatIntelligenceFeeds")?.recommended)
+        assertEquals(false, toggleByApiKey("security", "googleSafeBrowsing")?.recommended)
+        assertEquals(false, toggleByApiKey("security", "nrd")?.recommended)
+        assertEquals(false, toggleByApiKey("security", "newlyActiveDomains")?.recommended)
+        assertEquals(true, toggleByApiKey("security", "algorithmicallyGeneratedDomains")?.recommended)
+        assertEquals(true, toggleByApiKey("security", "untrustedCertificates")?.recommended)
+        assertEquals(false, toggleByApiKey("security", "dnsPayloadDelivery")?.recommended)
+        assertEquals(true, toggleByApiKey("security", "cryptojacking")?.recommended)
+        assertEquals(true, toggleByApiKey("security", "parking")?.recommended)
+
+        // Split rows across 3 tiers (Phone & Laptop / Home & PC / Office)
+        val aiThreat = toggleByApiKey("security", "aiThreatDetection")
+        assertNotNull(aiThreat)
+        assertEquals(false, aiThreat?.targetValueFor(YokoffingTier.SET_AND_FORGET))
+        assertEquals(false, aiThreat?.targetValueFor(YokoffingTier.RECOMMENDED))
+        assertEquals(true, aiThreat?.targetValueFor(YokoffingTier.STRICT))
+
+        val rebinding = toggleByApiKey("security", "dnsRebinding")
+        assertNotNull(rebinding)
+        assertEquals(false, rebinding?.targetValueFor(YokoffingTier.SET_AND_FORGET))
+        assertEquals(true, rebinding?.targetValueFor(YokoffingTier.RECOMMENDED))
+        assertEquals(true, rebinding?.targetValueFor(YokoffingTier.STRICT))
+
+        // Privacy
+        assertEquals(true, toggleByApiKey("privacy", "rotatingAdDomains")?.recommended)
+        assertEquals(false, toggleByApiKey("privacy", "disguisedTrackers")?.recommended)
+        assertEquals(true, toggleByApiKey("privacy", "allowAffiliate")?.recommended)
+
+        // Settings
+        assertEquals(false, toggleByApiKey("settings", "performance.ecs")?.recommended)
+        assertEquals(false, toggleByApiKey("settings", "performance.cacheBoost")?.recommended)
+        assertEquals(false, toggleByApiKey("settings", "bav")?.recommended)
+        assertEquals(true, toggleByApiKey("settings", "csam")?.recommended)
+
+        // Blocklists & log location & essential allowlist
+        assertEquals(
+            listOf("hagezi-multi-normal", "oisd"),
+            guide.blocklistPlanFor(YokoffingTier.SET_AND_FORGET).recommendedBlocklistIds,
+        )
+        assertEquals(
+            listOf("hagezi-multi-normal", "oisd"),
+            guide.blocklistPlanFor(YokoffingTier.STRICT).recommendedBlocklistIds,
+        )
+        assertEquals("ch", guide.recommendedLogLocation)
+        assertTrue(guide.recommendedTlds.isEmpty())
+        assertTrue(guide.allowlistPacks.any { it.isEssential && "nextdns.io" in it.domains })
+
+        // Future dynamic GitHub row detection
+        val dynamicDoc = """
+            <h2>1. Security</h2>
+            | Feature | State | Why I chose this |
+            | :--- | :---: | :--- |
+            | **Quantum Shield** <sup><code>NEW</code></sup> | <code>🟢&nbsp;ON</code> | Protects against quantum spoofing. |
+        """.trimIndent()
+        val parsedDyn = KhanhMarkdownParser.parse(dynamicDoc)
+        val dynItem = parsedDyn.toggles.firstOrNull { it.heading == "Quantum Shield" }
+        assertNotNull(dynItem)
+        assertTrue(dynItem!!.isNewFromGitHub)
+        assertEquals("quantumShield", dynItem.resolveApiKey(setOf("quantumShield")))
     }
 }

@@ -17,8 +17,9 @@ import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
 import id.ridhozahrann.nextdns.core.util.validateDomain
 import id.ridhozahrann.nextdns.data.api.NextDnsApiClient
 import id.ridhozahrann.nextdns.data.api.NextDnsRepository
-import id.ridhozahrann.nextdns.data.guide.GitHubYokoffingGuideRepository
+import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.GuideSyncResult
+import id.ridhozahrann.nextdns.data.guide.MultiRepoGuideRepository
 import id.ridhozahrann.nextdns.data.guide.StaticYokoffingGuideRepository
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
@@ -130,6 +131,7 @@ data class AppUiState(
     val recentBlockedLogs: List<DnsLogEntry> = emptyList(),
     val isLoadingRecentBlocked: Boolean = false,
     val catalog: FeatureCatalog = FeatureCatalog.EMPTY,
+    val selectedGuideRepo: GuideReferenceRepo = GuideReferenceRepo.YOKOFFING,
     val yokoffingGuide: YokoffingGuideData = YokoffingGuideData.EMPTY,
     val selectedYokoffingTier: YokoffingTier = YokoffingTier.SET_AND_FORGET,
     val isSyncingGuide: Boolean = false,
@@ -164,6 +166,8 @@ class MainViewModel(
     private var troubleshooterLoadJob: Job? = null
     private var guideSyncJob: Job? = null
 
+    private val initialGuideRepo = GuideReferenceRepo.fromId(prefsStore.selectedGuideRepoId)
+
     private val _uiState = MutableStateFlow(
         AppUiState(
             privateDnsDeviceName = prefsStore.privateDnsDeviceName,
@@ -172,7 +176,8 @@ class MainViewModel(
             themeMode = prefsStore.themeMode,
             appLanguage = prefsStore.appLanguage,
             catalog = catalog,
-            yokoffingGuide = guideRepository.loadInitialGuide(),
+            selectedGuideRepo = initialGuideRepo,
+            yokoffingGuide = guideRepository.loadInitialGuide(initialGuideRepo),
             selectedYokoffingTier = YokoffingTier.fromId(prefsStore.selectedYokoffingTierId),
         ),
     )
@@ -518,6 +523,7 @@ class MainViewModel(
                     themeMode = it.themeMode,
                     appLanguage = it.appLanguage,
                     catalog = it.catalog,
+                    selectedGuideRepo = it.selectedGuideRepo,
                     yokoffingGuide = it.yokoffingGuide,
                     selectedYokoffingTier = it.selectedYokoffingTier,
                 )
@@ -1326,24 +1332,43 @@ class MainViewModel(
         )
     }
 
+    fun setGuideReferenceRepo(repo: GuideReferenceRepo) {
+        if (repo == _uiState.value.selectedGuideRepo) return
+        guideSyncJob?.cancel()
+        prefsStore.selectedGuideRepoId = repo.id
+        val initialGuide = guideRepository.loadInitialGuide(repo)
+        _uiState.update {
+            it.copy(
+                selectedGuideRepo = repo,
+                yokoffingGuide = initialGuide,
+                isSyncingGuide = false,
+            )
+        }
+        syncYokoffingGuideIfStale()
+    }
+
     fun setYokoffingTier(tier: YokoffingTier) {
         prefsStore.selectedYokoffingTierId = tier.id
         _uiState.update { it.copy(selectedYokoffingTier = tier) }
     }
 
     fun syncYokoffingGuideIfStale() {
-        if (!guideRepository.isCacheStale()) return
+        val targetRepo = _uiState.value.selectedGuideRepo
+        if (!guideRepository.isCacheStale(targetRepo)) return
         syncYokoffingGuide(force = false)
     }
 
     fun syncYokoffingGuide(force: Boolean = true) {
         if (_uiState.value.isSyncingGuide) return
+        val targetRepo = _uiState.value.selectedGuideRepo
+        val repoLabel = targetRepo.displayName
         guideSyncJob?.cancel()
         guideSyncJob = scope.launch {
             _uiState.update { it.copy(isSyncingGuide = true) }
             try {
-                when (val result = guideRepository.syncFromGitHub(force = force)) {
+                when (val result = guideRepository.syncFromGitHub(targetRepo, force = force)) {
                     is GuideSyncResult.Updated -> {
+                        if (_uiState.value.selectedGuideRepo != targetRepo) return@launch
                         _uiState.update {
                             it.copy(
                                 isSyncingGuide = false,
@@ -1354,15 +1379,16 @@ class MainViewModel(
                             _events.tryEmit(
                                 UiEvent.ShowSnackbar(
                                     if (isEn()) {
-                                        "Yokoffing guide updated from GitHub"
+                                        "$repoLabel guide updated from GitHub"
                                     } else {
-                                        "Panduan Yokoffing berhasil diperbarui dari GitHub"
+                                        "Panduan $repoLabel berhasil diperbarui dari GitHub"
                                     },
                                 ),
                             )
                         }
                     }
                     is GuideSyncResult.UpToDate -> {
+                        if (_uiState.value.selectedGuideRepo != targetRepo) return@launch
                         _uiState.update {
                             it.copy(
                                 isSyncingGuide = false,
@@ -1373,15 +1399,16 @@ class MainViewModel(
                             _events.tryEmit(
                                 UiEvent.ShowSnackbar(
                                     if (isEn()) {
-                                        "Yokoffing guide is already up to date"
+                                        "$repoLabel guide is already up to date"
                                     } else {
-                                        "Panduan Yokoffing sudah versi terbaru"
+                                        "Panduan $repoLabel sudah versi terbaru"
                                     },
                                 ),
                             )
                         }
                     }
                     is GuideSyncResult.Failed -> {
+                        if (_uiState.value.selectedGuideRepo != targetRepo) return@launch
                         _uiState.update {
                             it.copy(
                                 isSyncingGuide = false,
@@ -1392,7 +1419,7 @@ class MainViewModel(
                             _events.tryEmit(
                                 UiEvent.ShowSnackbar(
                                     if (isEn()) {
-                                        "Could not sync guide from GitHub. Showing saved guide."
+                                        "Could not sync $repoLabel guide from GitHub. Showing saved guide."
                                     } else {
                                         result.message
                                     },
@@ -1404,6 +1431,7 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                if (_uiState.value.selectedGuideRepo != targetRepo) return@launch
                 _uiState.update { it.copy(isSyncingGuide = false) }
                 if (force) {
                     _events.tryEmit(
@@ -1726,7 +1754,7 @@ class MainViewModel(
         }
 
         if (toEnable.isEmpty() && toDisable.isEmpty()) {
-            val tierLabel = tier.localizedLabel(isEn())
+            val tierLabel = tier.localizedLabel(isEn(), _uiState.value.selectedGuideRepo)
             _events.tryEmit(
                 UiEvent.ShowSnackbar(
                     if (isEn()) {
@@ -1748,6 +1776,9 @@ class MainViewModel(
         }
         markSaving()
 
+        val selectedRepo = _uiState.value.selectedGuideRepo
+        val repoName = selectedRepo.displayName
+
         scope.launch {
             try {
                 for (id in toEnable) {
@@ -1758,8 +1789,8 @@ class MainViewModel(
                 }
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isApplyingGuidePreset = false) }
-                val tierShort = tier.localizedShortLabel(isEn())
-                val tierLabel = tier.localizedLabel(isEn())
+                val tierShort = tier.localizedShortLabel(isEn(), selectedRepo)
+                val tierLabel = tier.localizedLabel(isEn(), selectedRepo)
                 markSaved(if (isEn()) "$tierShort blocklists applied" else "Blocklist $tierShort diterapkan")
                 _events.tryEmit(
                     UiEvent.ShowSnackbar(
@@ -1780,7 +1811,7 @@ class MainViewModel(
                 markError()
                 _events.tryEmit(
                     UiEvent.ShowSnackbar(
-                        if (isEn()) "Failed to update Yokoffing blocklists" else "Gagal menyesuaikan blocklist Yokoffing",
+                        if (isEn()) "Failed to update $repoName blocklists" else "Gagal menyesuaikan blocklist $repoName",
                     ),
                 )
                 loadAllForActiveProfile()
@@ -1915,14 +1946,17 @@ class MainViewModel(
             (if (targetLogLocation != null) 1 else 0) + tldsToAdd.size +
             allowToAdd.size + allowToActivate.size
 
+        val selectedRepo = state.selectedGuideRepo
+        val repoName = selectedRepo.displayName
+        val tierLabel = tier.localizedLabel(isEn(), selectedRepo)
+
         if (totalChanges == 0) {
-            val tierLabel = tier.localizedLabel(isEn())
             _events.tryEmit(
                 UiEvent.ShowSnackbar(
                     if (isEn()) {
-                        "Your profile already matches the Yokoffing ($tierLabel) guide"
+                        "Your profile already matches the $repoName ($tierLabel) guide"
                     } else {
-                        "Profil Anda sudah sesuai panduan Yokoffing ($tierLabel)"
+                        "Profil Anda sudah sesuai panduan $repoName ($tierLabel)"
                     },
                 ),
             )
@@ -1995,14 +2029,13 @@ class MainViewModel(
 
                 if (!isCurrentProfile(profileId)) return@launch
                 _uiState.update { it.copy(isApplyingGuidePreset = false) }
-                val tierLabel = tier.localizedLabel(isEn())
-                markSaved(if (isEn()) "Yokoffing guide applied" else "Panduan Yokoffing diterapkan")
+                markSaved(if (isEn()) "$repoName guide applied" else "Panduan $repoName diterapkan")
                 _events.tryEmit(
                     UiEvent.ShowSnackbar(
                         message = if (isEn()) {
-                            "Yokoffing ($tierLabel) applied ($totalChanges changes)"
+                            "$repoName ($tierLabel) applied ($totalChanges changes)"
                         } else {
-                            "Panduan Yokoffing ($tierLabel) diterapkan ($totalChanges perubahan)"
+                            "Panduan $repoName ($tierLabel) diterapkan ($totalChanges perubahan)"
                         },
                         actionLabel = s().undo,
                         onAction = {
@@ -2042,9 +2075,9 @@ class MainViewModel(
                 _events.tryEmit(
                     UiEvent.ShowSnackbar(
                         if (isEn()) {
-                            "Failed to apply Yokoffing guide (${e.localizedMessage(true)})"
+                            "Failed to apply $repoName guide (${e.localizedMessage(true)})"
                         } else {
-                            "Gagal menerapkan panduan Yokoffing (${e.userMessage})"
+                            "Gagal menerapkan panduan $repoName (${e.userMessage})"
                         },
                     ),
                 )
@@ -2064,7 +2097,7 @@ class MainViewModel(
                 markError()
                 _events.tryEmit(
                     UiEvent.ShowSnackbar(
-                        if (isEn()) "Failed to apply Yokoffing guide" else "Gagal menerapkan panduan Yokoffing",
+                        if (isEn()) "Failed to apply $repoName guide" else "Gagal menerapkan panduan $repoName",
                     ),
                 )
                 loadAllForActiveProfile()
@@ -2818,7 +2851,7 @@ class MainViewModel(
                 .connectTimeout(12, TimeUnit.SECONDS)
                 .readTimeout(12, TimeUnit.SECONDS)
                 .build()
-            val guideRepository = GitHubYokoffingGuideRepository.forAndroid(
+            val guideRepository = MultiRepoGuideRepository.forAndroid(
                 appContext = appContext,
                 prefsStore = prefsStore,
                 client = guideClient,

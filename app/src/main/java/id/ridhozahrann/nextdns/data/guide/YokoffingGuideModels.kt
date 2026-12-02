@@ -3,6 +3,40 @@ package id.ridhozahrann.nextdns.data.guide
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import java.util.Locale
 
+enum class GuideReferenceRepo(
+    val id: String,
+    val displayName: String,
+    val repoSlug: String,
+    val repoUrl: String,
+    val rawReadmeUrl: String,
+    val bundledAssetName: String,
+    val cacheFileName: String,
+) {
+    YOKOFFING(
+        id = "yokoffing",
+        displayName = "Yokoffing",
+        repoSlug = "yokoffing/NextDNS-Config",
+        repoUrl = "https://github.com/yokoffing/NextDNS-Config",
+        rawReadmeUrl = "https://raw.githubusercontent.com/yokoffing/NextDNS-Config/main/README.md",
+        bundledAssetName = "yokoffing_readme_fallback.md",
+        cacheFileName = "yokoffing_readme_cache.md",
+    ),
+    KHANH(
+        id = "khanh0209q",
+        displayName = "khanh0209q",
+        repoSlug = "khanh0209q/NextDNS-Config-Set-And-Forget",
+        repoUrl = "https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget",
+        rawReadmeUrl = "https://raw.githubusercontent.com/khanh0209q/NextDNS-Config-Set-And-Forget/main/README.md",
+        bundledAssetName = "khanh_readme_fallback.md",
+        cacheFileName = "khanh_readme_cache.md",
+    );
+
+    companion object {
+        fun fromId(raw: String?): GuideReferenceRepo =
+            entries.firstOrNull { it.id.equals(raw, ignoreCase = true) } ?: YOKOFFING
+    }
+}
+
 enum class YokoffingTier(
     val id: String,
     val label: String,
@@ -40,9 +74,49 @@ enum class YokoffingTier(
         subtitleEn = "HaGeZi Multi PRO++ + NRD + 24 abused TLDs. Aggressive blocking; may occasionally need Allowlist.",
     );
 
-    fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else label
-    fun localizedShortLabel(isEnglish: Boolean): String = if (isEnglish) shortLabelEn else shortLabel
-    fun localizedSubtitle(isEnglish: Boolean): String = if (isEnglish) subtitleEn else subtitle
+    fun localizedLabel(isEnglish: Boolean): String =
+        localizedLabel(isEnglish, GuideReferenceRepo.YOKOFFING)
+
+    fun localizedLabel(isEnglish: Boolean, repo: GuideReferenceRepo): String = when (repo) {
+        GuideReferenceRepo.YOKOFFING -> if (isEnglish) labelEn else label
+        GuideReferenceRepo.KHANH -> when (this) {
+            SET_AND_FORGET -> if (isEnglish) "Phone & Laptop" else "HP & Laptop"
+            RECOMMENDED -> if (isEnglish) "Home & PC" else "Rumah & PC"
+            STRICT -> if (isEnglish) "Office" else "Kantor"
+        }
+    }
+
+    fun localizedShortLabel(isEnglish: Boolean): String =
+        localizedShortLabel(isEnglish, GuideReferenceRepo.YOKOFFING)
+
+    fun localizedShortLabel(isEnglish: Boolean, repo: GuideReferenceRepo): String = when (repo) {
+        GuideReferenceRepo.YOKOFFING -> if (isEnglish) shortLabelEn else shortLabel
+        GuideReferenceRepo.KHANH -> localizedLabel(isEnglish, GuideReferenceRepo.KHANH)
+    }
+
+    fun localizedSubtitle(isEnglish: Boolean): String =
+        localizedSubtitle(isEnglish, GuideReferenceRepo.YOKOFFING)
+
+    fun localizedSubtitle(isEnglish: Boolean, repo: GuideReferenceRepo): String = when (repo) {
+        GuideReferenceRepo.YOKOFFING -> if (isEnglish) subtitleEn else subtitle
+        GuideReferenceRepo.KHANH -> when (this) {
+            SET_AND_FORGET -> if (isEnglish) {
+                "HaGeZi Multi NORMAL + OISD. Local Network off for Wi-Fi captive portals; Untrusted Certs on; ECS, Cache Boost & BAV off."
+            } else {
+                "HaGeZi Multi NORMAL + OISD. Local Network nonaktif agar captive portal Wi-Fi lancar; Untrusted Certs aktif; ECS, Cache Boost & BAV nonaktif."
+            }
+            RECOMMENDED -> if (isEnglish) {
+                "HaGeZi Multi NORMAL + OISD with DNS Rebinding (Local Network) on for home routers and PCs; AI Threat off."
+            } else {
+                "HaGeZi Multi NORMAL + OISD dengan DNS Rebinding (Local Network) aktif untuk router & PC rumah; AI Threat nonaktif."
+            }
+            STRICT -> if (isEnglish) {
+                "Work network profile: AI-Driven Threat Detection & DNS Rebinding on, HaGeZi Multi NORMAL + OISD, Block Page & BAV off."
+            } else {
+                "Profil jaringan kerja: AI-Driven Threat Detection & DNS Rebinding aktif, HaGeZi Multi NORMAL + OISD, Block Page & BAV nonaktif."
+            }
+        }
+    }
 
     companion object {
         fun fromId(raw: String?): YokoffingTier =
@@ -59,8 +133,8 @@ enum class GuideSource(val label: String, val labelEn: String) {
 }
 
 /**
- * Single boolean recommendation parsed from yokoffing/NextDNS-Config README.
- * Supports both curated NextDNS REST API keys and dynamically detected new headings from GitHub.
+ * Single boolean recommendation parsed from a NextDNS GitHub configuration guide README.
+ * Supports both curated NextDNS REST API keys and dynamically detected new headings/rows from GitHub.
  */
 data class YokoffingToggleItem(
     val id: String,
@@ -71,6 +145,8 @@ data class YokoffingToggleItem(
     val title: String,
     val recommended: Boolean,
     val setAndForgetOverride: Boolean? = null,
+    val recommendedOverride: Boolean? = null,
+    val strictOverride: Boolean? = null,
     val rationale: String,
     val rationaleEn: String? = null,
     val isOptional: Boolean = false,
@@ -79,12 +155,11 @@ data class YokoffingToggleItem(
     fun localizedRationale(isEnglish: Boolean): String =
         if (isEnglish && !rationaleEn.isNullOrBlank()) rationaleEn else rationale
 
-    fun targetValueFor(tier: YokoffingTier): Boolean =
-        if (tier == YokoffingTier.SET_AND_FORGET && setAndForgetOverride != null) {
-            setAndForgetOverride
-        } else {
-            recommended
-        }
+    fun targetValueFor(tier: YokoffingTier): Boolean = when (tier) {
+        YokoffingTier.SET_AND_FORGET -> setAndForgetOverride ?: recommended
+        YokoffingTier.RECOMMENDED -> recommendedOverride ?: recommended
+        YokoffingTier.STRICT -> strictOverride ?: recommended
+    }
 
     /**
      * Resolves an actionable NextDNS API key for this guide item.
@@ -171,6 +246,7 @@ data class YokoffingDomainPack(
 }
 
 data class YokoffingGuideData(
+    val repo: GuideReferenceRepo = GuideReferenceRepo.YOKOFFING,
     val toggles: List<YokoffingToggleItem> = emptyList(),
     val blocklistTiers: Map<YokoffingTier, YokoffingBlocklistTierPlan> = emptyMap(),
     val recommendedNativeBrands: List<String> = emptyList(),

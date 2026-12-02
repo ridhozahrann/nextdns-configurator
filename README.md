@@ -28,13 +28,15 @@ Download the latest release APK (~1.6 MB R8-minified, Android 8.0+ / API 26+) on
 
 ---
 
-## Yokoffing Presets & Live Guide Sync
+## Community Presets & Live Guide Sync
 
-The **Guide** tab and its built-in configuration presets are created using **[yokoffing/NextDNS-Config](https://github.com/yokoffing/NextDNS-Config)** as the reference guide:
+The **Home** screen lets you choose between two community-maintained GitHub reference guides and apply them directly to your profile:
 
-- **3 One-Tap Blocklist & Recommendation Tiers:** **Set & Forget**, **Recommended (PRO)**, and **Strict (PRO++)** (referencing HaGeZi / OISD tiers) with Undo support.
-- **Live GitHub Sync + Offline Fallback:** Automatically checks `raw.githubusercontent.com/yokoffing/NextDNS-Config/main/README.md` using `ETag` (`If-None-Match`) caching every 24 hours, preserves valid local cache on errors, and falls back to the bundled [`app/src/main/assets/yokoffing_readme_fallback.md`](app/src/main/assets/yokoffing_readme_fallback.md) when offline.
-- **Curated Packs & Per-Item Checklist:** Toggle individual Security, Privacy, Parental Control, and Settings recommendations with short explanations from the guide, apply the **24 High-Risk TLDs** pack, Native Tracking recommendations, and quick Denylist/Allowlist packs (including `nextdns.io`, `iCloud Private Relay`, and troubleshooting allowlists).
+1. **[yokoffing/NextDNS-Config](https://github.com/yokoffing/NextDNS-Config)** — **Set & Forget**, **Balanced (PRO)**, and **Strict (PRO++)** tiers, 24 optional High-Risk TLDs, Native Tracking brands, and curated Denylist/Allowlist packs.
+2. **[khanh0209q/NextDNS-Config-Set-And-Forget](https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget)** — **Phone & Laptop**, **Home & PC**, and **Office** zero-breakage presets tailored around `HaGeZi Multi NORMAL + OISD` and split profile guidance (`AI-Driven Threat Detection` and `Local Network Addresses`).
+
+- **Live GitHub Sync + Offline Fallback:** Automatically fetches each selected repo's `README.md` with `ETag` (`If-None-Match`) caching every 24 hours, preserves valid local cache on errors, and falls back offline to bundled snapshots ([`yokoffing_readme_fallback.md`](app/src/main/assets/yokoffing_readme_fallback.md) and [`khanh_readme_fallback.md`](app/src/main/assets/khanh_readme_fallback.md)).
+- **Curated Packs & Per-Item Checklist:** Inspect individual Security, Privacy, Parental Control, and Settings matches against the selected guide before applying changes.
 
 > **Architecture Note:** This app manages your NextDNS cloud profile via the NextDNS REST API. Device-level DNS routing on Android continues to use the OS **Private DNS** setting (`<profile-id>.dns.nextdns.io`).
 
@@ -70,7 +72,8 @@ The minified release APK is output to `app/build/outputs/apk/release/app-release
 
 ## Credits & Acknowledgements
 
-- **[@yokoffing](https://github.com/yokoffing)** & **[yokoffing/NextDNS-Config](https://github.com/yokoffing/NextDNS-Config)** — Huge thanks for maintaining the comprehensive NextDNS configuration guide, which serves as the direct reference for the built-in Guide presets, tier recommendations, TLD list, and domain packs in this app.
+- **[@yokoffing](https://github.com/yokoffing)** & **[yokoffing/NextDNS-Config](https://github.com/yokoffing/NextDNS-Config)** — Huge thanks for maintaining the comprehensive NextDNS configuration guide used as a primary preset reference, tier baseline, TLD list, and domain pack source in this app.
+- **[@khanh0209q](https://github.com/khanh0209q)** & **[khanh0209q/NextDNS-Config-Set-And-Forget](https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget)** — Thanks for the pragmatic zero-breakage Home, Mobile, and Office NextDNS presets included as a selectable reference guide in the app.
 - **[NextDNS](https://nextdns.io)** — For providing the NextDNS service and REST API.
 - **Blocklist Maintainers** — [HaGeZi](https://github.com/hagezi/dns-blocklists), [OISD](https://oisd.nl), [AdGuard DNS](https://github.com/AdguardTeam/AdguardDNS), [StevenBlack](https://github.com/StevenBlack/hosts), and EasyList / EasyPrivacy.
 

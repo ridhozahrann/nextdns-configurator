@@ -290,6 +290,9 @@ interface AppStrings {
     val logStatusError: String
     val logStatusRewritten: String
     val logStatusRelayed: String
+    // Multi-repo reference guide selector
+    val guideReferenceLabel: String
+    val referenceGuidePrefix: String
     companion object {
         val En: AppStrings = object : AppStrings {
             override val isEnglish = true
@@ -423,7 +426,7 @@ interface AppStrings {
             override val domainFieldPlaceholder = "e.g. tracker.example.com"
             override val addAction = "Add"
             override val quickPacksHeader = "Quick domain packs"
-            override val quickPacksSubtitle = "Curated packs from Yokoffing's NextDNS guide."
+            override val quickPacksSubtitle = "Curated packs from the selected GitHub guide."
             override val troubleshootingPacksHeader = "App troubleshooting allowlists"
             override val troubleshootingPacksSubtitle = "Enable only if a specific app or device feature breaks."
             override val viewDomains = "Show"
@@ -559,6 +562,8 @@ interface AppStrings {
             override val logStatusError = "Error"
             override val logStatusRewritten = "Rewritten"
             override val logStatusRelayed = "Relayed"
+            override val guideReferenceLabel = "Reference guide"
+            override val referenceGuidePrefix = "Referenced from"
         }
 
         val Id: AppStrings = object : AppStrings {
@@ -693,7 +698,7 @@ interface AppStrings {
             override val domainFieldPlaceholder = "contoh: tracker.example.com"
             override val addAction = "Tambahkan"
             override val quickPacksHeader = "Paket domain cepat"
-            override val quickPacksSubtitle = "Paket kurasi dari panduan Yokoffing."
+            override val quickPacksSubtitle = "Paket kurasi dari panduan GitHub yang dipilih."
             override val troubleshootingPacksHeader = "Allowlist troubleshooting aplikasi"
             override val troubleshootingPacksSubtitle = "Aktifkan hanya jika aplikasi atau fitur perangkat tertentu terganggu."
             override val viewDomains = "Lihat"
@@ -829,6 +834,8 @@ interface AppStrings {
             override val logStatusError = "Error"
             override val logStatusRewritten = "Diarahkan ulang"
             override val logStatusRelayed = "Diteruskan"
+            override val guideReferenceLabel = "Panduan referensi"
+            override val referenceGuidePrefix = "Referensi dari"
         }
     }
 }
