@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +61,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.core.backup.ProfileBackupManager
+import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
@@ -71,6 +78,12 @@ import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.openNetworkSettings
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
+import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
@@ -92,7 +105,9 @@ fun SettingsScreen(
     onClearLogs: () -> Unit = {},
     onExportBackupJson: () -> String? = { null },
     onBackupExportResult: (Boolean) -> Unit = {},
-    onImportBackupJson: (rawJson: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _ -> },
+    onBackupImportError: (String) -> Unit = {},
+    onImportBackupJson: (rawJson: String, selectedSections: Set<String>?, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
+    onPreviewSnapshotDiff: (snapshotId: String) -> ProfileConfigDiffSummary? = { null },
     onRestoreSnapshot: (snapshotId: String, onDone: () -> Unit) -> Unit = { _, _ -> },
     onDeleteSnapshot: (snapshotId: String) -> Unit = {},
     onLogout: () -> Unit,
@@ -100,6 +115,8 @@ fun SettingsScreen(
     val context = LocalContext.current
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
+    val semantic = NextDnsThemeTokens.semantic
+    val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val canEdit = state.activeProfile?.canEditSettings != false
 
@@ -118,26 +135,42 @@ fun SettingsScreen(
             onBackupExportResult(false)
             return@rememberLauncherForActivityResult
         }
-        val ok = runCatching {
-            context.contentResolver.openOutputStream(uri)?.use { stream ->
-                stream.write(json.toByteArray(Charsets.UTF_8))
-                stream.flush()
-            } ?: error("Null output stream")
-        }.isSuccess
-        onBackupExportResult(ok)
+        coroutineScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(json.toByteArray(Charsets.UTF_8))
+                        stream.flush()
+                    } ?: error("Null output stream")
+                }.isSuccess
+            }
+            onBackupExportResult(ok)
+        }
     }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val raw = runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        }.getOrNull()
-        if (!raw.isNullOrBlank()) {
-            pendingImportJson = raw
-        } else {
-            onBackupExportResult(false)
+        coroutineScope.launch {
+            val readOutcome = withContext(Dispatchers.IO) {
+                readBoundedUtf8Text(
+                    context = context,
+                    uri = uri,
+                    maxBytes = ProfileBackupManager.MAX_BACKUP_BYTES,
+                )
+            }
+            when (readOutcome) {
+                is BoundedReadOutcome.Success -> {
+                    if (readOutcome.text.isBlank()) {
+                        onBackupImportError(strings.importInvalidJsonError)
+                    } else {
+                        pendingImportJson = readOutcome.text
+                    }
+                }
+                BoundedReadOutcome.TooLarge -> onBackupImportError(strings.backupImportTooLarge)
+                BoundedReadOutcome.Failed -> onBackupImportError(strings.backupImportReadFailed)
+            }
         }
     }
 
@@ -284,12 +317,53 @@ fun SettingsScreen(
                                 }
                             },
                             supportingText = {
-                                Text(strings.deviceNameHelper)
+                                Text("${strings.deviceNameHelper} ${strings.androidPrivateDnsDeviceLabelNote}")
                             },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
+                    }
+
+                    val androidDns = state.androidPrivateDns
+                    if (androidDns != null && androidDns.isSupported) {
+                        val androidMismatch = androidDns.isDifferentNextDnsProfile(profileId) && !profileId.isNullOrBlank()
+                        GroupDivider()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = strings.androidPrivateDnsActiveLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = androidDns.normalizedHostname ?: strings.androidPrivateDnsAutoOrOff,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = if (androidDns.normalizedHostname != null) FontFamily.Monospace else FontFamily.Default,
+                                fontWeight = FontWeight.Medium,
+                                color = when {
+                                    androidDns.matchesProfile(profileId) -> semantic.success
+                                    androidMismatch -> semantic.warning
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                            if (androidMismatch && !androidDns.extractedProfileId.isNullOrBlank() && !profileId.isNullOrBlank()) {
+                                Text(
+                                    text = String.format(
+                                        Locale.ROOT,
+                                        strings.androidPrivateDnsMismatchFormat,
+                                        androidDns.extractedProfileId,
+                                        profileId,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = semantic.warning,
+                                )
+                            }
+                        }
                     }
 
                     GroupDivider()
@@ -533,7 +607,7 @@ fun SettingsScreen(
                     val snapSubtitle = if (state.profileSnapshots.isEmpty()) {
                         strings.rollbackHistorySubtitleEmpty
                     } else {
-                        String.format(strings.rollbackHistorySubtitleCountFormat, state.profileSnapshots.size)
+                        String.format(Locale.ROOT, strings.rollbackHistorySubtitleCountFormat, state.profileSnapshots.size)
                     }
                     ProfileControlRow(
                         icon = Icons.Rounded.History,
@@ -608,6 +682,7 @@ fun SettingsScreen(
             snapshots = state.profileSnapshots,
             canEdit = canEdit,
             isBusy = state.isApplyingGuidePreset,
+            onPreviewSnapshotDiff = onPreviewSnapshotDiff,
             onRestoreSnapshot = onRestoreSnapshot,
             onDeleteSnapshot = onDeleteSnapshot,
             onDismiss = { showRollbackSheet = false },
@@ -615,15 +690,130 @@ fun SettingsScreen(
     }
 
     pendingImportJson?.let { rawJson ->
+        val parsedResult = remember(rawJson) { ProfileBackupManager.parseBackupJson(rawJson) }
+        val parsed = parsedResult.getOrNull()
+        var selectedSections by remember(rawJson) {
+            mutableStateOf(parsed?.includedSections ?: emptySet())
+        }
         AlertDialog(
             onDismissRequest = { pendingImportJson = null },
             title = { Text(strings.importConfirmTitle) },
-            text = { Text(strings.importConfirmMessage) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (parsed == null) {
+                        Text(
+                            text = strings.importInvalidJsonError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else {
+                        Text(
+                            text = strings.importConfirmMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val sourceLabel = listOfNotNull(
+                            parsed.sourceProfileName?.takeIf { it.isNotBlank() },
+                            parsed.sourceProfileId?.takeIf { it.isNotBlank() }?.let { "($it)" },
+                        ).joinToString(" ")
+                        if (sourceLabel.isNotBlank() || !parsed.exportedAt.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    if (sourceLabel.isNotBlank()) {
+                                        Text(
+                                            text = "${strings.importSourceProfilePrefix}: $sourceLabel",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                    parsed.exportedAt?.takeIf { it.isNotBlank() }?.let { ts ->
+                                        Text(
+                                            text = "${strings.importExportedAtPrefix}: ${ts.take(19).replace('T', ' ')}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = strings.importSelectSectionsLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+
+                        val sectionOptions = remember(parsed, isEnglish) {
+                            buildList {
+                                if ("security" in parsed.includedSections) {
+                                    val tldCount = parsed.config.security.normalizedTldSet().size
+                                    add("security" to (if (isEnglish) "Security ($tldCount TLDs)" else "Keamanan ($tldCount TLD)"))
+                                }
+                                if ("privacy" in parsed.includedSections) {
+                                    val blCount = parsed.config.privacy.activeBlocklistIds.size
+                                    add("privacy" to (if (isEnglish) "Privacy ($blCount blocklists)" else "Privasi ($blCount blocklist)"))
+                                }
+                                if ("parentalControl" in parsed.includedSections) {
+                                    add("parentalControl" to (if (isEnglish) "Parental Control" else "Kontrol Orang Tua"))
+                                }
+                                if ("settings" in parsed.includedSections) {
+                                    add("settings" to (if (isEnglish) "Settings & Logs" else "Setelan & Log"))
+                                }
+                                if ("denylist" in parsed.includedSections) {
+                                    add("denylist" to "Denylist (${parsed.config.denylist.size})")
+                                }
+                                if ("allowlist" in parsed.includedSections) {
+                                    add("allowlist" to "Allowlist (${parsed.config.allowlist.size})")
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            sectionOptions.forEach { (key, label) ->
+                                val checked = key in selectedSections
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            selectedSections = if (checked) selectedSections - key else selectedSections + key
+                                        }
+                                        .padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = { isChecked ->
+                                            selectedSections = if (isChecked) selectedSections + key else selectedSections - key
+                                        },
+                                    )
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             confirmButton = {
                 Button(
+                    enabled = parsed != null && selectedSections.isNotEmpty(),
                     onClick = {
+                        val chosen = selectedSections
                         pendingImportJson = null
-                        onImportBackupJson(rawJson, {}, {})
+                        onImportBackupJson(rawJson, chosen, {}, {})
                     },
                 ) {
                     Text(strings.rollbackRestoreAction)
@@ -661,11 +851,13 @@ fun SettingsScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        onImportBackupJson(
-                            jsonInput,
-                            { err -> jsonError = err },
-                            { showPasteJsonDialog = false },
-                        )
+                        val parsed = ProfileBackupManager.parseBackupJson(jsonInput)
+                        if (parsed.isFailure) {
+                            jsonError = strings.importInvalidJsonError
+                        } else {
+                            showPasteJsonDialog = false
+                            pendingImportJson = jsonInput
+                        }
                     },
                 ) {
                     Text(strings.rollbackRestoreAction)
@@ -705,6 +897,36 @@ fun SettingsScreen(
             },
         )
     }
+}
+
+private sealed interface BoundedReadOutcome {
+    data class Success(val text: String) : BoundedReadOutcome
+    data object TooLarge : BoundedReadOutcome
+    data object Failed : BoundedReadOutcome
+}
+
+private fun readBoundedUtf8Text(
+    context: android.content.Context,
+    uri: android.net.Uri,
+    maxBytes: Int,
+): BoundedReadOutcome {
+    return runCatching {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val read = stream.read(buffer)
+                if (read == -1) break
+                total += read
+                if (total > maxBytes) {
+                    return@use BoundedReadOutcome.TooLarge
+                }
+                out.write(buffer, 0, read)
+            }
+            BoundedReadOutcome.Success(out.toString(Charsets.UTF_8.name()))
+        } ?: BoundedReadOutcome.Failed
+    }.getOrElse { BoundedReadOutcome.Failed }
 }
 
 @Composable

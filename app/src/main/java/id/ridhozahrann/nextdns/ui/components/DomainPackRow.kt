@@ -314,12 +314,11 @@ fun DomainPackRow(
                                 } else if (onCopyDomain != null) {
                                     IconButton(
                                         onClick = { onCopyDomain(domain) },
-                                        modifier = Modifier.size(32.dp),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.ContentCopy,
                                             contentDescription = strings.copy,
-                                            modifier = Modifier.size(16.dp),
+                                            modifier = Modifier.size(18.dp),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }

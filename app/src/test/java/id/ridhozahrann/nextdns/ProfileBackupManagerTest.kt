@@ -105,4 +105,94 @@ class ProfileBackupManagerTest {
         assertTrue(ex.localizedMessage(isEnglish = true).contains("45"))
         assertTrue(ex.localizedMessage(isEnglish = false).contains("45"))
     }
+
+    @Test
+    fun `exportToJson and parseBackupJson roundtrip preserves nested logs drop keys`() {
+        val original = ProfileFullConfig(
+            security = SecurityConfig.EMPTY,
+            privacy = PrivacyConfig.EMPTY,
+            parentalControl = ParentalControlConfig.EMPTY,
+            settings = SettingsConfig(
+                boolToggles = mapOf(
+                    "logs.enabled" to true,
+                    "logs.drop.ip" to true,
+                    "logs.drop.domain" to false,
+                    "blockPage.enabled" to true,
+                    "performance.ecs" to true,
+                ),
+                logRetention = 86400,
+                logLocation = "ch",
+            ),
+            denylist = emptyList(),
+            allowlist = emptyList(),
+        )
+
+        val json = ProfileBackupManager.exportToJson("Privacy", "p1", original, "2026-12-03T00:00:00Z")
+        val parsed = ProfileBackupManager.parseBackupJson(json).getOrThrow()
+
+        assertEquals(true, parsed.config.settings.boolToggles["logs.enabled"])
+        assertEquals(true, parsed.config.settings.boolToggles["logs.drop.ip"])
+        assertEquals(false, parsed.config.settings.boolToggles["logs.drop.domain"])
+        assertEquals(true, parsed.config.settings.boolToggles["blockPage.enabled"])
+        assertEquals(true, parsed.config.settings.boolToggles["performance.ecs"])
+    }
+
+    @Test
+    fun `computeToggleDiff reverts keys enabled in current but absent from target`() {
+        val current = mapOf(
+            "threatIntelligenceFeeds" to true,
+            "dnsRebinding" to true,
+            "newlyAddedToggle" to true,
+            "alreadyOffToggle" to false,
+        )
+        val target = mapOf(
+            "threatIntelligenceFeeds" to true,
+            "dnsRebinding" to false,
+        )
+
+        val diff = ProfileBackupManager.computeToggleDiff(current, target)
+        assertEquals(
+            mapOf(
+                "dnsRebinding" to false,
+                "newlyAddedToggle" to false,
+            ),
+            diff,
+        )
+    }
+
+    @Test
+    fun `computeDiffSummary counts changes accurately across included sections`() {
+        val current = ProfileFullConfig(
+            security = SecurityConfig(boolToggles = mapOf("a" to true, "b" to true), tlds = listOf("zip")),
+            privacy = PrivacyConfig(activeBlocklistIds = setOf("oisd")),
+            parentalControl = ParentalControlConfig.EMPTY,
+            settings = SettingsConfig(logLocation = "us"),
+            denylist = listOf(DomainRule("a.test", active = true)),
+            allowlist = emptyList(),
+        )
+        val target = ProfileFullConfig(
+            security = SecurityConfig(boolToggles = mapOf("a" to true), tlds = listOf("mov")),
+            privacy = PrivacyConfig(activeBlocklistIds = setOf("hagezi-multi-normal")),
+            parentalControl = ParentalControlConfig.EMPTY,
+            settings = SettingsConfig(logLocation = "ch"),
+            denylist = listOf(DomainRule("a.test", active = false), DomainRule("b.test", active = true)),
+            allowlist = listOf(DomainRule("ok.test", active = true)),
+        )
+
+        val summary = ProfileBackupManager.computeDiffSummary(
+            current = current,
+            target = target,
+            includedSections = setOf("security", "privacy", "settings", "denylist", "allowlist"),
+        )
+        assertEquals(1, summary.securityToggleChanges) // "b" reverted to false
+        assertEquals(1, summary.tldAdds)
+        assertEquals(1, summary.tldRemoves)
+        assertEquals(1, summary.blocklistAdds)
+        assertEquals(1, summary.blocklistRemoves)
+        assertEquals(1, summary.settingsChanges)
+        assertEquals(1, summary.denylistAdds)
+        assertEquals(1, summary.denylistToggles)
+        assertEquals(1, summary.allowlistAdds)
+        assertTrue(summary.totalChanges == 9)
+    }
 }

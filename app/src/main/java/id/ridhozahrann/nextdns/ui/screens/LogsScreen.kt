@@ -390,7 +390,36 @@ fun LogsScreen(
                 }
             }
 
-            if (state.nextCursor != null && !(state.isLoadingLogs && state.logs.isEmpty())) {
+            if (state.logsLoadMoreError != null && state.nextCursor != null) {
+                item(key = "logs_load_more_error") {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = state.logsLoadMoreError,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = onLoadMore,
+                                enabled = !state.isLoadingMoreLogs,
+                            ) {
+                                Text(strings.retryAction)
+                            }
+                        }
+                    }
+                }
+            } else if (state.nextCursor != null && !(state.isLoadingLogs && state.logs.isEmpty())) {
                 item(key = "logs_load_more") {
                     OutlinedButton(
                         onClick = onLoadMore,
@@ -406,6 +435,21 @@ fun LogsScreen(
                         } else {
                             Text(strings.loadMore)
                         }
+                    }
+                }
+            } else if (state.logsCapReached) {
+                item(key = "logs_cap_reached") {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = strings.logsCapReachedNotice,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
                     }
                 }
             }

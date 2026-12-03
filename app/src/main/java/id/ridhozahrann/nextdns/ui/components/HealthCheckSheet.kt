@@ -185,6 +185,10 @@ fun HealthCheckSheet(
                 Spacer(modifier = Modifier.height(6.dp))
                 TonalGroup {
                     val conn = state.dnsConnectionTest
+                    val androidDns = state.androidPrivateDns
+                    val androidMismatch = androidDns != null &&
+                        androidDns.isDifferentNextDnsProfile(activeProfileId) &&
+                        !activeProfileId.isNullOrBlank()
                     when {
                         state.isTestingDnsConnection && conn == null -> {
                             Row(
@@ -233,7 +237,7 @@ fun HealthCheckSheet(
                             }
                         }
 
-                        conn != null && conn.matchesProfile(activeProfileId) -> {
+                        conn != null && conn.matchesProfile(activeProfileId) && !androidMismatch -> {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -288,12 +292,22 @@ fun HealthCheckSheet(
                                         contentDescription = strings.healthConnectionNotUsing,
                                         tint = semantic.warning,
                                     )
-                                    Text(
-                                        text = if (conn != null && conn.isUsingNextDns && !conn.profileId.isNullOrBlank()) {
+                                    val headline = when {
+                                        androidMismatch && !androidDns?.extractedProfileId.isNullOrBlank() && !activeProfileId.isNullOrBlank() -> {
+                                            String.format(
+                                                java.util.Locale.ROOT,
+                                                strings.androidPrivateDnsMismatchFormat,
+                                                androidDns!!.extractedProfileId,
+                                                activeProfileId,
+                                            )
+                                        }
+                                        conn != null && conn.isUsingNextDns && !conn.profileId.isNullOrBlank() -> {
                                             "${strings.healthConnectionDifferentProfilePrefix} ${conn.profileId}"
-                                        } else {
-                                            strings.healthConnectionNotUsing
-                                        },
+                                        }
+                                        else -> strings.healthConnectionNotUsing
+                                    }
+                                    Text(
+                                        text = headline,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                     )
@@ -347,6 +361,40 @@ fun HealthCheckSheet(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(strings.openPhoneDnsSettings)
                                 }
+                            }
+                        }
+                    }
+
+                    if (androidDns != null && androidDns.isSupported) {
+                        GroupDivider()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = strings.androidPrivateDnsActiveLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = androidDns.normalizedHostname ?: strings.androidPrivateDnsAutoOrOff,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = if (androidDns.normalizedHostname != null) FontFamily.Monospace else FontFamily.Default,
+                                fontWeight = FontWeight.Medium,
+                                color = when {
+                                    androidDns.matchesProfile(activeProfileId) -> semantic.success
+                                    androidMismatch -> semantic.warning
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                            if (androidDns.extractedDeviceLabel != null) {
+                                Text(
+                                    text = strings.androidPrivateDnsDeviceLabelNote,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
