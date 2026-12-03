@@ -4,18 +4,24 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import id.ridhozahrann.nextdns.core.backup.ProfileBackupManager
+import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
 import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotRecord
 import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotSummary
 import id.ridhozahrann.nextdns.core.errors.NextDnsException
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.stringsFor
 import id.ridhozahrann.nextdns.core.storage.AndroidKeystoreApiKeyStore
+import id.ridhozahrann.nextdns.core.storage.ApiKeyReadResult
 import id.ridhozahrann.nextdns.core.storage.ApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.core.storage.PreferencesStore
 import id.ridhozahrann.nextdns.core.storage.SharedPreferencesStore
+import id.ridhozahrann.nextdns.core.util.AndroidConnectivityPrivateDnsInspector
+import id.ridhozahrann.nextdns.core.util.AndroidPrivateDnsStatus
 import id.ridhozahrann.nextdns.core.util.KeyedDebouncer
+import id.ridhozahrann.nextdns.core.util.NoopPrivateDnsInspector
+import id.ridhozahrann.nextdns.core.util.PrivateDnsInspector
 import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
 import id.ridhozahrann.nextdns.core.util.validateDomain
 import id.ridhozahrann.nextdns.data.api.NextDnsApiClient
@@ -72,6 +78,7 @@ import java.util.concurrent.TimeUnit
 enum class AuthStage {
     INITIALIZING,
     UNAUTHENTICATED,
+    NO_PROFILES,
     AUTHENTICATED,
 }
 
@@ -119,6 +126,8 @@ data class AppUiState(
     val nextCursor: String? = null,
     val isLoadingLogs: Boolean = false,
     val isLoadingMoreLogs: Boolean = false,
+    val logsLoadMoreError: String? = null,
+    val logsCapReached: Boolean = false,
     val logStatusFilter: LogStatusFilter = LogStatusFilter.ALL,
     val logSearchQuery: String = "",
     val logDeviceFilterId: String? = null,
@@ -140,9 +149,11 @@ data class AppUiState(
     val selectedYokoffingTier: YokoffingTier = YokoffingTier.SET_AND_FORGET,
     val isSyncingGuide: Boolean = false,
     val isApplyingGuidePreset: Boolean = false,
+    val applyProgressLabel: String? = null,
     val guideSyncWarning: String? = null,
     val profileSnapshots: List<ProfileSnapshotSummary> = emptyList(),
     val dnsConnectionTest: DnsConnectionTestResult? = null,
+    val androidPrivateDns: AndroidPrivateDnsStatus? = null,
     val isTestingDnsConnection: Boolean = false,
     val dnsConnectionError: String? = null,
 )
@@ -153,6 +164,7 @@ class MainViewModel(
     private val prefsStore: PreferencesStore,
     catalog: FeatureCatalog,
     private val guideRepository: YokoffingGuideRepository = StaticYokoffingGuideRepository(),
+    private val privateDnsInspector: PrivateDnsInspector = NoopPrivateDnsInspector,
     debounceMillis: Long = 350L,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : ViewModel() {
@@ -163,6 +175,7 @@ class MainViewModel(
 
     private var currentApiKey: String? = null
     private var profileSessionId: Long = 0L
+    private var logsQueryVersion: Long = 0L
     private var syncClearJob: Job? = null
     private var profileLoadJob: Job? = null
     private var logsLoadJob: Job? = null
@@ -200,18 +213,39 @@ class MainViewModel(
     fun restoreSession() {
         scope.launch {
             _uiState.update { it.copy(authStage = AuthStage.INITIALIZING, authError = null) }
-            val savedKey = keyStore.readApiKey()?.trim()
-            if (savedKey.isNullOrEmpty()) {
-                _uiState.update { it.copy(authStage = AuthStage.UNAUTHENTICATED) }
-                return@launch
+            when (val read = keyStore.readApiKeyDetailed()) {
+                is ApiKeyReadResult.Found -> {
+                    authenticateAndLoad(read.apiKey, persistKey = false)
+                }
+
+                ApiKeyReadResult.NotFound -> {
+                    _uiState.update { it.copy(authStage = AuthStage.UNAUTHENTICATED, authError = null) }
+                }
+
+                ApiKeyReadResult.CorruptedOrReset -> {
+                    _uiState.update {
+                        it.copy(
+                            authStage = AuthStage.UNAUTHENTICATED,
+                            authError = s().authKeystoreCorrupted,
+                        )
+                    }
+                }
+
+                ApiKeyReadResult.TransientError -> {
+                    _uiState.update {
+                        it.copy(
+                            authStage = AuthStage.UNAUTHENTICATED,
+                            authError = s().authKeystoreTransientError,
+                        )
+                    }
+                }
             }
-            authenticateAndLoad(savedKey, persistKey = false)
         }
     }
 
     fun loginWithApiKey(rawKey: String) {
-        val trimmed = rawKey.trim()
-        if (trimmed.isEmpty()) {
+        val cleaned = rawKey.filterNot { it.isWhitespace() }
+        if (cleaned.isEmpty()) {
             _uiState.update {
                 it.copy(
                     authError = if (isEn()) "Enter your X-Api-Key first." else "Masukkan X-Api-Key terlebih dahulu.",
@@ -221,7 +255,7 @@ class MainViewModel(
         }
         scope.launch {
             _uiState.update { it.copy(isAuthenticating = true, authError = null) }
-            authenticateAndLoad(trimmed, persistKey = true)
+            authenticateAndLoad(cleaned, persistKey = true)
         }
     }
 
@@ -238,33 +272,44 @@ class MainViewModel(
         return profile
     }
 
+    private fun cancelActiveProfileJobs() {
+        debouncer.cancelAll()
+        pendingBaselines.clear()
+        profileLoadJob?.cancel()
+        logsLoadJob?.cancel()
+        loadMoreLogsJob?.cancel()
+        detailedAnalyticsJob?.cancel()
+        reasonDomainsJob?.cancel()
+        dnsTestJob?.cancel()
+        troubleshooterLoadJob?.cancel()
+    }
+
     private suspend fun authenticateAndLoad(apiKey: String, persistKey: Boolean) {
         try {
             val profiles = repository.getProfiles(apiKey)
+            if (persistKey) {
+                keyStore.writeApiKey(apiKey)
+            }
+            currentApiKey = apiKey
             if (profiles.isEmpty()) {
+                prefsStore.activeProfileId = null
                 _uiState.update {
                     it.copy(
-                        authStage = AuthStage.UNAUTHENTICATED,
+                        authStage = AuthStage.NO_PROFILES,
                         isAuthenticating = false,
-                        authError = if (isEn()) {
-                            "This account has no NextDNS profiles yet."
-                        } else {
-                            "Akun ini belum memiliki profil NextDNS."
-                        },
+                        authError = null,
+                        profiles = emptyList(),
+                        activeProfile = null,
                     )
                 }
                 return
             }
 
-            if (persistKey) {
-                keyStore.writeApiKey(apiKey)
-            }
-            currentApiKey = apiKey
-
             val savedProfileId = prefsStore.activeProfileId
             val selected = profiles.firstOrNull { it.id == savedProfileId } ?: profiles.first()
             prefsStore.activeProfileId = selected.id
             profileSessionId++
+            logsQueryVersion++
 
             _uiState.update {
                 it.copy(
@@ -274,6 +319,7 @@ class MainViewModel(
                     profiles = profiles,
                     activeProfile = selected,
                     profileSnapshots = loadSnapshotSummariesFor(selected.id),
+                    androidPrivateDns = privateDnsInspector.inspect(),
                 )
             }
             loadAllForActiveProfile()
@@ -307,25 +353,23 @@ class MainViewModel(
     }
 
     fun selectProfile(profile: NextDnsProfile) {
-        if (_uiState.value.activeProfile?.id == profile.id) return
+        if (_uiState.value.activeProfile?.id == profile.id &&
+            _uiState.value.authStage == AuthStage.AUTHENTICATED
+        ) return
         profileSessionId++
-        debouncer.cancelAll()
-        pendingBaselines.clear()
-        profileLoadJob?.cancel()
-        logsLoadJob?.cancel()
-        loadMoreLogsJob?.cancel()
-        detailedAnalyticsJob?.cancel()
-        reasonDomainsJob?.cancel()
-        troubleshooterLoadJob?.cancel()
+        logsQueryVersion++
+        cancelActiveProfileJobs()
         prefsStore.activeProfileId = profile.id
         val keepExpanded = _uiState.value.isDetailedAnalyticsExpanded
         val nextSnapshots = loadSnapshotSummariesFor(profile.id)
         _uiState.update {
             it.copy(
+                authStage = AuthStage.AUTHENTICATED,
                 activeProfile = profile,
                 syncStatus = SyncStatus.Idle,
                 hasLoadedProfileData = false,
                 isApplyingGuidePreset = false,
+                applyProgressLabel = null,
                 configError = null,
                 security = SecurityConfig.EMPTY,
                 privacy = PrivacyConfig.EMPTY,
@@ -335,6 +379,8 @@ class MainViewModel(
                 allowlist = emptyList(),
                 logs = emptyList(),
                 nextCursor = null,
+                logsLoadMoreError = null,
+                logsCapReached = false,
                 logDeviceFilterId = null,
                 logDeviceFilterLabel = null,
                 logReasonFilter = null,
@@ -347,6 +393,7 @@ class MainViewModel(
                 recentBlockedLogs = emptyList(),
                 isLoadingRecentBlocked = false,
                 profileSnapshots = nextSnapshots,
+                androidPrivateDns = privateDnsInspector.inspect(),
             )
         }
         loadAllForActiveProfile()
@@ -490,14 +537,13 @@ class MainViewModel(
                 prefsStore.writeProfileSnapshotsJson(profile.id, null)
                 if (remaining.isEmpty()) {
                     profileSessionId++
-                    debouncer.cancelAll()
-                    pendingBaselines.clear()
+                    logsQueryVersion++
+                    cancelActiveProfileJobs()
                     prefsStore.activeProfileId = null
-                    currentApiKey = null
                     onSuccess()
                     _uiState.update {
                         AppUiState(
-                            authStage = AuthStage.UNAUTHENTICATED,
+                            authStage = AuthStage.NO_PROFILES,
                             authError = if (isEn()) {
                                 "Left shared profile \"${profile.name}\". This account has no remaining profiles."
                             } else {
@@ -562,15 +608,9 @@ class MainViewModel(
 
     fun logout() {
         profileSessionId++
-        debouncer.cancelAll()
-        pendingBaselines.clear()
-        profileLoadJob?.cancel()
-        logsLoadJob?.cancel()
-        loadMoreLogsJob?.cancel()
-        detailedAnalyticsJob?.cancel()
-        reasonDomainsJob?.cancel()
-        dnsTestJob?.cancel()
-        troubleshooterLoadJob?.cancel()
+        logsQueryVersion++
+        cancelActiveProfileJobs()
+        guideSyncJob?.cancel()
         scope.launch {
             keyStore.deleteApiKey()
             prefsStore.activeProfileId = null
@@ -1193,13 +1233,20 @@ class MainViewModel(
         )
     }
 
+    fun refreshAndroidPrivateDns() {
+        val inspected = privateDnsInspector.inspect()
+        _uiState.update { it.copy(androidPrivateDns = inspected) }
+    }
+
     fun checkDnsConnection() {
         dnsTestJob?.cancel()
+        val androidDns = privateDnsInspector.inspect()
         dnsTestJob = scope.launch {
             _uiState.update {
                 it.copy(
                     isTestingDnsConnection = true,
                     dnsConnectionError = null,
+                    androidPrivateDns = androidDns,
                 )
             }
             try {
@@ -1208,6 +1255,7 @@ class MainViewModel(
                     it.copy(
                         isTestingDnsConnection = false,
                         dnsConnectionTest = result,
+                        androidPrivateDns = privateDnsInspector.inspect() ?: androidDns,
                         dnsConnectionError = null,
                     )
                 }
@@ -2640,7 +2688,9 @@ class MainViewModel(
     }
 
     fun updateLogSearchQuery(query: String) {
-        _uiState.update { it.copy(logSearchQuery = query) }
+        logsQueryVersion++
+        loadMoreLogsJob?.cancel()
+        _uiState.update { it.copy(logSearchQuery = query, logsLoadMoreError = null) }
         debouncer.run("logs:search") {
             reloadLogs()
         }
@@ -2810,6 +2860,7 @@ class MainViewModel(
         }
         val profileId = profile.id
         val sessionId = profileSessionId
+        logsQueryVersion++
         logsLoadJob?.cancel()
         loadMoreLogsJob?.cancel()
         detailedAnalyticsJob?.cancel()
@@ -2825,6 +2876,8 @@ class MainViewModel(
                     it.copy(
                         logs = emptyList(),
                         nextCursor = null,
+                        logsLoadMoreError = null,
+                        logsCapReached = false,
                         recentBlockedLogs = emptyList(),
                         analytics = AnalyticsStatusSummary.EMPTY,
                         detailedAnalytics = DetailedAnalytics.EMPTY,
@@ -2860,11 +2913,19 @@ class MainViewModel(
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
         val sessionId = profileSessionId
+        val queryVersion = ++logsQueryVersion
         val locale = apiLocale()
         logsLoadJob?.cancel()
         loadMoreLogsJob?.cancel()
         logsLoadJob = scope.launch {
-            _uiState.update { it.copy(isLoadingLogs = true, isLoadingMoreLogs = false) }
+            _uiState.update {
+                it.copy(
+                    isLoadingLogs = true,
+                    isLoadingMoreLogs = false,
+                    logsLoadMoreError = null,
+                    logsCapReached = false,
+                )
+            }
             try {
                 val state = _uiState.value
                 val page = repository.getLogs(
@@ -2884,13 +2945,17 @@ class MainViewModel(
                     )
                 }.getOrDefault(_uiState.value.analytics)
 
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId) || logsQueryVersion != queryVersion) return@launch
 
+                val deduped = page.entries.distinctBy(::logEntryDedupeKey).take(MAX_LOADED_LOGS)
+                val capped = deduped.size >= MAX_LOADED_LOGS && page.nextCursor != null
                 _uiState.update {
                     it.copy(
                         isLoadingLogs = false,
-                        logs = page.entries,
-                        nextCursor = page.nextCursor,
+                        logs = deduped,
+                        nextCursor = if (capped) null else page.nextCursor,
+                        logsCapReached = capped,
+                        logsLoadMoreError = null,
                         analytics = analytics,
                     )
                 }
@@ -2900,7 +2965,7 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NextDnsException) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId) || logsQueryVersion != queryVersion) return@launch
                 _uiState.update { it.copy(isLoadingLogs = false) }
                 _events.tryEmit(
                     UiEvent.ShowSnackbar(
@@ -2908,7 +2973,7 @@ class MainViewModel(
                     ),
                 )
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId) || logsQueryVersion != queryVersion) return@launch
                 _uiState.update { it.copy(isLoadingLogs = false) }
                 _events.tryEmit(
                     UiEvent.ShowSnackbar(
@@ -2922,14 +2987,15 @@ class MainViewModel(
     fun loadMoreLogs() {
         val state = _uiState.value
         val cursor = state.nextCursor ?: return
-        if (state.isLoadingMoreLogs || state.isLoadingLogs) return
+        if (state.isLoadingMoreLogs || state.isLoadingLogs || state.logsCapReached) return
         val apiKey = currentApiKey ?: return
         val profileId = state.activeProfile?.id ?: return
         val sessionId = profileSessionId
+        val queryVersion = logsQueryVersion
 
         loadMoreLogsJob?.cancel()
         loadMoreLogsJob = scope.launch {
-            _uiState.update { it.copy(isLoadingMoreLogs = true) }
+            _uiState.update { it.copy(isLoadingMoreLogs = true, logsLoadMoreError = null) }
             try {
                 val page = repository.getLogs(
                     apiKey = apiKey,
@@ -2940,34 +3006,44 @@ class MainViewModel(
                     cursor = cursor,
                     locale = apiLocale(),
                 )
-                if (!isCurrentSession(profileId, sessionId)) return@launch
-                _uiState.update {
-                    it.copy(
+                if (!isCurrentSession(profileId, sessionId) || logsQueryVersion != queryVersion) return@launch
+                _uiState.update { current ->
+                    val merged = (current.logs + page.entries).distinctBy(::logEntryDedupeKey)
+                    val capped = merged.size >= MAX_LOADED_LOGS
+                    val bounded = if (capped) merged.take(MAX_LOADED_LOGS) else merged
+                    current.copy(
                         isLoadingMoreLogs = false,
-                        logs = it.logs + page.entries,
-                        nextCursor = page.nextCursor,
+                        logsLoadMoreError = null,
+                        logs = bounded,
+                        nextCursor = if (capped) null else page.nextCursor,
+                        logsCapReached = capped && page.nextCursor != null,
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NextDnsException) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
-                _uiState.update { it.copy(isLoadingMoreLogs = false) }
-                _events.tryEmit(
-                    UiEvent.ShowSnackbar(
-                        if (isEn()) {
-                            "Failed to load next page: ${e.localizedMessage(true)}"
-                        } else {
-                            "Gagal memuat halaman log berikutnya: ${e.userMessage}"
-                        },
-                    ),
-                )
+                if (!isCurrentSession(profileId, sessionId) || logsQueryVersion != queryVersion) return@launch
+                val msg = if (isEn()) {
+                    "Failed to load next page: ${e.localizedMessage(true)}"
+                } else {
+                    "Gagal memuat halaman log berikutnya: ${e.userMessage}"
+                }
+                _uiState.update { it.copy(isLoadingMoreLogs = false, logsLoadMoreError = msg) }
+                _events.tryEmit(UiEvent.ShowSnackbar(msg))
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
-                _uiState.update { it.copy(isLoadingMoreLogs = false) }
+                if (!isCurrentSession(profileId, sessionId) || logsQueryVersion != queryVersion) return@launch
+                val msg = if (isEn()) {
+                    "Failed to load next page. Check your connection."
+                } else {
+                    "Gagal memuat halaman log berikutnya. Periksa koneksi Anda."
+                }
+                _uiState.update { it.copy(isLoadingMoreLogs = false, logsLoadMoreError = msg) }
             }
         }
     }
+
+    private fun logEntryDedupeKey(entry: DnsLogEntry): String =
+        "${entry.timestamp}|${entry.domain}|${entry.status}|${entry.deviceId.orEmpty()}|${entry.protocol.orEmpty()}"
 
     private suspend inline fun <T> runCatchingCancellable(block: () -> T): Result<T> {
         return try {
@@ -3049,8 +3125,13 @@ class MainViewModel(
         )
     }
 
+    fun notifyBackupImportError(message: String) {
+        _events.tryEmit(UiEvent.ShowSnackbar(message))
+    }
+
     fun importProfileBackup(
         rawJson: String,
+        selectedSections: Set<String>? = null,
         onError: (String) -> Unit = {},
         onSuccess: () -> Unit = {},
     ) {
@@ -3064,6 +3145,17 @@ class MainViewModel(
             _events.tryEmit(UiEvent.ShowSnackbar(msg))
             return
         }
+        val effectiveSections = if (selectedSections != null) {
+            parsed.includedSections intersect selectedSections
+        } else {
+            parsed.includedSections
+        }
+        if (effectiveSections.isEmpty()) {
+            val msg = s().importSelectAtLeastOneSection
+            onError(msg)
+            _events.tryEmit(UiEvent.ShowSnackbar(msg))
+            return
+        }
         val srcLabel = parsed.sourceProfileName?.takeIf { it.isNotBlank() }
             ?: parsed.sourceProfileId?.takeIf { it.isNotBlank() }
         val successMsg = if (srcLabel != null) {
@@ -3073,13 +3165,33 @@ class MainViewModel(
         }
         applyFullTargetConfig(
             target = parsed.config,
-            includedSections = parsed.includedSections,
+            includedSections = effectiveSections,
             snapshotLabelId = if (srcLabel != null) "Sebelum impor \"$srcLabel\"" else "Sebelum impor JSON",
             snapshotLabelEn = if (srcLabel != null) "Before import \"$srcLabel\"" else "Before JSON import",
             successMessage = successMsg,
             savedStatusLabel = if (isEn()) "Backup restored" else "Backup dipulihkan",
             onError = onError,
             onSuccess = onSuccess,
+        )
+    }
+
+    fun previewSnapshotDiff(snapshotId: String): ProfileConfigDiffSummary? {
+        val state = _uiState.value
+        val profileId = state.activeProfile?.id ?: return null
+        val record = readSnapshotRecordsFor(profileId).firstOrNull { it.id == snapshotId } ?: return null
+        val parsed = ProfileBackupManager.parseBackupJson(record.backupJson).getOrNull() ?: return null
+        val current = ProfileFullConfig(
+            security = state.security,
+            privacy = state.privacy,
+            parentalControl = state.parentalControl,
+            settings = state.settings,
+            denylist = state.denylist,
+            allowlist = state.allowlist,
+        )
+        return ProfileBackupManager.computeDiffSummary(
+            current = current,
+            target = parsed.config,
+            includedSections = parsed.includedSections,
         )
     }
 
@@ -3110,7 +3222,7 @@ class MainViewModel(
     }
 
     fun deleteSnapshot(snapshotId: String) {
-        val profileId = _uiState.value.activeProfile?.id ?: return
+        val profileId = requireEditableProfile()?.id ?: return
         val remaining = readSnapshotRecordsFor(profileId).filterNot { it.id == snapshotId }
         val serialized = if (remaining.isEmpty()) null else ProfileBackupManager.serializeHistory(remaining)
         prefsStore.writeProfileSnapshotsJson(profileId, serialized)
@@ -3150,6 +3262,20 @@ class MainViewModel(
         return updated.map(ProfileSnapshotRecord::toSummary)
     }
 
+    private suspend fun executeResilientMutation(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: NextDnsException) {
+            val waitSec = e.retryAfterSeconds
+            if (e.isRateLimited && waitSec != null && waitSec in 1L..10L) {
+                delay(waitSec * 1000L)
+                block()
+            } else {
+                throw e
+            }
+        }
+    }
+
     private fun applyFullTargetConfig(
         target: ProfileFullConfig,
         includedSections: Set<String>,
@@ -3183,9 +3309,11 @@ class MainViewModel(
         val hasAllow = "allowlist" in includedSections
 
         val secToggleUpdates = if (hasSec) {
-            target.security.boolToggles.filter { (k, v) ->
-                k !in SecurityConfig.DEPRECATED_NOOP_KEYS && prevSec.boolToggles[k] != v
-            }
+            ProfileBackupManager.computeToggleDiff(
+                current = prevSec.boolToggles,
+                target = target.security.boolToggles,
+                excludedKeys = SecurityConfig.DEPRECATED_NOOP_KEYS,
+            )
         } else {
             emptyMap()
         }
@@ -3195,7 +3323,7 @@ class MainViewModel(
         val tldsToRemove = if (hasSec) (prevTlds - targetTlds).sorted() else emptyList()
 
         val privToggleUpdates = if (hasPriv) {
-            target.privacy.boolToggles.filter { (k, v) -> prevPriv.boolToggles[k] != v }
+            ProfileBackupManager.computeToggleDiff(prevPriv.boolToggles, target.privacy.boolToggles)
         } else {
             emptyMap()
         }
@@ -3205,7 +3333,7 @@ class MainViewModel(
         val nativeToRemove = if (hasPriv) (prevPriv.activeNativeIds - target.privacy.activeNativeIds).sorted() else emptyList()
 
         val parToggleUpdates = if (hasPar) {
-            target.parentalControl.boolToggles.filter { (k, v) -> prevPar.boolToggles[k] != v }
+            ProfileBackupManager.computeToggleDiff(prevPar.boolToggles, target.parentalControl.boolToggles)
         } else {
             emptyMap()
         }
@@ -3235,7 +3363,7 @@ class MainViewModel(
         val shouldPatchRecreation = hasPar && target.parentalControl.recreation != prevPar.recreation
 
         val setToggleUpdates = if (hasSet) {
-            target.settings.boolToggles.filter { (k, v) -> prevSet.boolToggles[k] != v }
+            ProfileBackupManager.computeToggleDiff(prevSet.boolToggles, target.settings.boolToggles)
         } else {
             emptyMap()
         }
@@ -3329,7 +3457,13 @@ class MainViewModel(
         } else {
             prevPriv
         }
-        val nextPar = if (hasPar) target.parentalControl else prevPar
+        val nextPar = if (hasPar) {
+            target.parentalControl.copy(
+                boolToggles = prevPar.boolToggles + parToggleUpdates,
+            )
+        } else {
+            prevPar
+        }
         val nextSet = if (hasSet) {
             SettingsConfig(
                 boolToggles = prevSet.boolToggles + setToggleUpdates,
@@ -3351,86 +3485,224 @@ class MainViewModel(
                 denylist = nextDeny,
                 allowlist = nextAllow,
                 isApplyingGuidePreset = true,
+                applyProgressLabel = if (isEn()) "Preparing changes..." else "Menyiapkan perubahan...",
                 profileSnapshots = updatedSnapshots,
             )
         }
         markSaving()
 
         scope.launch {
+            var completedOps = 0
+            var failedOps = 0
+            var lastErrorMsg: String? = null
+            var rateLimitStopped = false
+
+            suspend fun runStep(op: suspend () -> Unit): Boolean {
+                return try {
+                    executeResilientMutation(op)
+                    completedOps++
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: NextDnsException) {
+                    failedOps++
+                    lastErrorMsg = e.localizedMessage(isEn())
+                    if (e.isRateLimited || e.isUnauthorized) {
+                        rateLimitStopped = true
+                    }
+                    false
+                } catch (_: Exception) {
+                    failedOps++
+                    lastErrorMsg = if (isEn()) "Failed to apply one or more items" else "Gagal menerapkan sebagian item"
+                    false
+                }
+            }
+
+            fun setStep(labelId: String, labelEn: String) {
+                if (isCurrentSession(profileId, sessionId)) {
+                    _uiState.update { it.copy(applyProgressLabel = if (isEn()) labelEn else labelId) }
+                }
+            }
+
             try {
-                if (secToggleUpdates.isNotEmpty()) repository.patchSecurity(apiKey, profileId, secToggleUpdates)
-                for (tld in tldsToAdd) repository.setTldBlocked(apiKey, profileId, tld, true)
-                for (tld in tldsToRemove) repository.setTldBlocked(apiKey, profileId, tld, false)
-
-                if (privToggleUpdates.isNotEmpty()) repository.patchPrivacy(apiKey, profileId, privToggleUpdates)
-                for (id in blToAdd) repository.setBlocklistEnabled(apiKey, profileId, id, true)
-                for (id in blToRemove) repository.setBlocklistEnabled(apiKey, profileId, id, false)
-                for (id in nativeToAdd) repository.setNativeTrackerEnabled(apiKey, profileId, id, true)
-                for (id in nativeToRemove) repository.setNativeTrackerEnabled(apiKey, profileId, id, false)
-
-                if (parToggleUpdates.isNotEmpty()) repository.patchParentalControl(apiKey, profileId, parToggleUpdates)
-                for (cat in catsToEnableOrUpdate) {
-                    repository.setParentalCategory(
-                        apiKey = apiKey,
-                        profileId = profileId,
-                        categoryId = cat,
-                        active = true,
-                        recreation = target.parentalControl.categoryRecreation[cat] == true,
-                    )
-                }
-                for (cat in catsToDisable) repository.setParentalCategory(apiKey, profileId, cat, false)
-                for (svc in svcsToEnableOrUpdate) {
-                    repository.setParentalService(
-                        apiKey = apiKey,
-                        profileId = profileId,
-                        serviceId = svc,
-                        active = true,
-                        recreation = target.parentalControl.serviceRecreation[svc] == true,
-                    )
-                }
-                for (svc in svcsToDisable) repository.setParentalService(apiKey, profileId, svc, false)
-                if (shouldPatchRecreation) repository.patchRecreation(apiKey, profileId, target.parentalControl.recreation)
-
-                for ((k, v) in setToggleUpdates) repository.patchSettingsKey(apiKey, profileId, k, v)
-                if (newLogLocation != null || newLogRetention != null) {
-                    repository.patchLogMetadata(
-                        apiKey = apiKey,
-                        profileId = profileId,
-                        retention = newLogRetention,
-                        location = newLogLocation,
-                    )
-                }
-
-                for (rule in denyToDelete) repository.deleteDomain(apiKey, profileId, DomainListType.DENYLIST, rule.id)
-                for (rule in denyToAdd) {
-                    repository.addDomain(apiKey, profileId, DomainListType.DENYLIST, rule.id)
-                    if (!rule.active) {
-                        repository.patchDomainActive(apiKey, profileId, DomainListType.DENYLIST, rule.id, false)
+                if (secToggleUpdates.isNotEmpty() || tldsToAdd.isNotEmpty() || tldsToRemove.isNotEmpty()) {
+                    setStep("Keamanan (1/5)", "Security (1/5)")
+                    if (secToggleUpdates.isNotEmpty() && !rateLimitStopped) {
+                        runStep { repository.patchSecurity(apiKey, profileId, secToggleUpdates) }
+                    }
+                    for (tld in tldsToAdd) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setTldBlocked(apiKey, profileId, tld, true) }
+                    }
+                    for (tld in tldsToRemove) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setTldBlocked(apiKey, profileId, tld, false) }
                     }
                 }
-                for ((id, active) in denyToPatch) {
-                    repository.patchDomainActive(apiKey, profileId, DomainListType.DENYLIST, id, active)
-                }
 
-                for (rule in allowToDelete) repository.deleteDomain(apiKey, profileId, DomainListType.ALLOWLIST, rule.id)
-                for (rule in allowToAdd) {
-                    repository.addDomain(apiKey, profileId, DomainListType.ALLOWLIST, rule.id)
-                    if (!rule.active) {
-                        repository.patchDomainActive(apiKey, profileId, DomainListType.ALLOWLIST, rule.id, false)
+                if (!rateLimitStopped && (privToggleUpdates.isNotEmpty() || blToAdd.isNotEmpty() || blToRemove.isNotEmpty() || nativeToAdd.isNotEmpty() || nativeToRemove.isNotEmpty())) {
+                    setStep("Privasi & Blocklist (2/5)", "Privacy & Blocklists (2/5)")
+                    if (privToggleUpdates.isNotEmpty()) {
+                        runStep { repository.patchPrivacy(apiKey, profileId, privToggleUpdates) }
+                    }
+                    for (id in blToAdd) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setBlocklistEnabled(apiKey, profileId, id, true) }
+                    }
+                    for (id in blToRemove) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setBlocklistEnabled(apiKey, profileId, id, false) }
+                    }
+                    for (id in nativeToAdd) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setNativeTrackerEnabled(apiKey, profileId, id, true) }
+                    }
+                    for (id in nativeToRemove) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setNativeTrackerEnabled(apiKey, profileId, id, false) }
                     }
                 }
-                for ((id, active) in allowToPatch) {
-                    repository.patchDomainActive(apiKey, profileId, DomainListType.ALLOWLIST, id, active)
+
+                if (!rateLimitStopped && (parToggleUpdates.isNotEmpty() || catsToEnableOrUpdate.isNotEmpty() || catsToDisable.isNotEmpty() || svcsToEnableOrUpdate.isNotEmpty() || svcsToDisable.isNotEmpty() || shouldPatchRecreation)) {
+                    setStep("Kontrol Orang Tua (3/5)", "Parental Control (3/5)")
+                    if (parToggleUpdates.isNotEmpty()) {
+                        runStep { repository.patchParentalControl(apiKey, profileId, parToggleUpdates) }
+                    }
+                    for (cat in catsToEnableOrUpdate) {
+                        if (rateLimitStopped) break
+                        runStep {
+                            repository.setParentalCategory(
+                                apiKey = apiKey,
+                                profileId = profileId,
+                                categoryId = cat,
+                                active = true,
+                                recreation = target.parentalControl.categoryRecreation[cat] == true,
+                            )
+                        }
+                    }
+                    for (cat in catsToDisable) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setParentalCategory(apiKey, profileId, cat, false) }
+                    }
+                    for (svc in svcsToEnableOrUpdate) {
+                        if (rateLimitStopped) break
+                        runStep {
+                            repository.setParentalService(
+                                apiKey = apiKey,
+                                profileId = profileId,
+                                serviceId = svc,
+                                active = true,
+                                recreation = target.parentalControl.serviceRecreation[svc] == true,
+                            )
+                        }
+                    }
+                    for (svc in svcsToDisable) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setParentalService(apiKey, profileId, svc, false) }
+                    }
+                    if (!rateLimitStopped && shouldPatchRecreation) {
+                        runStep { repository.patchRecreation(apiKey, profileId, target.parentalControl.recreation) }
+                    }
+                }
+
+                if (!rateLimitStopped && (setToggleUpdates.isNotEmpty() || newLogLocation != null || newLogRetention != null)) {
+                    setStep("Setelan & Log (4/5)", "Settings & Logs (4/5)")
+                    for ((k, v) in setToggleUpdates) {
+                        if (rateLimitStopped) break
+                        runStep { repository.patchSettingsKey(apiKey, profileId, k, v) }
+                    }
+                    if (!rateLimitStopped && (newLogLocation != null || newLogRetention != null)) {
+                        runStep {
+                            repository.patchLogMetadata(
+                                apiKey = apiKey,
+                                profileId = profileId,
+                                retention = newLogRetention,
+                                location = newLogLocation,
+                            )
+                        }
+                    }
+                }
+
+                if (!rateLimitStopped && (denyToDelete.isNotEmpty() || denyToAdd.isNotEmpty() || denyToPatch.isNotEmpty() || allowToDelete.isNotEmpty() || allowToAdd.isNotEmpty() || allowToPatch.isNotEmpty())) {
+                    setStep("Denylist & Allowlist (5/5)", "Denylist & Allowlist (5/5)")
+                    for (rule in denyToDelete) {
+                        if (rateLimitStopped) break
+                        runStep { repository.deleteDomain(apiKey, profileId, DomainListType.DENYLIST, rule.id) }
+                    }
+                    for (rule in denyToAdd) {
+                        if (rateLimitStopped) break
+                        runStep {
+                            repository.addDomain(apiKey, profileId, DomainListType.DENYLIST, rule.id)
+                            if (!rule.active) {
+                                repository.patchDomainActive(apiKey, profileId, DomainListType.DENYLIST, rule.id, false)
+                            }
+                        }
+                    }
+                    for ((id, active) in denyToPatch) {
+                        if (rateLimitStopped) break
+                        runStep { repository.patchDomainActive(apiKey, profileId, DomainListType.DENYLIST, id, active) }
+                    }
+
+                    for (rule in allowToDelete) {
+                        if (rateLimitStopped) break
+                        runStep { repository.deleteDomain(apiKey, profileId, DomainListType.ALLOWLIST, rule.id) }
+                    }
+                    for (rule in allowToAdd) {
+                        if (rateLimitStopped) break
+                        runStep {
+                            repository.addDomain(apiKey, profileId, DomainListType.ALLOWLIST, rule.id)
+                            if (!rule.active) {
+                                repository.patchDomainActive(apiKey, profileId, DomainListType.ALLOWLIST, rule.id, false)
+                            }
+                        }
+                    }
+                    for ((id, active) in allowToPatch) {
+                        if (rateLimitStopped) break
+                        runStep { repository.patchDomainActive(apiKey, profileId, DomainListType.ALLOWLIST, id, active) }
+                    }
                 }
 
                 if (!isCurrentSession(profileId, sessionId)) return@launch
-                _uiState.update { it.copy(isApplyingGuidePreset = false) }
-                markSaved(savedStatusLabel)
-                onSuccess()
-                _events.tryEmit(UiEvent.ShowSnackbar(successMessage))
+
+                if (failedOps == 0) {
+                    _uiState.update { it.copy(isApplyingGuidePreset = false, applyProgressLabel = null) }
+                    markSaved(savedStatusLabel)
+                    onSuccess()
+                    _events.tryEmit(UiEvent.ShowSnackbar(successMessage))
+                } else {
+                    _uiState.update { it.copy(isApplyingGuidePreset = false, applyProgressLabel = null) }
+                    markError()
+                    val summaryMsg = if (completedOps > 0) {
+                        if (isEn()) {
+                            "Partially applied ($completedOps succeeded, $failedOps failed). ${lastErrorMsg.orEmpty()}".trim()
+                        } else {
+                            "Sebagian diterapkan ($completedOps berhasil, $failedOps gagal). ${lastErrorMsg.orEmpty()}".trim()
+                        }
+                    } else {
+                        lastErrorMsg ?: if (isEn()) "Failed to restore configuration" else "Gagal memulihkan konfigurasi"
+                    }
+                    onError(summaryMsg)
+                    loadAllForActiveProfile()
+                    _events.tryEmit(
+                        UiEvent.ShowSnackbar(
+                            message = summaryMsg,
+                            actionLabel = s().retryAction,
+                            onAction = {
+                                applyFullTargetConfig(
+                                    target = target,
+                                    includedSections = includedSections,
+                                    snapshotLabelId = null,
+                                    snapshotLabelEn = null,
+                                    successMessage = successMessage,
+                                    savedStatusLabel = savedStatusLabel,
+                                )
+                            },
+                        ),
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: NextDnsException) {
+            } catch (e: Exception) {
                 if (!isCurrentSession(profileId, sessionId)) return@launch
                 _uiState.update {
                     it.copy(
@@ -3441,28 +3713,12 @@ class MainViewModel(
                         denylist = prevDeny,
                         allowlist = prevAllow,
                         isApplyingGuidePreset = false,
+                        applyProgressLabel = null,
                     )
                 }
                 markError()
-                val msg = e.localizedMessage(isEn())
-                onError(msg)
-                _events.tryEmit(UiEvent.ShowSnackbar(msg))
-                loadAllForActiveProfile()
-            } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
-                _uiState.update {
-                    it.copy(
-                        security = prevSec,
-                        privacy = prevPriv,
-                        parentalControl = prevPar,
-                        settings = prevSet,
-                        denylist = prevDeny,
-                        allowlist = prevAllow,
-                        isApplyingGuidePreset = false,
-                    )
-                }
-                markError()
-                val msg = if (isEn()) "Failed to restore configuration" else "Gagal memulihkan konfigurasi"
+                val msg = (e as? NextDnsException)?.localizedMessage(isEn())
+                    ?: if (isEn()) "Failed to restore configuration" else "Gagal memulihkan konfigurasi"
                 onError(msg)
                 _events.tryEmit(UiEvent.ShowSnackbar(msg))
                 loadAllForActiveProfile()
@@ -3581,7 +3837,12 @@ class MainViewModel(
                 prefsStore = prefsStore,
                 catalog = catalog,
                 guideRepository = guideRepository,
+                privateDnsInspector = AndroidConnectivityPrivateDnsInspector(appContext),
             ) as T
         }
+    }
+
+    companion object {
+        const val MAX_LOADED_LOGS = 2_000
     }
 }

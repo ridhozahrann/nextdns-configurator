@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
 import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotSummary
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.formatRelativeSyncTime
@@ -48,6 +50,7 @@ fun RollbackSnapshotsSheet(
     snapshots: List<ProfileSnapshotSummary>,
     canEdit: Boolean,
     isBusy: Boolean,
+    onPreviewSnapshotDiff: (snapshotId: String) -> ProfileConfigDiffSummary? = { null },
     onRestoreSnapshot: (snapshotId: String, onDone: () -> Unit) -> Unit,
     onDeleteSnapshot: (snapshotId: String) -> Unit,
     onDismiss: () -> Unit,
@@ -126,9 +129,9 @@ fun RollbackSnapshotsSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                                    .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Column(
                                     modifier = Modifier.weight(1f),
@@ -156,17 +159,18 @@ fun RollbackSnapshotsSheet(
                                         style = MaterialTheme.typography.labelMedium,
                                     )
                                 }
-                                IconButton(
-                                    onClick = { onDeleteSnapshot(snapshot.id) },
-                                    enabled = !isBusy,
-                                    modifier = Modifier.size(36.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = strings.delete,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                if (canEdit) {
+                                    IconButton(
+                                        onClick = { onDeleteSnapshot(snapshot.id) },
+                                        enabled = !isBusy,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = strings.delete,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
                             }
                             if (idx < snapshots.lastIndex) {
@@ -182,11 +186,94 @@ fun RollbackSnapshotsSheet(
     }
 
     confirmingSnapshot?.let { target ->
+        val diff = remember(target.id) { onPreviewSnapshotDiff(target.id) }
+        val diffLines = remember(diff, isEnglish) {
+            if (diff == null) {
+                emptyList()
+            } else {
+                buildList {
+                    val secTotal = diff.securityToggleChanges + diff.tldAdds + diff.tldRemoves
+                    if (secTotal > 0) {
+                        add(
+                            if (isEnglish) {
+                                "Security: ${diff.securityToggleChanges} toggles, +${diff.tldAdds}/-${diff.tldRemoves} TLDs"
+                            } else {
+                                "Keamanan: ${diff.securityToggleChanges} toggle, +${diff.tldAdds}/-${diff.tldRemoves} TLD"
+                            },
+                        )
+                    }
+                    val privTotal = diff.privacyToggleChanges + diff.blocklistAdds + diff.blocklistRemoves + diff.nativeAdds + diff.nativeRemoves
+                    if (privTotal > 0) {
+                        add(
+                            if (isEnglish) {
+                                "Privacy: ${diff.privacyToggleChanges} toggles, +${diff.blocklistAdds}/-${diff.blocklistRemoves} blocklists"
+                            } else {
+                                "Privasi: ${diff.privacyToggleChanges} toggle, +${diff.blocklistAdds}/-${diff.blocklistRemoves} blocklist"
+                            },
+                        )
+                    }
+                    if (diff.parentalChanges > 0) {
+                        add(
+                            if (isEnglish) "Parental Control: ${diff.parentalChanges} changes" else "Kontrol Orang Tua: ${diff.parentalChanges} perubahan",
+                        )
+                    }
+                    if (diff.settingsChanges > 0) {
+                        add(
+                            if (isEnglish) "Settings & Logs: ${diff.settingsChanges} changes" else "Setelan & Log: ${diff.settingsChanges} perubahan",
+                        )
+                    }
+                    val denyTotal = diff.denylistAdds + diff.denylistRemoves + diff.denylistToggles
+                    if (denyTotal > 0) {
+                        add("Denylist: +${diff.denylistAdds} / -${diff.denylistRemoves} / ~${diff.denylistToggles}")
+                    }
+                    val allowTotal = diff.allowlistAdds + diff.allowlistRemoves + diff.allowlistToggles
+                    if (allowTotal > 0) {
+                        add("Allowlist: +${diff.allowlistAdds} / -${diff.allowlistRemoves} / ~${diff.allowlistToggles}")
+                    }
+                }
+            }
+        }
+
         AlertDialog(
             onDismissRequest = { confirmingSnapshot = null },
             title = { Text(strings.rollbackConfirmTitle) },
             text = {
-                Text("${strings.rollbackConfirmMessagePrefix} \"${target.localizedLabel(isEnglish)}\"?")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("${strings.rollbackConfirmMessagePrefix} \"${target.localizedLabel(isEnglish)}\"?")
+                    if (diff != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = strings.rollbackDiffHeader,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                if (diffLines.isEmpty()) {
+                                    Text(
+                                        text = strings.rollbackDiffNoChanges,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    diffLines.forEach { line ->
+                                        Text(
+                                            text = "• $line",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(

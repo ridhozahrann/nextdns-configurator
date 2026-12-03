@@ -60,6 +60,8 @@ import androidx.compose.ui.graphics.Color
 import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
+import id.ridhozahrann.nextdns.core.util.hasLeadingWildcard
+import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
 import id.ridhozahrann.nextdns.core.util.validateDomain
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.model.DomainListType
@@ -495,6 +497,46 @@ private fun AddDomainDialog(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                val normalizedPreview = remember(rawInput) { normalizeDomainInput(rawInput) }
+                val isWildcardInput = remember(rawInput) { hasLeadingWildcard(rawInput) }
+                if (isWildcardInput && normalizedPreview.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = String.format(
+                                    java.util.Locale.ROOT,
+                                    strings.wildcardStrippedHintFormat,
+                                    normalizedPreview,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                } else if (normalizedPreview.isNotEmpty() &&
+                    rawInput.trim().lowercase(java.util.Locale.ROOT) != normalizedPreview
+                ) {
+                    Text(
+                        text = "${strings.normalizedPreviewPrefix} $normalizedPreview",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (safetyHint != null) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),

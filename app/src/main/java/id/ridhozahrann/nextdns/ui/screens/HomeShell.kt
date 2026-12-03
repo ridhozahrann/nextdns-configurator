@@ -321,6 +321,7 @@ fun HomeShell(
                                 }
                                 selectedTab = HomeTab.LOGS
                             },
+                            onPreviewSnapshotDiff = viewModel::previewSnapshotDiff,
                             onRestoreSnapshot = { id, onDone ->
                                 viewModel.rollbackToSnapshot(id, onSuccess = onDone)
                             },
@@ -395,7 +396,9 @@ fun HomeShell(
                             onClearLogs = viewModel::clearProfileLogs,
                             onExportBackupJson = viewModel::exportActiveProfileBackupJson,
                             onBackupExportResult = viewModel::notifyBackupExportResult,
+                            onBackupImportError = viewModel::notifyBackupImportError,
                             onImportBackupJson = viewModel::importProfileBackup,
+                            onPreviewSnapshotDiff = viewModel::previewSnapshotDiff,
                             onRestoreSnapshot = { id, onDone ->
                                 viewModel.rollbackToSnapshot(id, onSuccess = onDone)
                             },

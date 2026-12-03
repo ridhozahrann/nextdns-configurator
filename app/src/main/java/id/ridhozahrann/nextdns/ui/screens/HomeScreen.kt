@@ -183,6 +183,7 @@ fun HomeScreen(
     onCheckDnsConnection: () -> Unit = {},
     onApplyHealthFix: (HealthFixAction) -> Unit = {},
     onOpenLogs: (blockedOnly: Boolean) -> Unit = {},
+    onPreviewSnapshotDiff: (snapshotId: String) -> id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary? = { null },
     onRestoreSnapshot: (snapshotId: String, onDone: () -> Unit) -> Unit = { _, _ -> },
     onDeleteSnapshot: (snapshotId: String) -> Unit = {},
 ) {
@@ -441,6 +442,7 @@ fun HomeScreen(
             snapshots = state.profileSnapshots,
             canEdit = canEdit,
             isBusy = state.isApplyingGuidePreset,
+            onPreviewSnapshotDiff = onPreviewSnapshotDiff,
             onRestoreSnapshot = onRestoreSnapshot,
             onDeleteSnapshot = onDeleteSnapshot,
             onDismiss = { showRollbackSheet = false },
@@ -834,7 +836,7 @@ private fun ProtectionLevelSection(
                                 strokeWidth = 2.dp,
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text(strings.applyingPreset)
+                            Text(state.applyProgressLabel ?: strings.applyingPreset)
                         }
                     }
 
@@ -876,7 +878,7 @@ private fun ProtectionLevelSection(
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                 ) {
                                     Text(
-                                        text = String.format(strings.cleanExtraItemsFormat, extraListCount),
+                                        text = String.format(java.util.Locale.ROOT, strings.cleanExtraItemsFormat, extraListCount),
                                         style = MaterialTheme.typography.labelMedium,
                                     )
                                 }

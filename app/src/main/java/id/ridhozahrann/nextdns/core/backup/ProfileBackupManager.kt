@@ -52,6 +52,32 @@ data class ProfileSnapshotSummary(
     fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else labelId
 }
 
+data class ProfileConfigDiffSummary(
+    val securityToggleChanges: Int = 0,
+    val tldAdds: Int = 0,
+    val tldRemoves: Int = 0,
+    val privacyToggleChanges: Int = 0,
+    val blocklistAdds: Int = 0,
+    val blocklistRemoves: Int = 0,
+    val nativeAdds: Int = 0,
+    val nativeRemoves: Int = 0,
+    val parentalChanges: Int = 0,
+    val settingsChanges: Int = 0,
+    val denylistAdds: Int = 0,
+    val denylistRemoves: Int = 0,
+    val denylistToggles: Int = 0,
+    val allowlistAdds: Int = 0,
+    val allowlistRemoves: Int = 0,
+    val allowlistToggles: Int = 0,
+) {
+    val totalChanges: Int
+        get() = securityToggleChanges + tldAdds + tldRemoves +
+            privacyToggleChanges + blocklistAdds + blocklistRemoves + nativeAdds + nativeRemoves +
+            parentalChanges + settingsChanges +
+            denylistAdds + denylistRemoves + denylistToggles +
+            allowlistAdds + allowlistRemoves + allowlistToggles
+}
+
 /**
  * Pure-Kotlin JSON backup serializer and local snapshot history store for NextDNS profiles.
  * Reuses the exact NextDNS JSON schema so exported files are both human-inspectable and
@@ -61,6 +87,7 @@ object ProfileBackupManager {
     const val FORMAT_ID = "nextdns-configurator-backup"
     const val FORMAT_VERSION = 1
     const val MAX_SNAPSHOTS_PER_PROFILE = 5
+    const val MAX_BACKUP_BYTES = 2 * 1024 * 1024 // 2 MB cap for safe import I/O
 
     private val prettyJson = Json {
         prettyPrint = true
@@ -139,6 +166,122 @@ object ProfileBackupManager {
             compactJson.decodeFromString<List<ProfileSnapshotRecord>>(raw)
                 .take(MAX_SNAPSHOTS_PER_PROFILE)
         }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Computes boolean toggle updates across the union of [current] and [target] keys.
+     * Any key currently `true` in [current] that is absent from [target] is explicitly reverted to `false`
+     * so restoring an older backup/snapshot does not leave newly enabled toggles stuck ON.
+     */
+    fun computeToggleDiff(
+        current: Map<String, Boolean>,
+        target: Map<String, Boolean>,
+        excludedKeys: Set<String> = emptySet(),
+    ): Map<String, Boolean> {
+        val updates = linkedMapOf<String, Boolean>()
+        val allKeys = (current.keys + target.keys) - excludedKeys
+        for (key in allKeys) {
+            val prevVal = current[key]
+            val targetVal = target[key]
+            if (targetVal != null) {
+                if (prevVal != targetVal) {
+                    updates[key] = targetVal
+                }
+            } else if (prevVal == true) {
+                updates[key] = false
+            }
+        }
+        return updates
+    }
+
+    fun computeDiffSummary(
+        current: ProfileFullConfig,
+        target: ProfileFullConfig,
+        includedSections: Set<String>,
+    ): ProfileConfigDiffSummary {
+        val hasSec = "security" in includedSections
+        val hasPriv = "privacy" in includedSections
+        val hasPar = "parentalControl" in includedSections
+        val hasSet = "settings" in includedSections
+        val hasDeny = "denylist" in includedSections
+        val hasAllow = "allowlist" in includedSections
+
+        val secToggleChanges = if (hasSec) {
+            computeToggleDiff(
+                current = current.security.boolToggles,
+                target = target.security.boolToggles,
+                excludedKeys = SecurityConfig.DEPRECATED_NOOP_KEYS,
+            ).size
+        } else 0
+        val prevTlds = current.security.normalizedTldSet()
+        val targetTlds = target.security.normalizedTldSet()
+
+        val privToggleChanges = if (hasPriv) {
+            computeToggleDiff(current.privacy.boolToggles, target.privacy.boolToggles).size
+        } else 0
+
+        val parChanges = if (hasPar) {
+            val toggles = computeToggleDiff(current.parentalControl.boolToggles, target.parentalControl.boolToggles).size
+            val prevCats = current.parentalControl.categories.filterValues { it }.keys
+            val targetCats = target.parentalControl.categories.filterValues { it }.keys
+            val catDiff = targetCats.count { id ->
+                id !in prevCats ||
+                    (target.parentalControl.categoryRecreation[id] == true) != (current.parentalControl.categoryRecreation[id] == true)
+            } + (prevCats - targetCats).size
+            val prevSvcs = current.parentalControl.services.filterValues { it }.keys
+            val targetSvcs = target.parentalControl.services.filterValues { it }.keys
+            val svcDiff = targetSvcs.count { id ->
+                id !in prevSvcs ||
+                    (target.parentalControl.serviceRecreation[id] == true) != (current.parentalControl.serviceRecreation[id] == true)
+            } + (prevSvcs - targetSvcs).size
+            val recDiff = if (target.parentalControl.recreation != current.parentalControl.recreation) 1 else 0
+            toggles + catDiff + svcDiff + recDiff
+        } else 0
+
+        val setChanges = if (hasSet) {
+            val toggles = computeToggleDiff(current.settings.boolToggles, target.settings.boolToggles).size
+            val locDiff = if (target.settings.logLocation != null &&
+                !target.settings.logLocation.equals(current.settings.logLocation, ignoreCase = true)
+            ) 1 else 0
+            val retDiff = if (target.settings.logRetention != null &&
+                target.settings.logRetention != current.settings.logRetention
+            ) 1 else 0
+            toggles + locDiff + retDiff
+        } else 0
+
+        val prevDenyByLower = current.denylist.associateBy { it.id.lowercase() }
+        val targetDenyByLower = target.denylist.associateBy { it.id.lowercase() }
+        val prevAllowByLower = current.allowlist.associateBy { it.id.lowercase() }
+        val targetAllowByLower = target.allowlist.associateBy { it.id.lowercase() }
+
+        return ProfileConfigDiffSummary(
+            securityToggleChanges = secToggleChanges,
+            tldAdds = if (hasSec) (targetTlds - prevTlds).size else 0,
+            tldRemoves = if (hasSec) (prevTlds - targetTlds).size else 0,
+            privacyToggleChanges = privToggleChanges,
+            blocklistAdds = if (hasPriv) (target.privacy.activeBlocklistIds - current.privacy.activeBlocklistIds).size else 0,
+            blocklistRemoves = if (hasPriv) (current.privacy.activeBlocklistIds - target.privacy.activeBlocklistIds).size else 0,
+            nativeAdds = if (hasPriv) (target.privacy.activeNativeIds - current.privacy.activeNativeIds).size else 0,
+            nativeRemoves = if (hasPriv) (current.privacy.activeNativeIds - target.privacy.activeNativeIds).size else 0,
+            parentalChanges = parChanges,
+            settingsChanges = setChanges,
+            denylistAdds = if (hasDeny) target.denylist.count { it.id.lowercase() !in prevDenyByLower } else 0,
+            denylistRemoves = if (hasDeny) current.denylist.count { it.id.lowercase() !in targetDenyByLower } else 0,
+            denylistToggles = if (hasDeny) {
+                target.denylist.count { t ->
+                    val p = prevDenyByLower[t.id.lowercase()]
+                    p != null && p.active != t.active
+                }
+            } else 0,
+            allowlistAdds = if (hasAllow) target.allowlist.count { it.id.lowercase() !in prevAllowByLower } else 0,
+            allowlistRemoves = if (hasAllow) current.allowlist.count { it.id.lowercase() !in targetAllowByLower } else 0,
+            allowlistToggles = if (hasAllow) {
+                target.allowlist.count { t ->
+                    val p = prevAllowByLower[t.id.lowercase()]
+                    p != null && p.active != t.active
+                }
+            } else 0,
+        )
     }
 
     private fun buildSecurityJson(sec: SecurityConfig): JsonObject = buildJsonObject {

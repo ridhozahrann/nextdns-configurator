@@ -1,9 +1,13 @@
 package id.ridhozahrann.nextdns
 
 import id.ridhozahrann.nextdns.core.errors.NextDnsException
+import id.ridhozahrann.nextdns.core.storage.ApiKeyReadResult
+import id.ridhozahrann.nextdns.core.storage.ApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.InMemoryApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.InMemoryPreferencesStore
+import id.ridhozahrann.nextdns.core.util.AndroidPrivateDnsStatus
+import id.ridhozahrann.nextdns.core.util.PrivateDnsInspector
 import id.ridhozahrann.nextdns.data.api.NextDnsRepository
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.GuideSyncResult
@@ -12,6 +16,7 @@ import id.ridhozahrann.nextdns.data.guide.YokoffingGuideRepository
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.guide.YokoffingToggleItem
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
+import id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
@@ -1058,8 +1063,14 @@ class MainViewModelTest {
         vm.deleteProfile(sharedProfile)
         advanceUntilIdle()
         assertEquals(listOf("shared1"), repo.deletedProfileIds)
-        assertEquals(AuthStage.UNAUTHENTICATED, vm.uiState.value.authStage)
+        assertEquals(AuthStage.NO_PROFILES, vm.uiState.value.authStage)
         assertTrue(vm.uiState.value.profiles.isEmpty())
+
+        // User can immediately create a new profile from NO_PROFILES without re-entering API key
+        vm.createProfile("Fresh Profile")
+        advanceUntilIdle()
+        assertEquals(AuthStage.AUTHENTICATED, vm.uiState.value.authStage)
+        assertEquals("Fresh Profile", vm.uiState.value.activeProfile?.name)
 
         vm.dispose()
     }
@@ -1116,6 +1127,9 @@ class MainViewModelTest {
         assertEquals(1, vm.uiState.value.profileSnapshots.size)
 
         val snapId = vm.uiState.value.profileSnapshots.first().id
+        val diff = vm.previewSnapshotDiff(snapId)
+        assertTrue((diff?.totalChanges ?: 0) > 0)
+
         vm.rollbackToSnapshot(snapId)
         advanceUntilIdle()
 
@@ -1127,16 +1141,17 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `export and importProfileBackup restores configuration and blocks Viewer`() = runTest {
+    fun `export and importProfileBackup restores selected sections and blocks Viewer from import or deleteSnapshot`() = runTest {
         val repo = FakeRepository().apply {
             initialPrivacy = PrivacyConfig(activeBlocklistIds = setOf("hagezi-multi-normal"))
             initialSettings = SettingsConfig(logRetention = 86400, logLocation = "ch")
             initialDenylist = listOf(DomainRule("bad.test", active = true))
         }
+        val prefs = InMemoryPreferencesStore()
         val vm = MainViewModel(
             repository = repo,
             keyStore = InMemoryApiKeyStore("valid-key"),
-            prefsStore = InMemoryPreferencesStore(),
+            prefsStore = prefs,
             catalog = FeatureCatalog.EMPTY,
             debounceMillis = 50L,
             dispatcher = testDispatcher,
@@ -1145,32 +1160,226 @@ class MainViewModelTest {
         advanceUntilIdle()
         val exportedJson = vm.exportActiveProfileBackupJson()!!
 
-        // Mutate profile state locally via guide/domain actions, then restore from backup JSON
+        // Mutate profile state, then selectively restore ONLY settings (leaving denylist untouched)
         vm.addDomain(DomainListType.DENYLIST, "extra.test")
         vm.updateLogLocation("eu")
         advanceUntilIdle()
         assertEquals("eu", vm.uiState.value.settings.logLocation)
 
-        vm.importProfileBackup(exportedJson)
+        vm.importProfileBackup(exportedJson, selectedSections = setOf("settings"))
         advanceUntilIdle()
         assertEquals("ch", vm.uiState.value.settings.logLocation)
-        assertEquals(listOf(DomainRule("bad.test", active = true)), vm.uiState.value.denylist)
+        assertTrue(vm.uiState.value.denylist.any { it.id == "extra.test" })
         assertTrue(vm.uiState.value.profileSnapshots.isNotEmpty())
 
-        // Viewer role cannot import backup
-        val viewerProfile = NextDnsProfile(id = "v1", name = "Viewer", role = ProfileRole.VIEWER)
+        // Restore full backup including denylist
+        vm.importProfileBackup(exportedJson)
+        advanceUntilIdle()
+        assertEquals(listOf(DomainRule("bad.test", active = true)), vm.uiState.value.denylist)
+
+        // Viewer role cannot import backup or delete local snapshots
+        val viewerProfile = NextDnsProfile(id = "prof1", name = "Viewer", role = ProfileRole.VIEWER)
+        val snapBefore = vm.uiState.value.profileSnapshots
         repo.profiles = listOf(viewerProfile)
-        vm.selectProfile(viewerProfile)
+        val vmViewer = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 50L,
+            dispatcher = testDispatcher,
+        )
         advanceUntilIdle()
         var viewerErr: String? = null
-        vm.importProfileBackup(exportedJson, onError = { viewerErr = it })
+        vmViewer.importProfileBackup(exportedJson, onError = { viewerErr = it })
         advanceUntilIdle()
         assertTrue(!viewerErr.isNullOrBlank())
+
+        vmViewer.deleteSnapshot(snapBefore.first().id)
+        advanceUntilIdle()
+        assertEquals(snapBefore.size, vmViewer.uiState.value.profileSnapshots.size)
+
+        vm.dispose()
+        vmViewer.dispose()
+    }
+
+    @Test
+    fun `restoreSession surfaces clear authError when keystore reports corruption or transient failure`() = runTest {
+        val corruptedStore = object : ApiKeyStore {
+            override suspend fun readApiKey(): String? = null
+            override suspend fun readApiKeyDetailed(): ApiKeyReadResult = ApiKeyReadResult.CorruptedOrReset
+            override suspend fun writeApiKey(apiKey: String) {}
+            override suspend fun deleteApiKey() {}
+        }
+        val vmCorrupted = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = corruptedStore,
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertEquals(AuthStage.UNAUTHENTICATED, vmCorrupted.uiState.value.authStage)
+        assertTrue(!vmCorrupted.uiState.value.authError.isNullOrBlank())
+        vmCorrupted.dispose()
+
+        val transientStore = object : ApiKeyStore {
+            override suspend fun readApiKey(): String? = null
+            override suspend fun readApiKeyDetailed(): ApiKeyReadResult = ApiKeyReadResult.TransientError
+            override suspend fun writeApiKey(apiKey: String) {}
+            override suspend fun deleteApiKey() {}
+        }
+        val vmTransient = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = transientStore,
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertEquals(AuthStage.UNAUTHENTICATED, vmTransient.uiState.value.authStage)
+        assertTrue(!vmTransient.uiState.value.authError.isNullOrBlank())
+        vmTransient.dispose()
+    }
+
+    @Test
+    fun `checkDnsConnection captures Android Private DNS inspector state alongside test endpoint`() = runTest {
+        val repo = FakeRepository()
+        val inspector = object : PrivateDnsInspector {
+            override fun inspect() = AndroidPrivateDnsStatus(
+                isSupported = true,
+                isPrivateDnsActive = true,
+                serverHostname = "Pixel--9-other99.dns.nextdns.io",
+            )
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            privateDnsInspector = inspector,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        vm.checkDnsConnection()
+        advanceUntilIdle()
+
+        val androidDns = vm.uiState.value.androidPrivateDns!!
+        assertEquals("other99", androidDns.extractedProfileId)
+        assertTrue(androidDns.isDifferentNextDnsProfile("prof1"))
+        vm.dispose()
+    }
+
+    @Test
+    fun `loadMoreLogs deduplicates overlapping entries and surfaces inline retry error on failure`() = runTest {
+        val e1 = DnsLogEntry(timestamp = "2026-12-03T10:00:00Z", domain = "a.example.com", status = "blocked")
+        val e2 = DnsLogEntry(timestamp = "2026-12-03T09:59:00Z", domain = "b.example.com", status = "default")
+        val e3 = DnsLogEntry(timestamp = "2026-12-03T09:58:00Z", domain = "c.example.com", status = "default")
+        var failCursor: String? = null
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String,
+                profileId: String,
+                status: String?,
+                search: String?,
+                device: String?,
+                cursor: String?,
+                limit: Int,
+                locale: String?,
+            ): LogsPage {
+                if (cursor != null && cursor == failCursor) {
+                    throw NextDnsException.fromResponse(503, null)
+                }
+                return when (cursor) {
+                    null -> LogsPage(entries = listOf(e1, e2), nextCursor = "cur_2")
+                    "cur_2" -> LogsPage(entries = listOf(e2, e3), nextCursor = "cur_3")
+                    else -> LogsPage(entries = emptyList(), nextCursor = null)
+                }
+            }
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.logs.size)
+
+        vm.loadMoreLogs()
+        advanceUntilIdle()
+        // e2 was duplicated across pages and must be deduplicated
+        assertEquals(listOf("a.example.com", "b.example.com", "c.example.com"), vm.uiState.value.logs.map { it.domain })
+        assertEquals("cur_3", vm.uiState.value.nextCursor)
+
+        // Next page fails -> logsLoadMoreError is populated while nextCursor stays retryable
+        failCursor = "cur_3"
+        vm.loadMoreLogs()
+        advanceUntilIdle()
+        assertTrue(!vm.uiState.value.logsLoadMoreError.isNullOrBlank())
+        assertEquals("cur_3", vm.uiState.value.nextCursor)
 
         vm.dispose()
     }
 
-    private class FakeRepository : NextDnsRepository {
+    @Test
+    fun `importProfileBackup surfaces actionable Retry snackbar on mid-batch 429 rate limit`() = runTest {
+        var shouldFailSecondDomain = true
+        val addedDomains = mutableListOf<String>()
+        val repo = object : FakeRepository() {
+            override suspend fun addDomain(
+                apiKey: String,
+                profileId: String,
+                type: DomainListType,
+                domain: String,
+            ) {
+                if (domain == "second.test" && shouldFailSecondDomain) {
+                    throw NextDnsException.fromResponse(429, null, retryAfterSeconds = 30L)
+                }
+                addedDomains.add(domain)
+                initialDenylist = (initialDenylist + DomainRule(domain, active = true)).distinctBy { it.id }
+            }
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        val events = mutableListOf<UiEvent>()
+        val job = launch { vm.events.collect { events.add(it) } }
+        advanceUntilIdle()
+
+        val backupJson = """
+            {
+              "version": 1,
+              "denylist": [
+                {"id": "first.test", "active": true},
+                {"id": "second.test", "active": true}
+              ]
+            }
+        """.trimIndent()
+
+        vm.importProfileBackup(backupJson)
+        advanceUntilIdle()
+
+        assertEquals(listOf("first.test"), addedDomains)
+        val retryEvent = events.filterIsInstance<UiEvent.ShowSnackbar>().lastOrNull { it.onAction != null }
+        assertTrue(retryEvent != null)
+
+        // Invoking the Retry action completes only the remaining failed domain
+        shouldFailSecondDomain = false
+        retryEvent!!.onAction!!.invoke()
+        advanceUntilIdle()
+        assertEquals(listOf("first.test", "second.test"), addedDomains)
+
+        job.cancel()
+        vm.dispose()
+    }
+
+    private open class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var initialPrivacy = PrivacyConfig.EMPTY
         var initialParentalControl = ParentalControlConfig.EMPTY

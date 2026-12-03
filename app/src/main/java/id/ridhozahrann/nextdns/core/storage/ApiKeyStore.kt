@@ -8,14 +8,29 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.charset.StandardCharsets
 import java.security.GeneralSecurityException
+import java.security.InvalidKeyException
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
+import javax.crypto.IllegalBlockSizeException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+sealed interface ApiKeyReadResult {
+    data class Found(val apiKey: String) : ApiKeyReadResult
+    data object NotFound : ApiKeyReadResult
+    data object CorruptedOrReset : ApiKeyReadResult
+    data object TransientError : ApiKeyReadResult
+}
+
 interface ApiKeyStore {
     suspend fun readApiKey(): String?
+    suspend fun readApiKeyDetailed(): ApiKeyReadResult {
+        val key = readApiKey()?.trim()
+        return if (key.isNullOrEmpty()) ApiKeyReadResult.NotFound else ApiKeyReadResult.Found(key)
+    }
     suspend fun writeApiKey(apiKey: String)
     suspend fun deleteApiKey()
 }
@@ -29,23 +44,45 @@ class AndroidKeystoreApiKeyStore(context: Context) : ApiKeyStore {
     private val prefs = context.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    override suspend fun readApiKey(): String? = withContext(Dispatchers.IO) {
-        val encoded = prefs.getString(KEY_CIPHERTEXT, null) ?: return@withContext null
+    override suspend fun readApiKey(): String? = when (val result = readApiKeyDetailed()) {
+        is ApiKeyReadResult.Found -> result.apiKey
+        else -> null
+    }
+
+    override suspend fun readApiKeyDetailed(): ApiKeyReadResult = withContext(Dispatchers.IO) {
+        val encoded = prefs.getString(KEY_CIPHERTEXT, null) ?: return@withContext ApiKeyReadResult.NotFound
         val parts = encoded.split(':', limit = 2)
         if (parts.size != 2) {
             prefs.edit().remove(KEY_CIPHERTEXT).apply()
-            return@withContext null
+            return@withContext ApiKeyReadResult.CorruptedOrReset
         }
 
-        runCatching {
+        try {
             val iv = Base64.decode(parts[0], Base64.NO_WRAP)
             val cipherBytes = Base64.decode(parts[1], Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-            String(cipher.doFinal(cipherBytes), StandardCharsets.UTF_8)
-        }.getOrElse {
-            prefs.edit().remove(KEY_CIPHERTEXT).apply()
-            null
+            val plaintext = String(cipher.doFinal(cipherBytes), StandardCharsets.UTF_8).trim()
+            if (plaintext.isEmpty()) {
+                prefs.edit().remove(KEY_CIPHERTEXT).apply()
+                ApiKeyReadResult.CorruptedOrReset
+            } else {
+                ApiKeyReadResult.Found(plaintext)
+            }
+        } catch (e: Exception) {
+            val isPermanentCryptoFailure = e is AEADBadTagException ||
+                e is BadPaddingException ||
+                e is IllegalBlockSizeException ||
+                e is InvalidKeyException ||
+                e is IllegalArgumentException
+            if (isPermanentCryptoFailure) {
+                // Ciphertext or hardware key was permanently invalidated/corrupted; clear unreadable blob.
+                prefs.edit().remove(KEY_CIPHERTEXT).apply()
+                ApiKeyReadResult.CorruptedOrReset
+            } else {
+                // Keep ciphertext intact on transient AndroidKeyStore/provider failures so a retry can succeed.
+                ApiKeyReadResult.TransientError
+            }
         }
     }
 

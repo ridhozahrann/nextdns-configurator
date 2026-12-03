@@ -359,6 +359,29 @@ interface AppStrings {
     val pasteJsonHint: String
     val clearSearchAction: String
     val scorePointsSuffix: String
+    val backupImportReadFailed: String
+    val backupImportTooLarge: String
+    val importSourceProfilePrefix: String
+    val importExportedAtPrefix: String
+    val importSelectSectionsLabel: String
+    val importSelectAtLeastOneSection: String
+    val rollbackDiffHeader: String
+    val rollbackDiffNoChanges: String
+    val androidPrivateDnsActiveLabel: String
+    val androidPrivateDnsAutoOrOff: String
+    val androidPrivateDnsMismatchFormat: String // %s = android profile id, %s = active profile id
+    val androidPrivateDnsDeviceLabelNote: String
+    val noProfilesTitle: String
+    val noProfilesSubtitle: String
+    val createFirstProfileAction: String
+    val switchApiKeyAction: String
+    val authApiKeyTooShort: String
+    val authKeystoreCorrupted: String
+    val authKeystoreTransientError: String
+    val retryAction: String
+    val logsCapReachedNotice: String
+    val wildcardStrippedHintFormat: String // %s = normalized domain
+    val normalizedPreviewPrefix: String
     companion object {
         val En: AppStrings = object : AppStrings {
             override val isEnglish = true
@@ -694,6 +717,29 @@ interface AppStrings {
             override val pasteJsonHint = "Paste an exported NextDNS Configurator JSON backup here"
             override val clearSearchAction = "Clear search"
             override val scorePointsSuffix = "pts"
+            override val backupImportReadFailed = "Failed to read the selected backup file."
+            override val backupImportTooLarge = "Backup file is too large (max 2 MB)."
+            override val importSourceProfilePrefix = "Source"
+            override val importExportedAtPrefix = "Exported"
+            override val importSelectSectionsLabel = "Sections to restore"
+            override val importSelectAtLeastOneSection = "Select at least one section to restore."
+            override val rollbackDiffHeader = "Changes compared to current profile"
+            override val rollbackDiffNoChanges = "Current profile already matches this snapshot."
+            override val androidPrivateDnsActiveLabel = "Android Private DNS"
+            override val androidPrivateDnsAutoOrOff = "Automatic / Off (no custom hostname)"
+            override val androidPrivateDnsMismatchFormat = "Android Private DNS is set to profile %s, not active profile %s."
+            override val androidPrivateDnsDeviceLabelNote = "Device name is only a label for Logs & Analytics — it does not change your profile ID."
+            override val noProfilesTitle = "No NextDNS profiles yet"
+            override val noProfilesSubtitle = "Your API key is connected, but this account has no profiles remaining. Create a new profile, reload, or switch API keys."
+            override val createFirstProfileAction = "Create new profile"
+            override val switchApiKeyAction = "Sign out / Switch API Key"
+            override val authApiKeyTooShort = "API key looks too short. Copy the full X-Api-Key from my.nextdns.io/account."
+            override val authKeystoreCorrupted = "Saved session could not be decrypted and was reset. Please re-enter your API key."
+            override val authKeystoreTransientError = "Could not access Android Keystore right now. Try again or re-enter your API key."
+            override val retryAction = "Retry"
+            override val logsCapReachedNotice = "Showing up to 2,000 log entries. Use search or filters to narrow results."
+            override val wildcardStrippedHintFormat = "Wildcard \"*.\" is stripped automatically — NextDNS already matches all subdomains of %s."
+            override val normalizedPreviewPrefix = "Will be saved as:"
         }
 
         val Id: AppStrings = object : AppStrings {
@@ -1030,6 +1076,29 @@ interface AppStrings {
             override val pasteJsonHint = "Tempel JSON hasil ekspor NextDNS Configurator di sini"
             override val clearSearchAction = "Hapus pencarian"
             override val scorePointsSuffix = "poin"
+            override val backupImportReadFailed = "Gagal membaca file backup yang dipilih."
+            override val backupImportTooLarge = "Ukuran file backup terlalu besar (maksimal 2 MB)."
+            override val importSourceProfilePrefix = "Sumber"
+            override val importExportedAtPrefix = "Diekspor"
+            override val importSelectSectionsLabel = "Bagian yang akan dipulihkan"
+            override val importSelectAtLeastOneSection = "Pilih minimal satu bagian untuk dipulihkan."
+            override val rollbackDiffHeader = "Perubahan dibanding profil saat ini"
+            override val rollbackDiffNoChanges = "Profil aktif sudah sama dengan snapshot ini."
+            override val androidPrivateDnsActiveLabel = "DNS Pribadi Android"
+            override val androidPrivateDnsAutoOrOff = "Otomatis / Nonaktif (tanpa hostname khusus)"
+            override val androidPrivateDnsMismatchFormat = "DNS Pribadi Android memakai profil %s, bukan profil aktif %s."
+            override val androidPrivateDnsDeviceLabelNote = "Nama perangkat hanya label untuk Log & Analitik — tidak mengubah ID profil Anda."
+            override val noProfilesTitle = "Belum ada profil NextDNS"
+            override val noProfilesSubtitle = "API key Anda masih terhubung, tetapi akun ini belum memiliki profil aktif. Buat profil baru, muat ulang, atau ganti API key."
+            override val createFirstProfileAction = "Buat profil baru"
+            override val switchApiKeyAction = "Keluar / Ganti API Key"
+            override val authApiKeyTooShort = "API key terlalu pendek. Salin X-Api-Key lengkap dari my.nextdns.io/account."
+            override val authKeystoreCorrupted = "Sesi tersimpan tidak dapat dibaca dan telah direset. Silakan masukkan ulang API key Anda."
+            override val authKeystoreTransientError = "Gagal mengakses Android Keystore sementara. Coba lagi atau masukkan ulang API key Anda."
+            override val retryAction = "Coba lagi"
+            override val logsCapReachedNotice = "Menampilkan hingga 2.000 entri log. Gunakan pencarian atau filter untuk mempersempit hasil."
+            override val wildcardStrippedHintFormat = "Wildcard \"*.\" dihapus otomatis — NextDNS sudah mencakup semua subdomain dari %s."
+            override val normalizedPreviewPrefix = "Akan disimpan sebagai:"
         }
     }
 }

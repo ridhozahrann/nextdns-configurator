@@ -12,6 +12,7 @@ private val camelBoundaryRegex = Regex("([a-z0-9])([A-Z])")
 private val acronymBoundaryRegex = Regex("([A-Z]+)([A-Z][a-z])")
 private val whitespaceRegex = Regex("\\s+")
 private val labelRegex = Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+private val nonTldLabelRegex = Regex("^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$")
 private val digitsOnlyRegex = Regex("^\\d+$")
 private val allowedDnsDeviceCharsRegex = Regex("[^A-Za-z0-9-]")
 private val logTimeFormatterId = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss", Locale.forLanguageTag("id-ID"))
@@ -49,6 +50,19 @@ fun formatUnknownApiKey(rawKey: String): String {
 }
 
 /**
+ * Returns true when raw user input starts with a `*.` wildcard prefix that will be stripped automatically.
+ */
+fun hasLeadingWildcard(input: String): Boolean {
+    var value = input.trim().lowercase(Locale.ROOT)
+    if (value.startsWith("https://")) {
+        value = value.removePrefix("https://")
+    } else if (value.startsWith("http://")) {
+        value = value.removePrefix("http://")
+    }
+    return value.startsWith("*.")
+}
+
+/**
  * Cleans domain input per official NextDNS domain-list rules:
  * trims whitespace, removes scheme/path/query/port, strips leading `*.` wildcards and dots,
  * and converts IDNs to Punycode ASCII lowercase.
@@ -79,6 +93,7 @@ fun normalizeDomainInput(input: String): String {
 /**
  * Validates domain format for Denylist / Allowlist.
  * NextDNS matches subdomains automatically, and Denylist additionally accepts bare TLDs (e.g. `zip`).
+ * Non-TLD labels also permit underscores used by DNS service/verification records (e.g. `_dmarc.example.com`).
  * Returns a localized error message if invalid, or `null` when valid.
  */
 fun validateDomain(
@@ -86,6 +101,14 @@ fun validateDomain(
     isEnglish: Boolean = false,
     allowBareTld: Boolean = false,
 ): String? {
+    val trimmedRaw = input.trim()
+    if (trimmedRaw.contains('@') && !trimmedRaw.startsWith("http://") && !trimmedRaw.startsWith("https://")) {
+        return if (isEnglish) {
+            "Enter a domain name, not an email address."
+        } else {
+            "Masukkan nama domain, bukan alamat email."
+        }
+    }
     val domain = normalizeDomainInput(input)
     if (domain.isEmpty()) {
         return if (isEnglish) "Domain name cannot be empty." else "Nama domain tidak boleh kosong."
@@ -119,8 +142,9 @@ fun validateDomain(
         }
     }
     val labels = domain.split('.')
-    for (label in labels) {
-        if (label.isEmpty() || !labelRegex.matches(label)) {
+    for (i in 0 until labels.lastIndex) {
+        val label = labels[i]
+        if (label.isEmpty() || !nonTldLabelRegex.matches(label)) {
             return if (isEnglish) {
                 "Invalid domain format (example: ads.example.com)."
             } else {
@@ -129,7 +153,7 @@ fun validateDomain(
         }
     }
     val tld = labels.last()
-    if (tld.length < 2 || digitsOnlyRegex.matches(tld)) {
+    if (tld.length < 2 || !labelRegex.matches(tld) || digitsOnlyRegex.matches(tld)) {
         return if (isEnglish) "Invalid domain extension (TLD)." else "Akhiran domain (TLD) tidak valid."
     }
     return null

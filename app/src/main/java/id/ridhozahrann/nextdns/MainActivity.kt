@@ -28,6 +28,7 @@ import id.ridhozahrann.nextdns.core.i18n.stringsFor
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.ui.screens.AuthScreen
 import id.ridhozahrann.nextdns.ui.screens.HomeShell
+import id.ridhozahrann.nextdns.ui.screens.NoProfilesScreen
 import id.ridhozahrann.nextdns.ui.state.AuthStage
 import id.ridhozahrann.nextdns.ui.state.MainViewModel
 import id.ridhozahrann.nextdns.ui.theme.NextDnsTheme
@@ -97,6 +98,16 @@ class MainActivity : ComponentActivity() {
                                     appLanguage = state.appLanguage,
                                     onSelectLanguage = viewModel::setAppLanguage,
                                     onSubmitApiKey = viewModel::loginWithApiKey,
+                                )
+                            }
+
+                            AuthStage.NO_PROFILES -> {
+                                NoProfilesScreen(
+                                    statusMessage = state.authError,
+                                    isBusy = state.isMutatingProfile || state.isAuthenticating,
+                                    onCreateProfile = viewModel::createProfile,
+                                    onReload = viewModel::restoreSession,
+                                    onLogout = viewModel::logout,
                                 )
                             }
 
