@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Visibility
@@ -44,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -64,6 +66,7 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
+    val clipboard = LocalClipboardManager.current
     var apiKeyInput by rememberSaveable { mutableStateOf("") }
     var showKey by rememberSaveable { mutableStateOf(false) }
 
@@ -175,6 +178,21 @@ fun AuthScreen(
                                 )
                             },
                             trailingIcon = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    enabled = !isLoading,
+                                    onClick = {
+                                        val pasted = clipboard.getText()?.text
+                                            ?.filterNot { it.isWhitespace() }
+                                            .orEmpty()
+                                        if (pasted.isNotEmpty()) apiKeyInput = pasted
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentPaste,
+                                        contentDescription = strings.pasteApiKeyDesc,
+                                    )
+                                }
                                 IconButton(onClick = { showKey = !showKey }) {
                                     Icon(
                                         imageVector = if (showKey) {
@@ -188,6 +206,7 @@ fun AuthScreen(
                                             strings.showKeyDesc
                                         },
                                     )
+                                }
                                 }
                             },
                             visualTransformation = if (showKey) {
