@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +71,7 @@ import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
+import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -301,7 +303,7 @@ fun ListsScreen(
                                         .fillMaxWidth()
                                         .padding(24.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text(
                                         text = "${strings.emptyListTitlePrefix} ${activeType.localizedLabel(isEnglish)}",
@@ -317,6 +319,15 @@ fun ListsScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                    if (state.listSearchQuery.isNotBlank()) {
+                                        FilledTonalButton(onClick = { onSearchChange("") }) {
+                                            Text(strings.clearSearchAction)
+                                        }
+                                    } else if (canEdit) {
+                                        FilledTonalButton(onClick = { showAddDialog = true }) {
+                                            Text("${strings.addDomainButton} (${activeType.localizedLabel(isEnglish)})")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -499,10 +510,11 @@ private fun AddDomainDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.Top,
                         ) {
+                            val semantic = NextDnsThemeTokens.semantic
                             Icon(
                                 imageVector = if (safetyHint.isWarning) Icons.Rounded.WarningAmber else Icons.Rounded.Info,
                                 contentDescription = null,
-                                tint = if (safetyHint.isWarning) Color(0xFFE65100) else MaterialTheme.colorScheme.primary,
+                                tint = if (safetyHint.isWarning) semantic.warning else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(

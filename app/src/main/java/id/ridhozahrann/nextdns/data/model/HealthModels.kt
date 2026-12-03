@@ -66,6 +66,7 @@ data class HealthCheckItem(
     val fixLabelId: String? = null,
     val fixLabelEn: String? = null,
     val fixAction: HealthFixAction? = null,
+    val scoreDelta: Int = 0,
 ) {
     fun localizedTitle(isEnglish: Boolean): String = if (isEnglish) titleEn else titleId
     fun localizedMessage(isEnglish: Boolean): String = if (isEnglish) messageEn else messageId

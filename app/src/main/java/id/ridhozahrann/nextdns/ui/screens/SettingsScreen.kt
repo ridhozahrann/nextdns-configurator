@@ -1,5 +1,7 @@
 package id.ridhozahrann.nextdns.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,12 +21,15 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Http
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,6 +65,7 @@ import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
 import id.ridhozahrann.nextdns.data.model.RecreationWindow
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
+import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.openNetworkSettings
@@ -84,15 +90,56 @@ fun SettingsScreen(
     onUpdateLogRetention: (Int) -> Unit,
     onUpdateLogLocation: (String) -> Unit,
     onClearLogs: () -> Unit = {},
+    onExportBackupJson: () -> String? = { null },
+    onBackupExportResult: (Boolean) -> Unit = {},
+    onImportBackupJson: (rawJson: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _ -> },
+    onRestoreSnapshot: (snapshotId: String, onDone: () -> Unit) -> Unit = { _, _ -> },
+    onDeleteSnapshot: (snapshotId: String) -> Unit = {},
     onLogout: () -> Unit,
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
     val listState = rememberLazyListState()
+    val canEdit = state.activeProfile?.canEditSettings != false
 
     var activeCategory by remember { mutableStateOf<ProfileControlCategory?>(null) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showRollbackSheet by remember { mutableStateOf(false) }
+    var pendingImportJson by remember { mutableStateOf<String?>(null) }
+    var showPasteJsonDialog by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val json = onExportBackupJson()
+        if (json == null) {
+            onBackupExportResult(false)
+            return@rememberLauncherForActivityResult
+        }
+        val ok = runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { stream ->
+                stream.write(json.toByteArray(Charsets.UTF_8))
+                stream.flush()
+            } ?: error("Null output stream")
+        }.isSuccess
+        onBackupExportResult(ok)
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val raw = runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }.getOrNull()
+        if (!raw.isNullOrBlank()) {
+            pendingImportJson = raw
+        } else {
+            onBackupExportResult(false)
+        }
+    }
 
     val profileId = state.activeProfile?.id
     val privateDnsHostname = profileId?.let {
@@ -424,7 +471,81 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Account
+        // 4. Backup & History
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader(title = strings.sectionBackupAndHistory)
+                TonalGroup {
+                    ProfileControlRow(
+                        icon = Icons.Rounded.Upload,
+                        title = strings.exportBackupTitle,
+                        subtitle = strings.exportBackupSubtitle,
+                        onClick = {
+                            if (profileId != null) {
+                                val fileName = "nextdns-${profileId}.json"
+                                exportLauncher.launch(fileName)
+                            }
+                        },
+                    )
+                    GroupDivider()
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = canEdit && !state.isApplyingGuidePreset) {
+                                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            }
+                            .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.importBackupTitle,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = if (canEdit) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                            Text(
+                                text = strings.importBackupSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(
+                            onClick = { showPasteJsonDialog = true },
+                            enabled = canEdit && !state.isApplyingGuidePreset,
+                        ) {
+                            Text(strings.pasteJsonFallbackAction)
+                        }
+                    }
+                    GroupDivider()
+
+                    val snapSubtitle = if (state.profileSnapshots.isEmpty()) {
+                        strings.rollbackHistorySubtitleEmpty
+                    } else {
+                        String.format(strings.rollbackHistorySubtitleCountFormat, state.profileSnapshots.size)
+                    }
+                    ProfileControlRow(
+                        icon = Icons.Rounded.History,
+                        title = strings.rollbackHistoryTitle,
+                        subtitle = snapSubtitle,
+                        onClick = { showRollbackSheet = true },
+                    )
+                }
+            }
+        }
+
+        // 5. Account
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(title = strings.sectionAccount)
@@ -479,6 +600,82 @@ fun SettingsScreen(
             onUpdateLogLocation = onUpdateLogLocation,
             onClearLogs = onClearLogs,
             onDismiss = { activeCategory = null },
+        )
+    }
+
+    if (showRollbackSheet) {
+        RollbackSnapshotsSheet(
+            snapshots = state.profileSnapshots,
+            canEdit = canEdit,
+            isBusy = state.isApplyingGuidePreset,
+            onRestoreSnapshot = onRestoreSnapshot,
+            onDeleteSnapshot = onDeleteSnapshot,
+            onDismiss = { showRollbackSheet = false },
+        )
+    }
+
+    pendingImportJson?.let { rawJson ->
+        AlertDialog(
+            onDismissRequest = { pendingImportJson = null },
+            title = { Text(strings.importConfirmTitle) },
+            text = { Text(strings.importConfirmMessage) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingImportJson = null
+                        onImportBackupJson(rawJson, {}, {})
+                    },
+                ) {
+                    Text(strings.rollbackRestoreAction)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImportJson = null }) {
+                    Text(strings.cancel)
+                }
+            },
+        )
+    }
+
+    if (showPasteJsonDialog) {
+        var jsonInput by remember { mutableStateOf("") }
+        var jsonError by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showPasteJsonDialog = false },
+            title = { Text(strings.pasteJsonDialogTitle) },
+            text = {
+                OutlinedTextField(
+                    value = jsonInput,
+                    onValueChange = {
+                        jsonInput = it
+                        jsonError = null
+                    },
+                    placeholder = { Text(strings.pasteJsonHint) },
+                    isError = jsonError != null,
+                    supportingText = jsonError?.let { msg -> { Text(msg) } },
+                    maxLines = 8,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onImportBackupJson(
+                            jsonInput,
+                            { err -> jsonError = err },
+                            { showPasteJsonDialog = false },
+                        )
+                    },
+                ) {
+                    Text(strings.rollbackRestoreAction)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPasteJsonDialog = false }) {
+                    Text(strings.cancel)
+                }
+            },
         )
     }
 

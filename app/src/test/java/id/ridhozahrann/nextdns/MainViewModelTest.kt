@@ -1032,6 +1032,144 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `non-owner cannot rename profile (B5) and leaving sole shared profile is allowed (B6)`() = runTest {
+        val sharedProfile = NextDnsProfile(id = "shared1", name = "Family Shared", role = ProfileRole.EDITOR)
+        val repo = FakeRepository().apply {
+            profiles = listOf(sharedProfile)
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 50L,
+            dispatcher = testDispatcher,
+        )
+
+        advanceUntilIdle()
+
+        var renameError: String? = null
+        vm.renameProfile(sharedProfile, "Hacked Name", onError = { renameError = it })
+        advanceUntilIdle()
+        assertTrue(repo.renamedProfiles.isEmpty())
+        assertTrue(!renameError.isNullOrBlank())
+
+        vm.deleteProfile(sharedProfile)
+        advanceUntilIdle()
+        assertEquals(listOf("shared1"), repo.deletedProfileIds)
+        assertEquals(AuthStage.UNAUTHENTICATED, vm.uiState.value.authStage)
+        assertTrue(vm.uiState.value.profiles.isEmpty())
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `applyFullYokoffingGuide saves rollback snapshot and rollbackToSnapshot restores prior config`() = runTest {
+        val repo = FakeRepository().apply {
+            initialPrivacy = PrivacyConfig(
+                boolToggles = mapOf("disguisedTrackers" to true, "allowAffiliate" to false),
+                activeBlocklistIds = setOf("nextdns-recommended"),
+            )
+            initialDenylist = listOf(DomainRule("custom.tracker.test", active = true))
+        }
+        val guideData = YokoffingGuideData(
+            toggles = listOf(
+                YokoffingToggleItem(
+                    id = "disguised",
+                    section = "privacy",
+                    apiKey = "disguisedTrackers",
+                    heading = "Disguised",
+                    title = "Disguised",
+                    recommended = false,
+                    rationale = "",
+                ),
+            ),
+        )
+        val guideRepo = object : YokoffingGuideRepository {
+            override fun loadInitialGuide() = guideData
+            override fun isCacheStale(maxAgeMillis: Long) = false
+            override suspend fun syncFromGitHub(force: Boolean) = GuideSyncResult.UpToDate(guideData)
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            guideRepository = guideRepo,
+            debounceMillis = 50L,
+            dispatcher = testDispatcher,
+        )
+
+        advanceUntilIdle()
+        vm.applyFullYokoffingGuide(
+            tier = YokoffingTier.SET_AND_FORGET,
+            includeTlds = false,
+            includeEssentialAllowlist = false,
+            cleanExtraDomainLists = true,
+            cleanGuideExtras = false,
+        )
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.privacy.valueFor("disguisedTrackers"))
+        assertTrue(vm.uiState.value.denylist.isEmpty())
+        assertEquals(1, vm.uiState.value.profileSnapshots.size)
+
+        val snapId = vm.uiState.value.profileSnapshots.first().id
+        vm.rollbackToSnapshot(snapId)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.privacy.valueFor("disguisedTrackers"))
+        assertEquals(listOf(DomainRule("custom.tracker.test", active = true)), vm.uiState.value.denylist)
+        assertTrue("nextdns-recommended" in vm.uiState.value.privacy.activeBlocklistIds)
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `export and importProfileBackup restores configuration and blocks Viewer`() = runTest {
+        val repo = FakeRepository().apply {
+            initialPrivacy = PrivacyConfig(activeBlocklistIds = setOf("hagezi-multi-normal"))
+            initialSettings = SettingsConfig(logRetention = 86400, logLocation = "ch")
+            initialDenylist = listOf(DomainRule("bad.test", active = true))
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 50L,
+            dispatcher = testDispatcher,
+        )
+
+        advanceUntilIdle()
+        val exportedJson = vm.exportActiveProfileBackupJson()!!
+
+        // Mutate profile state locally via guide/domain actions, then restore from backup JSON
+        vm.addDomain(DomainListType.DENYLIST, "extra.test")
+        vm.updateLogLocation("eu")
+        advanceUntilIdle()
+        assertEquals("eu", vm.uiState.value.settings.logLocation)
+
+        vm.importProfileBackup(exportedJson)
+        advanceUntilIdle()
+        assertEquals("ch", vm.uiState.value.settings.logLocation)
+        assertEquals(listOf(DomainRule("bad.test", active = true)), vm.uiState.value.denylist)
+        assertTrue(vm.uiState.value.profileSnapshots.isNotEmpty())
+
+        // Viewer role cannot import backup
+        val viewerProfile = NextDnsProfile(id = "v1", name = "Viewer", role = ProfileRole.VIEWER)
+        repo.profiles = listOf(viewerProfile)
+        vm.selectProfile(viewerProfile)
+        advanceUntilIdle()
+        var viewerErr: String? = null
+        vm.importProfileBackup(exportedJson, onError = { viewerErr = it })
+        advanceUntilIdle()
+        assertTrue(!viewerErr.isNullOrBlank())
+
+        vm.dispose()
+    }
+
     private class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var initialPrivacy = PrivacyConfig.EMPTY

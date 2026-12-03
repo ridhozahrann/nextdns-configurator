@@ -959,10 +959,13 @@ class NextDnsApiClient(
                         return@withContext parsed
                     }
 
-                    val err = NextDnsException.fromResponse(statusCode, rawBody)
+                    val retryAfterHeader = response.header("Retry-After")?.trim()?.toLongOrNull()
+                    val err = NextDnsException.fromResponse(statusCode, rawBody, retryAfterHeader)
                     lastException = err
-                    if (err.isRetryable && attempt < maxAttempts) {
-                        val retryAfterHeader = response.header("Retry-After")?.toLongOrNull()
+                    val canAutoRetry = err.isRetryable &&
+                        attempt < maxAttempts &&
+                        (retryAfterHeader == null || retryAfterHeader in 0..10)
+                    if (canAutoRetry) {
                         retryDelayMs = if (retryAfterHeader != null && retryAfterHeader in 0..10) {
                             retryAfterHeader * 1000L
                         } else {

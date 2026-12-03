@@ -247,11 +247,18 @@ fun HomeShell(
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.size(16.dp),
                         )
-                        Text(
-                            text = strings.readOnlyProfileBanner,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = strings.readOnlyProfileBanner,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                text = strings.viewerAskOwnerHint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                            )
+                        }
                     }
                 }
             }
@@ -314,6 +321,10 @@ fun HomeShell(
                                 }
                                 selectedTab = HomeTab.LOGS
                             },
+                            onRestoreSnapshot = { id, onDone ->
+                                viewModel.rollbackToSnapshot(id, onSuccess = onDone)
+                            },
+                            onDeleteSnapshot = viewModel::deleteSnapshot,
                         )
 
                         HomeTab.LOGS -> LogsScreen(
@@ -382,6 +393,13 @@ fun HomeShell(
                             onUpdateLogRetention = viewModel::updateLogRetention,
                             onUpdateLogLocation = viewModel::updateLogLocation,
                             onClearLogs = viewModel::clearProfileLogs,
+                            onExportBackupJson = viewModel::exportActiveProfileBackupJson,
+                            onBackupExportResult = viewModel::notifyBackupExportResult,
+                            onImportBackupJson = viewModel::importProfileBackup,
+                            onRestoreSnapshot = { id, onDone ->
+                                viewModel.rollbackToSnapshot(id, onSuccess = onDone)
+                            },
+                            onDeleteSnapshot = viewModel::deleteSnapshot,
                             onLogout = viewModel::logout,
                         )
                     }

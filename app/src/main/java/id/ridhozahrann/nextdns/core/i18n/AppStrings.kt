@@ -306,6 +306,58 @@ interface AppStrings {
     val regionalAbpindoTitle: String
     val regionalAbpindoSubtitle: String
     val undoFailedMessage: String
+    // v1.7.0 i18n completeness, diff preview, guide fallback, backup/restore & rollback
+    val noneLabel: String
+    val ownerOnlyRenameProfile: String
+    val cleanExtraItemsFormat: String // uses %d
+    val warningNrdLabel: String
+    val warningDisguisedTrackersLabel: String
+    val warningBlockPageLabel: String
+    val warningBlockBypassLabel: String
+    val summarySecurityPrefix: String
+    val summaryPrivacyBlocklistsPrefix: String
+    val summaryParentalPrefix: String
+    val summarySettingsLogsPrefix: String
+    val summaryTldsPrefix: String
+    val summaryAllowlistPrefix: String
+    val summaryListCleanupPrefix: String
+    val summaryGuideExtrasPrefix: String
+    val applyDialogPreviewToggle: String
+    val applyDialogNoChangesSelected: String
+    val applyDialogRemovesPrefix: String
+    val applyDialogRemovesSuffixPrefix: String
+    val applyDialogDisablesPrefix: String
+    val applyDialogDisablesSuffixPrefix: String
+    val applyDialogNativeTrackerUnit: String
+    val applyDialogParentalServiceUnit: String
+    val applyDialogExtraAllowUnit: String
+    val guideFallbackNoticePrefix: String
+    val guideRetrySyncAction: String
+    val regionalYokoffingNote: String
+    val viewerAskOwnerHint: String
+    val sectionBackupAndHistory: String
+    val exportBackupTitle: String
+    val exportBackupSubtitle: String
+    val importBackupTitle: String
+    val importBackupSubtitle: String
+    val rollbackHistoryTitle: String
+    val rollbackHistorySubtitleEmpty: String
+    val rollbackHistorySubtitleCountFormat: String // uses %d
+    val rollbackSheetTitle: String
+    val rollbackSheetSubtitle: String
+    val rollbackRestoreAction: String
+    val rollbackConfirmTitle: String
+    val rollbackConfirmMessagePrefix: String
+    val importConfirmTitle: String
+    val importConfirmMessage: String
+    val importInvalidJsonError: String
+    val backupExportedSuccess: String
+    val backupExportFailed: String
+    val pasteJsonFallbackAction: String
+    val pasteJsonDialogTitle: String
+    val pasteJsonHint: String
+    val clearSearchAction: String
+    val scorePointsSuffix: String
     companion object {
         val En: AppStrings = object : AppStrings {
             override val isEnglish = true
@@ -589,6 +641,57 @@ interface AppStrings {
             override val regionalAbpindoTitle = "Add ABPindo (Indonesian filter)"
             override val regionalAbpindoSubtitle = "Optional regional supplement for Indonesian ads & pop-ups."
             override val undoFailedMessage = "Failed to undo — reloading current server state"
+            override val noneLabel = "None"
+            override val ownerOnlyRenameProfile = "Only the profile owner can rename a profile."
+            override val cleanExtraItemsFormat = "Clean up %d extra items (lists/trackers)..."
+            override val warningNrdLabel = "Newly Registered Domains"
+            override val warningDisguisedTrackersLabel = "Disguised Third-Party Trackers"
+            override val warningBlockPageLabel = "Block Page"
+            override val warningBlockBypassLabel = "Block Bypass Methods"
+            override val summarySecurityPrefix = "Security"
+            override val summaryPrivacyBlocklistsPrefix = "Privacy & Blocklists"
+            override val summaryParentalPrefix = "Parental"
+            override val summarySettingsLogsPrefix = "Settings & Logs"
+            override val summaryTldsPrefix = "TLDs"
+            override val summaryAllowlistPrefix = "Allowlist"
+            override val summaryListCleanupPrefix = "List Cleanup"
+            override val summaryGuideExtrasPrefix = "Guide Extras"
+            override val applyDialogPreviewToggle = "Preview item-by-item diff"
+            override val applyDialogNoChangesSelected = "No changes selected"
+            override val applyDialogRemovesPrefix = "Removes"
+            override val applyDialogRemovesSuffixPrefix = "entries so lists match"
+            override val applyDialogDisablesPrefix = "Disables"
+            override val applyDialogDisablesSuffixPrefix = "so profile matches"
+            override val applyDialogNativeTrackerUnit = "Native Tracking"
+            override val applyDialogParentalServiceUnit = "Parental Services"
+            override val applyDialogExtraAllowUnit = "extra Allowlist"
+            override val guideFallbackNoticePrefix = "Using offline/cached snapshot:"
+            override val guideRetrySyncAction = "Retry sync"
+            override val regionalYokoffingNote = "For Indonesian websites/apps, Yokoffing notes you may optionally supplement with a regional blocklist such as ABPindo."
+            override val viewerAskOwnerHint = "Ask the profile owner for Editor access to save changes."
+            override val sectionBackupAndHistory = "Backup & History"
+            override val exportBackupTitle = "Export profile backup (.json)"
+            override val exportBackupSubtitle = "Save all toggles, blocklists, parental rules, and Denylist/Allowlist to a JSON file."
+            override val importBackupTitle = "Import & restore backup (.json)"
+            override val importBackupSubtitle = "Apply a saved JSON backup onto the active profile (a rollback snapshot is saved first)."
+            override val rollbackHistoryTitle = "Change history & rollback"
+            override val rollbackHistorySubtitleEmpty = "Snapshots are saved automatically before applying a guide or restoring a backup."
+            override val rollbackHistorySubtitleCountFormat = "%d saved snapshots — restore to a previous configuration"
+            override val rollbackSheetTitle = "Configuration snapshots"
+            override val rollbackSheetSubtitle = "Restore an earlier state of this profile (up to 5 recent snapshots kept locally)."
+            override val rollbackRestoreAction = "Restore"
+            override val rollbackConfirmTitle = "Restore this snapshot?"
+            override val rollbackConfirmMessagePrefix = "Overwrite the active profile settings and lists with snapshot"
+            override val importConfirmTitle = "Restore backup to active profile?"
+            override val importConfirmMessage = "Current settings, blocklists, and lists on this profile will be updated to match the backup. A rollback snapshot is saved automatically."
+            override val importInvalidJsonError = "Invalid or empty NextDNS backup JSON."
+            override val backupExportedSuccess = "Profile backup saved successfully."
+            override val backupExportFailed = "Failed to export profile backup."
+            override val pasteJsonFallbackAction = "Paste JSON"
+            override val pasteJsonDialogTitle = "Restore from JSON text"
+            override val pasteJsonHint = "Paste an exported NextDNS Configurator JSON backup here"
+            override val clearSearchAction = "Clear search"
+            override val scorePointsSuffix = "pts"
         }
 
         val Id: AppStrings = object : AppStrings {
@@ -873,6 +976,57 @@ interface AppStrings {
             override val regionalAbpindoTitle = "Tambah ABPindo (Filter Indonesia)"
             override val regionalAbpindoSubtitle = "Pelengkap regional opsional untuk iklan & pop-up situs Indonesia."
             override val undoFailedMessage = "Gagal membatalkan — memuat ulang status server terbaru"
+            override val noneLabel = "Tidak ada"
+            override val ownerOnlyRenameProfile = "Hanya pemilik profil yang dapat mengubah nama profil."
+            override val cleanExtraItemsFormat = "Rapikan %d item tambahan (daftar/tracker)..."
+            override val warningNrdLabel = "Domain Baru (NRD)"
+            override val warningDisguisedTrackersLabel = "Pelacak Tersamar"
+            override val warningBlockPageLabel = "Halaman Blokir"
+            override val warningBlockBypassLabel = "Blokir Metode Bypass"
+            override val summarySecurityPrefix = "Keamanan"
+            override val summaryPrivacyBlocklistsPrefix = "Privasi & Blocklist"
+            override val summaryParentalPrefix = "Parental"
+            override val summarySettingsLogsPrefix = "Pengaturan & Log"
+            override val summaryTldsPrefix = "TLD"
+            override val summaryAllowlistPrefix = "Allowlist"
+            override val summaryListCleanupPrefix = "Pembersihan Daftar"
+            override val summaryGuideExtrasPrefix = "Sisa Panduan"
+            override val applyDialogPreviewToggle = "Lihat pratinjau perubahan per item"
+            override val applyDialogNoChangesSelected = "Belum ada perubahan dipilih"
+            override val applyDialogRemovesPrefix = "Menghapus"
+            override val applyDialogRemovesSuffixPrefix = "agar 100% sesuai panduan"
+            override val applyDialogDisablesPrefix = "Menonaktifkan"
+            override val applyDialogDisablesSuffixPrefix = "agar sesuai panduan"
+            override val applyDialogNativeTrackerUnit = "Native Tracker"
+            override val applyDialogParentalServiceUnit = "Layanan Parental"
+            override val applyDialogExtraAllowUnit = "Allowlist tambahan"
+            override val guideFallbackNoticePrefix = "Memakai snapshot offline/cache:"
+            override val guideRetrySyncAction = "Coba sinkron"
+            override val regionalYokoffingNote = "Untuk situs/aplikasi Indonesia, Yokoffing menyarankan opsi pelengkap blocklist regional seperti ABPindo."
+            override val viewerAskOwnerHint = "Minta Owner profil untuk akses Editor agar bisa menyimpan perubahan."
+            override val sectionBackupAndHistory = "Backup & Riwayat"
+            override val exportBackupTitle = "Ekspor backup profil (.json)"
+            override val exportBackupSubtitle = "Simpan seluruh toggle, blocklist, aturan parental, dan Denylist/Allowlist ke file JSON."
+            override val importBackupTitle = "Impor & pulihkan backup (.json)"
+            override val importBackupSubtitle = "Terapkan file backup JSON ke profil aktif (snapshot rollback disimpan otomatis)."
+            override val rollbackHistoryTitle = "Riwayat perubahan & rollback"
+            override val rollbackHistorySubtitleEmpty = "Snapshot otomatis disimpan sebelum menerapkan panduan atau memulihkan backup."
+            override val rollbackHistorySubtitleCountFormat = "%d snapshot tersimpan — kembalikan ke setelan sebelumnya"
+            override val rollbackSheetTitle = "Snapshot konfigurasi"
+            override val rollbackSheetSubtitle = "Kembalikan profil ini ke konfigurasi sebelumnya (maksimal 5 snapshot terbaru di perangkat)."
+            override val rollbackRestoreAction = "Pulihkan"
+            override val rollbackConfirmTitle = "Pulihkan snapshot ini?"
+            override val rollbackConfirmMessagePrefix = "Timpa setelan dan daftar pada profil aktif dengan snapshot"
+            override val importConfirmTitle = "Pulihkan backup ke profil aktif?"
+            override val importConfirmMessage = "Setelan, blocklist, dan daftar pada profil aktif akan disesuaikan dengan isi backup. Snapshot sebelumnya disimpan otomatis."
+            override val importInvalidJsonError = "File JSON backup tidak valid atau kosong."
+            override val backupExportedSuccess = "Backup profil berhasil disimpan."
+            override val backupExportFailed = "Gagal mengekspor backup profil."
+            override val pasteJsonFallbackAction = "Tempel JSON"
+            override val pasteJsonDialogTitle = "Pulihkan dari teks JSON"
+            override val pasteJsonHint = "Tempel JSON hasil ekspor NextDNS Configurator di sini"
+            override val clearSearchAction = "Hapus pencarian"
+            override val scorePointsSuffix = "poin"
         }
     }
 }

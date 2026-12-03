@@ -100,6 +100,7 @@ object ProfileHealthAuditor {
                 fixLabelId = "Aktifkan",
                 fixLabelEn = "Enable",
                 fixAction = HealthFixAction.EnableToggle("security", "threatIntelligenceFeeds", "Threat Intelligence Feeds"),
+                scoreDelta = -20,
             )
         }
         if (!csam) {
@@ -114,6 +115,7 @@ object ProfileHealthAuditor {
                 fixLabelId = "Aktifkan",
                 fixLabelEn = "Enable",
                 fixAction = HealthFixAction.EnableToggle("settings", "csam", "CSAM"),
+                scoreDelta = -10,
             )
         }
         if (threatFeeds && csam && (rebinding || !expectsRebindingOn)) {
@@ -139,7 +141,7 @@ object ProfileHealthAuditor {
             score -= 5
             items += HealthCheckItem(
                 id = "sec_rebinding",
-                severity = HealthSeverity.INFO,
+                severity = HealthSeverity.WARNING,
                 titleId = "DNS Rebinding Protection mati",
                 titleEn = "DNS Rebinding Protection is off",
                 messageId = "Aktifkan untuk melindungi router/perangkat Wi-Fi lokal Anda dengan aman.",
@@ -147,6 +149,7 @@ object ProfileHealthAuditor {
                 fixLabelId = "Aktifkan",
                 fixLabelEn = "Enable",
                 fixAction = HealthFixAction.EnableToggle("security", "dnsRebinding", "DNS Rebinding"),
+                scoreDelta = -5,
             )
         }
 
@@ -168,6 +171,7 @@ object ProfileHealthAuditor {
                 fixLabelId = "Matikan",
                 fixLabelEn = "Disable",
                 fixAction = HealthFixAction.DisableToggle("settings", "blockPage.enabled", "Block Page"),
+                scoreDelta = -12,
             )
         }
         if (blockBypassOn) {
@@ -182,6 +186,7 @@ object ProfileHealthAuditor {
                 fixLabelId = "Matikan",
                 fixLabelEn = "Disable",
                 fixAction = HealthFixAction.DisableToggle("parentalControl", "blockBypass", "Block Bypass Methods"),
+                scoreDelta = -10,
             )
         }
         if (disguisedOn) {
@@ -196,6 +201,7 @@ object ProfileHealthAuditor {
                 fixLabelId = "Matikan",
                 fixLabelEn = "Disable",
                 fixAction = HealthFixAction.DisableToggle("privacy", "disguisedTrackers", "Disguised Trackers"),
+                scoreDelta = -6,
             )
         }
         if (nrdOn) {
@@ -210,6 +216,7 @@ object ProfileHealthAuditor {
                 fixLabelId = "Matikan",
                 fixLabelEn = "Disable",
                 fixAction = HealthFixAction.DisableToggle("security", "nrd", "NRD"),
+                scoreDelta = -4,
             )
         }
         if (!blockPageOn && !blockBypassOn && !disguisedOn && !nrdOn) {
@@ -239,6 +246,7 @@ object ProfileHealthAuditor {
                     fixLabelId = "Pasang Aman",
                     fixLabelEn = "Apply Safe",
                     fixAction = HealthFixAction.ApplySafeBlocklists,
+                    scoreDelta = -15,
                 )
             }
             activeHageziCount > 1 || activeBlocklists.size >= 4 -> {
@@ -253,6 +261,7 @@ object ProfileHealthAuditor {
                     fixLabelId = "Rapikan",
                     fixLabelEn = "Simplify",
                     fixAction = HealthFixAction.ApplySafeBlocklists,
+                    scoreDelta = -10,
                 )
             }
             "hagezi-multi-pro-plus" in activeBlocklists || "hagezi-multi-ultimate" in activeBlocklists -> {
@@ -301,6 +310,7 @@ object ProfileHealthAuditor {
                 fixLabelId = "Aktifkan",
                 fixLabelEn = "Enable",
                 fixAction = HealthFixAction.EnableToggle("settings", "performance.cacheBoost", "Cache Boost"),
+                scoreDelta = -5,
             )
         } else if (!ecsOn) {
             score -= 3
@@ -314,6 +324,7 @@ object ProfileHealthAuditor {
                 fixLabelId = "Aktifkan",
                 fixLabelEn = "Enable",
                 fixAction = HealthFixAction.EnableToggle("settings", "performance.ecs", "ECS"),
+                scoreDelta = -3,
             )
         } else {
             items += HealthCheckItem(
@@ -344,6 +355,7 @@ object ProfileHealthAuditor {
                 fixLabelId = "Hapus dari Denylist",
                 fixLabelEn = "Remove from Denylist",
                 fixAction = HealthFixAction.RemoveFromDenylist(conflicts),
+                scoreDelta = -6,
             )
         }
 
@@ -363,6 +375,7 @@ object ProfileHealthAuditor {
                 fixLabelId = "Buka Blokir",
                 fixLabelEn = "Unblock",
                 fixAction = HealthFixAction.RemoveFromDenylist(blockedCritical),
+                scoreDelta = -12,
             )
         }
 
@@ -382,6 +395,7 @@ object ProfileHealthAuditor {
                 fixLabelId = "Jeda",
                 fixLabelEn = "Pause",
                 fixAction = HealthFixAction.PauseInAllowlist(allowedAdDomains),
+                scoreDelta = -4,
             )
         }
 
@@ -397,6 +411,7 @@ object ProfileHealthAuditor {
                 fixLabelId = "Izinkan",
                 fixLabelEn = "Allow",
                 fixAction = HealthFixAction.AllowNextDnsDomain,
+                scoreDelta = -3,
             )
         }
 

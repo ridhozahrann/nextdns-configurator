@@ -93,10 +93,9 @@ import id.ridhozahrann.nextdns.ui.components.StatusDot
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
+import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 import java.text.NumberFormat
 import java.util.Locale
-
-private val CalmGreen = Color(0xFF2E7D32)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -325,7 +324,7 @@ fun LogsScreen(
                                     .fillMaxWidth()
                                     .padding(24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
                                     text = strings.noMatchingLogs,
@@ -341,6 +340,19 @@ fun LogsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                val hasAnyFilter = state.logStatusFilter != LogStatusFilter.ALL ||
+                                    state.logSearchQuery.isNotBlank() ||
+                                    state.logDeviceFilterId != null ||
+                                    state.logReasonFilter != null
+                                if (hasAnyFilter) {
+                                    FilledTonalButton(onClick = onClearFilters) {
+                                        Text(strings.clearFiltersAction)
+                                    }
+                                } else {
+                                    FilledTonalButton(onClick = onRefresh) {
+                                        Text(strings.refresh)
+                                    }
+                                }
                             }
                         }
                     }
@@ -478,7 +490,7 @@ private fun AnalyticsSummaryGroup(
                 MetricCol(
                     label = strings.allowedNormalLabel,
                     value = fmt.format(displaySummary.allowedQueries + displaySummary.defaultQueries),
-                    valueColor = CalmGreen,
+                    valueColor = NextDnsThemeTokens.semantic.success,
                 )
             }
 
@@ -588,7 +600,7 @@ private fun AnalyticsSummaryGroup(
                                             label = strings.logStatusBlocked,
                                         )
                                         LegendDot(
-                                            color = CalmGreen,
+                                            color = NextDnsThemeTokens.semantic.success,
                                             label = strings.logStatusAllowed,
                                         )
                                     }
@@ -602,7 +614,7 @@ private fun AnalyticsSummaryGroup(
                                 val pct = ((displaySummary.totalQueries * 100.0) / quota).toInt()
                                 val barColor = when {
                                     pct >= 90 -> MaterialTheme.colorScheme.error
-                                    pct >= 70 -> Color(0xFFEF6C00)
+                                    pct >= 70 -> NextDnsThemeTokens.semantic.warning
                                     else -> MaterialTheme.colorScheme.primary
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -662,7 +674,7 @@ private fun AnalyticsSummaryGroup(
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontFamily = FontFamily.Monospace,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = CalmGreen,
+                                                color = NextDnsThemeTokens.semantic.success,
                                             )
                                         }
                                     }
@@ -782,7 +794,7 @@ private fun AnalyticsTimelineChart(
 ) {
     val defaultColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
     val blockedColor = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
-    val allowedColor = CalmGreen.copy(alpha = 0.85f)
+    val allowedColor = NextDnsThemeTokens.semantic.success.copy(alpha = 0.85f)
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
 
     Canvas(modifier = modifier) {
@@ -1064,10 +1076,11 @@ private fun LogEntryRow(
     var menuExpanded by remember { mutableStateOf(false) }
     var detailsExpanded by remember { mutableStateOf(false) }
 
+    val semantic = NextDnsThemeTokens.semantic
     val (dotColor, statusText) = when {
         entry.isBlocked -> MaterialTheme.colorScheme.error to strings.logStatusBlocked
-        entry.isAllowed -> CalmGreen to strings.logStatusAllowed
-        entry.isError -> Color(0xFFEF6C00) to strings.logStatusError
+        entry.isAllowed -> semantic.success to strings.logStatusAllowed
+        entry.isError -> semantic.warning to strings.logStatusError
         entry.isRewritten -> MaterialTheme.colorScheme.tertiary to strings.logStatusRewritten
         entry.isRelayed -> MaterialTheme.colorScheme.primary to strings.logStatusRelayed
         else -> MaterialTheme.colorScheme.outlineVariant to strings.logStatusNormal
