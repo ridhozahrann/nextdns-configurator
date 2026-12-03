@@ -12,6 +12,7 @@ class NextDnsException(
     val detail: String? = null,
     val userMessage: String,
     val userMessageEn: String = userMessage,
+    val retryAfterSeconds: Long? = null,
     cause: Throwable? = null,
 ) : Exception(userMessage, cause) {
 
@@ -33,7 +34,11 @@ class NextDnsException(
     companion object {
         private val lenientJson = Json { ignoreUnknownKeys = true }
 
-        fun fromResponse(statusCode: Int, responseBody: String?): NextDnsException {
+        fun fromResponse(
+            statusCode: Int,
+            responseBody: String?,
+            retryAfterSeconds: Long? = null,
+        ): NextDnsException {
             var code: String? = null
             var detail: String? = null
 
@@ -68,8 +73,9 @@ class NextDnsException(
                 statusCode = statusCode,
                 errorCode = code,
                 detail = detail,
-                userMessage = mapStatusMessage(statusCode, code, detail, isEnglish = false),
-                userMessageEn = mapStatusMessage(statusCode, code, detail, isEnglish = true),
+                userMessage = mapStatusMessage(statusCode, code, detail, retryAfterSeconds, isEnglish = false),
+                userMessageEn = mapStatusMessage(statusCode, code, detail, retryAfterSeconds, isEnglish = true),
+                retryAfterSeconds = retryAfterSeconds,
             )
         }
 
@@ -77,6 +83,7 @@ class NextDnsException(
             statusCode: Int,
             code: String?,
             detail: String?,
+            retryAfterSeconds: Long?,
             isEnglish: Boolean,
         ): String {
             when (code) {
@@ -125,11 +132,7 @@ class NextDnsException(
                 } else {
                     "Permintaan bentrok dengan kondisi profil saat ini di NextDNS."
                 }
-                "rateLimit" -> return if (isEnglish) {
-                    "Too many requests. Wait a few seconds and try again."
-                } else {
-                    "Terlalu banyak permintaan dalam waktu singkat. Tunggu beberapa detik lalu coba lagi."
-                }
+                "rateLimit" -> return rateLimitMessage(retryAfterSeconds, isEnglish)
                 "timeout" -> return if (isEnglish) {
                     "NextDNS timed out before sending a response. Please try again."
                 } else {
@@ -186,11 +189,7 @@ class NextDnsException(
                 } else {
                     "Ukuran permintaan melebihi batas 1 MiB dari NextDNS."
                 }
-                429 -> if (isEnglish) {
-                    "Too many requests. Wait a few seconds and try again."
-                } else {
-                    "Terlalu banyak permintaan dalam waktu singkat. Tunggu beberapa detik lalu coba lagi."
-                }
+                429 -> rateLimitMessage(retryAfterSeconds, isEnglish)
                 in 500..599 -> if (isEnglish) {
                     "NextDNS servers are temporarily unavailable ($statusCode). Try again shortly."
                 } else {
@@ -200,6 +199,22 @@ class NextDnsException(
                     "Failed to communicate with NextDNS (HTTP $statusCode)."
                 } else {
                     "Gagal berkomunikasi dengan NextDNS (kode $statusCode)."
+                }
+            }
+        }
+
+        private fun rateLimitMessage(retryAfterSeconds: Long?, isEnglish: Boolean): String {
+            return if (retryAfterSeconds != null && retryAfterSeconds > 0L) {
+                if (isEnglish) {
+                    "NextDNS rate limit reached. Please try again in ${retryAfterSeconds}s."
+                } else {
+                    "NextDNS membatasi permintaan sementara. Coba lagi dalam $retryAfterSeconds detik."
+                }
+            } else {
+                if (isEnglish) {
+                    "Too many requests. Wait a few seconds and try again."
+                } else {
+                    "Terlalu banyak permintaan dalam waktu singkat. Tunggu beberapa detik lalu coba lagi."
                 }
             }
         }

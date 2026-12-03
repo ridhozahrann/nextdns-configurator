@@ -8,9 +8,47 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
+
+@Immutable
+data class NextDnsSemanticColors(
+    val success: Color,
+    val onSuccess: Color,
+    val successContainer: Color,
+    val warning: Color,
+    val onWarning: Color,
+    val warningContainer: Color,
+)
+
+private val LightSemanticColors = NextDnsSemanticColors(
+    success = Color(0xFF1B7A2B),
+    onSuccess = Color(0xFFFFFFFF),
+    successContainer = Color(0xFFD7F5DB),
+    warning = Color(0xFFB84A00),
+    onWarning = Color(0xFFFFFFFF),
+    warningContainer = Color(0xFFFFE4CE),
+)
+
+private val DarkSemanticColors = NextDnsSemanticColors(
+    success = Color(0xFF81C784),
+    onSuccess = Color(0xFF003910),
+    successContainer = Color(0xFF0F4D1E),
+    warning = Color(0xFFFFB74D),
+    onWarning = Color(0xFF472100),
+    warningContainer = Color(0xFF5D2D00),
+)
+
+val LocalSemanticColors = staticCompositionLocalOf { LightSemanticColors }
+
+object NextDnsThemeTokens {
+    val semantic: NextDnsSemanticColors
+        @Composable get() = LocalSemanticColors.current
+}
 
 private val FallbackLightColorScheme = lightColorScheme(
     primary = Color(0xFF0061A4),
@@ -91,9 +129,12 @@ fun NextDnsTheme(
     } else {
         if (darkTheme) FallbackDarkColorScheme else FallbackLightColorScheme
     }
+    val semanticColors = if (darkTheme) DarkSemanticColors else LightSemanticColors
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        content = content,
-    )
+    CompositionLocalProvider(LocalSemanticColors provides semanticColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            content = content,
+        )
+    }
 }

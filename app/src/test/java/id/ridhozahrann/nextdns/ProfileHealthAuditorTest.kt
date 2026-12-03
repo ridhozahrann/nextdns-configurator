@@ -243,7 +243,13 @@ class ProfileHealthAuditorTest {
         )
 
         assertTrue(report.score < 100)
-        assertTrue(report.items.any { it.id == "sec_rebinding" && it.severity == HealthSeverity.INFO })
+        assertTrue(
+            report.items.any {
+                it.id == "sec_rebinding" &&
+                    it.severity == HealthSeverity.WARNING &&
+                    it.scoreDelta == -5
+            },
+        )
         assertTrue(report.items.any { it.id == "kh_legacy_extras" && it.severity == HealthSeverity.INFO })
     }
 }

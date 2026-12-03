@@ -11,6 +11,9 @@
 -keep class id.ridhozahrann.nextdns.data.model.** { *; }
 -keepclassmembers class id.ridhozahrann.nextdns.data.model.** { *; }
 -keep,includedescriptorclasses class id.ridhozahrann.nextdns.data.model.**$$serializer { *; }
+-keep class id.ridhozahrann.nextdns.core.backup.** { *; }
+-keepclassmembers class id.ridhozahrann.nextdns.core.backup.** { *; }
+-keep,includedescriptorclasses class id.ridhozahrann.nextdns.core.backup.**$$serializer { *; }
 
 # OkHttp / Okio optional platform classes
 -dontwarn okhttp3.**

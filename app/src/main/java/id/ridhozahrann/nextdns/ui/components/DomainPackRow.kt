@@ -54,9 +54,7 @@ import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.model.CatalogOption
 import id.ridhozahrann.nextdns.data.model.DomainListType
-
-private val PackCalmGreen = Color(0xFF2E7D32)
-private val PackWarmAmber = Color(0xFFE65100)
+import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 
 /**
  * Expandable calm-tonal row for a Yokoffing Allowlist or Denylist domain pack.
@@ -218,10 +216,11 @@ fun DomainPackRow(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.Top,
                         ) {
+                            val semantic = NextDnsThemeTokens.semantic
                             Icon(
                                 imageVector = if (isWarn) Icons.Rounded.WarningAmber else Icons.Rounded.Info,
                                 contentDescription = null,
-                                tint = if (isWarn) PackWarmAmber else MaterialTheme.colorScheme.primary,
+                                tint = if (isWarn) semantic.warning else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
                                     .padding(top = 1.dp)
                                     .size(18.dp),
@@ -247,12 +246,13 @@ fun DomainPackRow(
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    val semantic = NextDnsThemeTokens.semantic
                     Column(modifier = Modifier.fillMaxWidth()) {
                         pack.domains.forEachIndexed { idx, domain ->
                             val isActive = domain.lowercase() in activeDomainSet
                             val dotColor = when {
                                 !isActive -> MaterialTheme.colorScheme.outlineVariant
-                                pack.listType == DomainListType.ALLOWLIST -> PackCalmGreen
+                                pack.listType == DomainListType.ALLOWLIST -> semantic.success
                                 else -> MaterialTheme.colorScheme.error
                             }
 
@@ -336,13 +336,14 @@ fun DomainPackRow(
     }
 
     if (showTradeoffDialog) {
+        val semantic = NextDnsThemeTokens.semantic
         AlertDialog(
             onDismissRequest = { showTradeoffDialog = false },
             icon = {
                 Icon(
                     imageVector = Icons.Rounded.WarningAmber,
                     contentDescription = null,
-                    tint = PackWarmAmber,
+                    tint = semantic.warning,
                 )
             },
             title = {

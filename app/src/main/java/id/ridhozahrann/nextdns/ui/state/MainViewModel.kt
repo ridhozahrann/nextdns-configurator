@@ -3,6 +3,9 @@ package id.ridhozahrann.nextdns.ui.state
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import id.ridhozahrann.nextdns.core.backup.ProfileBackupManager
+import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotRecord
+import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotSummary
 import id.ridhozahrann.nextdns.core.errors.NextDnsException
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.stringsFor
@@ -39,6 +42,7 @@ import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
 import id.ridhozahrann.nextdns.data.model.PrivacyConfig
+import id.ridhozahrann.nextdns.data.model.ProfileFullConfig
 import id.ridhozahrann.nextdns.data.model.RecreationConfig
 import id.ridhozahrann.nextdns.data.model.RecreationWindow
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
@@ -136,6 +140,8 @@ data class AppUiState(
     val selectedYokoffingTier: YokoffingTier = YokoffingTier.SET_AND_FORGET,
     val isSyncingGuide: Boolean = false,
     val isApplyingGuidePreset: Boolean = false,
+    val guideSyncWarning: String? = null,
+    val profileSnapshots: List<ProfileSnapshotSummary> = emptyList(),
     val dnsConnectionTest: DnsConnectionTestResult? = null,
     val isTestingDnsConnection: Boolean = false,
     val dnsConnectionError: String? = null,
@@ -267,6 +273,7 @@ class MainViewModel(
                     authError = null,
                     profiles = profiles,
                     activeProfile = selected,
+                    profileSnapshots = loadSnapshotSummariesFor(selected.id),
                 )
             }
             loadAllForActiveProfile()
@@ -312,6 +319,7 @@ class MainViewModel(
         troubleshooterLoadJob?.cancel()
         prefsStore.activeProfileId = profile.id
         val keepExpanded = _uiState.value.isDetailedAnalyticsExpanded
+        val nextSnapshots = loadSnapshotSummariesFor(profile.id)
         _uiState.update {
             it.copy(
                 activeProfile = profile,
@@ -338,6 +346,7 @@ class MainViewModel(
                 hasLoadedDetailedAnalytics = false,
                 recentBlockedLogs = emptyList(),
                 isLoadingRecentBlocked = false,
+                profileSnapshots = nextSnapshots,
             )
         }
         loadAllForActiveProfile()
@@ -403,6 +412,12 @@ class MainViewModel(
         onError: (String) -> Unit = {},
         onSuccess: () -> Unit = {},
     ) {
+        if (!profile.isOwner) {
+            val msg = s().ownerOnlyRenameProfile
+            onError(msg)
+            _events.tryEmit(UiEvent.ShowSnackbar(msg))
+            return
+        }
         val name = rawName.trim()
         if (name.isEmpty()) {
             onError(s().profileNameEmptyError)
@@ -458,7 +473,7 @@ class MainViewModel(
         onSuccess: () -> Unit = {},
     ) {
         val currentProfiles = _uiState.value.profiles
-        if (currentProfiles.size <= 1) {
+        if (profile.isOwner && currentProfiles.size <= 1) {
             _events.tryEmit(UiEvent.ShowSnackbar(s().cannotDeleteLastProfile))
             return
         }
@@ -472,6 +487,35 @@ class MainViewModel(
                 repository.deleteProfile(apiKey, profile.id)
                 val remaining = _uiState.value.profiles.filterNot { it.id == profile.id }
                 val wasActive = _uiState.value.activeProfile?.id == profile.id
+                prefsStore.writeProfileSnapshotsJson(profile.id, null)
+                if (remaining.isEmpty()) {
+                    profileSessionId++
+                    debouncer.cancelAll()
+                    pendingBaselines.clear()
+                    prefsStore.activeProfileId = null
+                    currentApiKey = null
+                    onSuccess()
+                    _uiState.update {
+                        AppUiState(
+                            authStage = AuthStage.UNAUTHENTICATED,
+                            authError = if (isEn()) {
+                                "Left shared profile \"${profile.name}\". This account has no remaining profiles."
+                            } else {
+                                "Keluar dari profil bersama \"${profile.name}\". Akun ini belum memiliki profil lain."
+                            },
+                            privateDnsDeviceName = it.privateDnsDeviceName,
+                            isAdvancedMode = it.isAdvancedMode,
+                            showBetaFeatures = it.showBetaFeatures,
+                            themeMode = it.themeMode,
+                            appLanguage = it.appLanguage,
+                            catalog = it.catalog,
+                            selectedGuideRepo = it.selectedGuideRepo,
+                            yokoffingGuide = it.yokoffingGuide,
+                            selectedYokoffingTier = it.selectedYokoffingTier,
+                        )
+                    }
+                    return@launch
+                }
                 _uiState.update { state ->
                     state.copy(
                         isMutatingProfile = false,
@@ -486,7 +530,7 @@ class MainViewModel(
                     },
                 )
                 onSuccess()
-                if (wasActive && remaining.isNotEmpty()) {
+                if (wasActive) {
                     selectProfile(remaining.first())
                 }
                 _events.tryEmit(
@@ -1379,6 +1423,7 @@ class MainViewModel(
                 selectedGuideRepo = repo,
                 yokoffingGuide = initialGuide,
                 isSyncingGuide = false,
+                guideSyncWarning = null,
             )
         }
         syncYokoffingGuideIfStale()
@@ -1410,6 +1455,7 @@ class MainViewModel(
                             it.copy(
                                 isSyncingGuide = false,
                                 yokoffingGuide = result.guide,
+                                guideSyncWarning = null,
                             )
                         }
                         if (force) {
@@ -1430,6 +1476,7 @@ class MainViewModel(
                             it.copy(
                                 isSyncingGuide = false,
                                 yokoffingGuide = result.guide,
+                                guideSyncWarning = null,
                             )
                         }
                         if (force) {
@@ -1446,10 +1493,16 @@ class MainViewModel(
                     }
                     is GuideSyncResult.Failed -> {
                         if (_uiState.value.selectedGuideRepo != targetRepo) return@launch
+                        val warningMsg = if (isEn()) {
+                            "Could not sync $repoLabel guide from GitHub."
+                        } else {
+                            result.message
+                        }
                         _uiState.update {
                             it.copy(
                                 isSyncingGuide = false,
                                 yokoffingGuide = result.fallbackGuide,
+                                guideSyncWarning = warningMsg,
                             )
                         }
                         if (force) {
@@ -1469,16 +1522,15 @@ class MainViewModel(
                 throw e
             } catch (_: Exception) {
                 if (_uiState.value.selectedGuideRepo != targetRepo) return@launch
-                _uiState.update { it.copy(isSyncingGuide = false) }
+                val warningMsg = if (isEn()) {
+                    "Failed to check GitHub for updates."
+                } else {
+                    "Gagal memeriksa pembaruan dari GitHub."
+                }
+                _uiState.update { it.copy(isSyncingGuide = false, guideSyncWarning = warningMsg) }
                 if (force) {
                     _events.tryEmit(
-                        UiEvent.ShowSnackbar(
-                            if (isEn()) {
-                                "Failed to check GitHub for updates"
-                            } else {
-                                "Gagal memeriksa pembaruan dari GitHub"
-                            },
-                        ),
+                        UiEvent.ShowSnackbar(warningMsg),
                     )
                 }
             }
@@ -2091,6 +2143,22 @@ class MainViewModel(
                 .filterNot { it.id.lowercase() in deletedAllowIds }
                 .map { if (it.id in activateSet) it.copy(active = true) else it }
 
+        val tierLabelEn = tier.localizedLabel(true, selectedRepo)
+        val tierLabelId = tier.localizedLabel(false, selectedRepo)
+        val updatedSnapshots = recordPreApplySnapshot(
+            profileId = profileId,
+            labelId = "Sebelum $repoName ($tierLabelId)",
+            labelEn = "Before $repoName ($tierLabelEn)",
+            config = ProfileFullConfig(
+                security = prevSec,
+                privacy = prevPriv,
+                parentalControl = prevPar,
+                settings = prevSet,
+                denylist = prevDeny,
+                allowlist = prevAllow,
+            ),
+        )
+
         _uiState.update {
             it.copy(
                 security = nextSec,
@@ -2100,6 +2168,7 @@ class MainViewModel(
                 denylist = nextDeny,
                 allowlist = nextAllow,
                 isApplyingGuidePreset = true,
+                profileSnapshots = updatedSnapshots,
             )
         }
         markSaving()
@@ -2952,6 +3021,452 @@ class MainViewModel(
             val current = state.parentalControl.categories
             val next = if (active) current + (categoryId to true) else current - categoryId
             state.copy(parentalControl = state.parentalControl.copy(categories = next))
+        }
+    }
+
+    fun exportActiveProfileBackupJson(): String? {
+        val state = _uiState.value
+        val profile = state.activeProfile ?: return null
+        return ProfileBackupManager.exportToJson(
+            profileName = profile.name,
+            profileId = profile.id,
+            config = ProfileFullConfig(
+                security = state.security,
+                privacy = state.privacy,
+                parentalControl = state.parentalControl,
+                settings = state.settings,
+                denylist = state.denylist,
+                allowlist = state.allowlist,
+            ),
+        )
+    }
+
+    fun notifyBackupExportResult(success: Boolean) {
+        _events.tryEmit(
+            UiEvent.ShowSnackbar(
+                if (success) s().backupExportedSuccess else s().backupExportFailed,
+            ),
+        )
+    }
+
+    fun importProfileBackup(
+        rawJson: String,
+        onError: (String) -> Unit = {},
+        onSuccess: () -> Unit = {},
+    ) {
+        if (requireEditableProfile() == null) {
+            onError(s().viewerReadOnlyActionBlocked)
+            return
+        }
+        val parsed = ProfileBackupManager.parseBackupJson(rawJson).getOrElse {
+            val msg = s().importInvalidJsonError
+            onError(msg)
+            _events.tryEmit(UiEvent.ShowSnackbar(msg))
+            return
+        }
+        val srcLabel = parsed.sourceProfileName?.takeIf { it.isNotBlank() }
+            ?: parsed.sourceProfileId?.takeIf { it.isNotBlank() }
+        val successMsg = if (srcLabel != null) {
+            if (isEn()) "Restored backup from \"$srcLabel\"" else "Backup dari \"$srcLabel\" dipulihkan"
+        } else {
+            if (isEn()) "Backup restored to active profile" else "Backup dipulihkan ke profil aktif"
+        }
+        applyFullTargetConfig(
+            target = parsed.config,
+            includedSections = parsed.includedSections,
+            snapshotLabelId = if (srcLabel != null) "Sebelum impor \"$srcLabel\"" else "Sebelum impor JSON",
+            snapshotLabelEn = if (srcLabel != null) "Before import \"$srcLabel\"" else "Before JSON import",
+            successMessage = successMsg,
+            savedStatusLabel = if (isEn()) "Backup restored" else "Backup dipulihkan",
+            onError = onError,
+            onSuccess = onSuccess,
+        )
+    }
+
+    fun rollbackToSnapshot(
+        snapshotId: String,
+        onSuccess: () -> Unit = {},
+    ) {
+        val profileId = requireEditableProfile()?.id ?: return
+        val record = readSnapshotRecordsFor(profileId).firstOrNull { it.id == snapshotId } ?: return
+        val parsed = ProfileBackupManager.parseBackupJson(record.backupJson).getOrElse {
+            _events.tryEmit(UiEvent.ShowSnackbar(s().undoFailedMessage))
+            return
+        }
+        val label = if (isEn()) record.labelEn else record.labelId
+        applyFullTargetConfig(
+            target = parsed.config,
+            includedSections = parsed.includedSections,
+            snapshotLabelId = null,
+            snapshotLabelEn = null,
+            successMessage = if (isEn()) {
+                "Restored snapshot: $label"
+            } else {
+                "Dipulihkan ke snapshot: $label"
+            },
+            savedStatusLabel = if (isEn()) "Snapshot restored" else "Snapshot dipulihkan",
+            onSuccess = onSuccess,
+        )
+    }
+
+    fun deleteSnapshot(snapshotId: String) {
+        val profileId = _uiState.value.activeProfile?.id ?: return
+        val remaining = readSnapshotRecordsFor(profileId).filterNot { it.id == snapshotId }
+        val serialized = if (remaining.isEmpty()) null else ProfileBackupManager.serializeHistory(remaining)
+        prefsStore.writeProfileSnapshotsJson(profileId, serialized)
+        _uiState.update { it.copy(profileSnapshots = remaining.map(ProfileSnapshotRecord::toSummary)) }
+    }
+
+    private fun readSnapshotRecordsFor(profileId: String): List<ProfileSnapshotRecord> =
+        ProfileBackupManager.parseHistory(prefsStore.readProfileSnapshotsJson(profileId))
+
+    private fun loadSnapshotSummariesFor(profileId: String): List<ProfileSnapshotSummary> =
+        readSnapshotRecordsFor(profileId).map(ProfileSnapshotRecord::toSummary)
+
+    private fun recordPreApplySnapshot(
+        profileId: String,
+        labelId: String,
+        labelEn: String,
+        config: ProfileFullConfig,
+    ): List<ProfileSnapshotSummary> {
+        val profile = _uiState.value.profiles.firstOrNull { it.id == profileId }
+            ?: _uiState.value.activeProfile
+        val json = ProfileBackupManager.exportToJson(
+            profileName = profile?.name,
+            profileId = profileId,
+            config = config,
+        )
+        val existing = readSnapshotRecordsFor(profileId)
+        val now = System.currentTimeMillis()
+        val entry = ProfileSnapshotRecord(
+            id = "${now}_${existing.size}",
+            timestampMillis = now,
+            labelId = labelId,
+            labelEn = labelEn,
+            backupJson = json,
+        )
+        val updated = (listOf(entry) + existing).take(ProfileBackupManager.MAX_SNAPSHOTS_PER_PROFILE)
+        prefsStore.writeProfileSnapshotsJson(profileId, ProfileBackupManager.serializeHistory(updated))
+        return updated.map(ProfileSnapshotRecord::toSummary)
+    }
+
+    private fun applyFullTargetConfig(
+        target: ProfileFullConfig,
+        includedSections: Set<String>,
+        snapshotLabelId: String?,
+        snapshotLabelEn: String?,
+        successMessage: String,
+        savedStatusLabel: String,
+        onError: (String) -> Unit = {},
+        onSuccess: () -> Unit = {},
+    ) {
+        if (_uiState.value.isApplyingGuidePreset) return
+        val apiKey = currentApiKey ?: return
+        val profileId = requireEditableProfile()?.id ?: return
+        val sessionId = profileSessionId
+        debouncer.cancelAll()
+        pendingBaselines.clear()
+
+        val state = _uiState.value
+        val prevSec = state.security
+        val prevPriv = state.privacy
+        val prevPar = state.parentalControl
+        val prevSet = state.settings
+        val prevDeny = state.denylist
+        val prevAllow = state.allowlist
+
+        val hasSec = "security" in includedSections
+        val hasPriv = "privacy" in includedSections
+        val hasPar = "parentalControl" in includedSections
+        val hasSet = "settings" in includedSections
+        val hasDeny = "denylist" in includedSections
+        val hasAllow = "allowlist" in includedSections
+
+        val secToggleUpdates = if (hasSec) {
+            target.security.boolToggles.filter { (k, v) ->
+                k !in SecurityConfig.DEPRECATED_NOOP_KEYS && prevSec.boolToggles[k] != v
+            }
+        } else {
+            emptyMap()
+        }
+        val prevTlds = prevSec.normalizedTldSet()
+        val targetTlds = target.security.normalizedTldSet()
+        val tldsToAdd = if (hasSec) (targetTlds - prevTlds).sorted() else emptyList()
+        val tldsToRemove = if (hasSec) (prevTlds - targetTlds).sorted() else emptyList()
+
+        val privToggleUpdates = if (hasPriv) {
+            target.privacy.boolToggles.filter { (k, v) -> prevPriv.boolToggles[k] != v }
+        } else {
+            emptyMap()
+        }
+        val blToAdd = if (hasPriv) (target.privacy.activeBlocklistIds - prevPriv.activeBlocklistIds).sorted() else emptyList()
+        val blToRemove = if (hasPriv) (prevPriv.activeBlocklistIds - target.privacy.activeBlocklistIds).sorted() else emptyList()
+        val nativeToAdd = if (hasPriv) (target.privacy.activeNativeIds - prevPriv.activeNativeIds).sorted() else emptyList()
+        val nativeToRemove = if (hasPriv) (prevPriv.activeNativeIds - target.privacy.activeNativeIds).sorted() else emptyList()
+
+        val parToggleUpdates = if (hasPar) {
+            target.parentalControl.boolToggles.filter { (k, v) -> prevPar.boolToggles[k] != v }
+        } else {
+            emptyMap()
+        }
+        val prevActiveCats = prevPar.categories.filterValues { it }.keys
+        val targetActiveCats = target.parentalControl.categories.filterValues { it }.keys
+        val catsToEnableOrUpdate = if (hasPar) {
+            targetActiveCats.filter { id ->
+                id !in prevActiveCats ||
+                    (target.parentalControl.categoryRecreation[id] == true) != (prevPar.categoryRecreation[id] == true)
+            }.sorted()
+        } else {
+            emptyList()
+        }
+        val catsToDisable = if (hasPar) (prevActiveCats - targetActiveCats).sorted() else emptyList()
+
+        val prevActiveSvcs = prevPar.services.filterValues { it }.keys
+        val targetActiveSvcs = target.parentalControl.services.filterValues { it }.keys
+        val svcsToEnableOrUpdate = if (hasPar) {
+            targetActiveSvcs.filter { id ->
+                id !in prevActiveSvcs ||
+                    (target.parentalControl.serviceRecreation[id] == true) != (prevPar.serviceRecreation[id] == true)
+            }.sorted()
+        } else {
+            emptyList()
+        }
+        val svcsToDisable = if (hasPar) (prevActiveSvcs - targetActiveSvcs).sorted() else emptyList()
+        val shouldPatchRecreation = hasPar && target.parentalControl.recreation != prevPar.recreation
+
+        val setToggleUpdates = if (hasSet) {
+            target.settings.boolToggles.filter { (k, v) -> prevSet.boolToggles[k] != v }
+        } else {
+            emptyMap()
+        }
+        val newLogLocation = if (hasSet) {
+            target.settings.logLocation?.takeIf { !it.equals(prevSet.logLocation, ignoreCase = true) }
+        } else {
+            null
+        }
+        val newLogRetention = if (hasSet) {
+            target.settings.logRetention?.takeIf { it != prevSet.logRetention }
+        } else {
+            null
+        }
+
+        val prevDenyByLower = prevDeny.associateBy { it.id.lowercase() }
+        val targetDenyByLower = target.denylist.associateBy { it.id.lowercase() }
+        val denyToAdd = if (hasDeny) target.denylist.filter { it.id.lowercase() !in prevDenyByLower } else emptyList()
+        val denyToDelete = if (hasDeny) prevDeny.filter { it.id.lowercase() !in targetDenyByLower } else emptyList()
+        val denyToPatch = if (hasDeny) {
+            target.denylist.mapNotNull { t ->
+                val p = prevDenyByLower[t.id.lowercase()]
+                if (p != null && p.active != t.active) p.id to t.active else null
+            }
+        } else {
+            emptyList()
+        }
+
+        val prevAllowByLower = prevAllow.associateBy { it.id.lowercase() }
+        val targetAllowByLower = target.allowlist.associateBy { it.id.lowercase() }
+        val allowToAdd = if (hasAllow) target.allowlist.filter { it.id.lowercase() !in prevAllowByLower } else emptyList()
+        val allowToDelete = if (hasAllow) prevAllow.filter { it.id.lowercase() !in targetAllowByLower } else emptyList()
+        val allowToPatch = if (hasAllow) {
+            target.allowlist.mapNotNull { t ->
+                val p = prevAllowByLower[t.id.lowercase()]
+                if (p != null && p.active != t.active) p.id to t.active else null
+            }
+        } else {
+            emptyList()
+        }
+
+        val totalOps = secToggleUpdates.size + tldsToAdd.size + tldsToRemove.size +
+            privToggleUpdates.size + blToAdd.size + blToRemove.size + nativeToAdd.size + nativeToRemove.size +
+            parToggleUpdates.size + catsToEnableOrUpdate.size + catsToDisable.size +
+            svcsToEnableOrUpdate.size + svcsToDisable.size + (if (shouldPatchRecreation) 1 else 0) +
+            setToggleUpdates.size + (if (newLogLocation != null) 1 else 0) + (if (newLogRetention != null) 1 else 0) +
+            denyToAdd.size + denyToDelete.size + denyToPatch.size +
+            allowToAdd.size + allowToDelete.size + allowToPatch.size
+
+        if (totalOps == 0) {
+            onSuccess()
+            _events.tryEmit(
+                UiEvent.ShowSnackbar(
+                    if (isEn()) "Active profile already matches this configuration" else "Profil aktif sudah sama dengan konfigurasi ini",
+                ),
+            )
+            return
+        }
+
+        val updatedSnapshots = if (snapshotLabelId != null && snapshotLabelEn != null) {
+            recordPreApplySnapshot(
+                profileId = profileId,
+                labelId = snapshotLabelId,
+                labelEn = snapshotLabelEn,
+                config = ProfileFullConfig(
+                    security = prevSec,
+                    privacy = prevPriv,
+                    parentalControl = prevPar,
+                    settings = prevSet,
+                    denylist = prevDeny,
+                    allowlist = prevAllow,
+                ),
+            )
+        } else {
+            state.profileSnapshots
+        }
+
+        val nextSec = if (hasSec) {
+            SecurityConfig(
+                boolToggles = prevSec.boolToggles + secToggleUpdates,
+                tlds = targetTlds.sorted(),
+            )
+        } else {
+            prevSec
+        }
+        val nextPriv = if (hasPriv) {
+            PrivacyConfig(
+                boolToggles = prevPriv.boolToggles + privToggleUpdates,
+                activeBlocklistIds = target.privacy.activeBlocklistIds,
+                activeNativeIds = target.privacy.activeNativeIds,
+            )
+        } else {
+            prevPriv
+        }
+        val nextPar = if (hasPar) target.parentalControl else prevPar
+        val nextSet = if (hasSet) {
+            SettingsConfig(
+                boolToggles = prevSet.boolToggles + setToggleUpdates,
+                logRetention = newLogRetention ?: prevSet.logRetention,
+                logLocation = newLogLocation ?: prevSet.logLocation,
+            )
+        } else {
+            prevSet
+        }
+        val nextDeny = if (hasDeny) target.denylist else prevDeny
+        val nextAllow = if (hasAllow) target.allowlist else prevAllow
+
+        _uiState.update {
+            it.copy(
+                security = nextSec,
+                privacy = nextPriv,
+                parentalControl = nextPar,
+                settings = nextSet,
+                denylist = nextDeny,
+                allowlist = nextAllow,
+                isApplyingGuidePreset = true,
+                profileSnapshots = updatedSnapshots,
+            )
+        }
+        markSaving()
+
+        scope.launch {
+            try {
+                if (secToggleUpdates.isNotEmpty()) repository.patchSecurity(apiKey, profileId, secToggleUpdates)
+                for (tld in tldsToAdd) repository.setTldBlocked(apiKey, profileId, tld, true)
+                for (tld in tldsToRemove) repository.setTldBlocked(apiKey, profileId, tld, false)
+
+                if (privToggleUpdates.isNotEmpty()) repository.patchPrivacy(apiKey, profileId, privToggleUpdates)
+                for (id in blToAdd) repository.setBlocklistEnabled(apiKey, profileId, id, true)
+                for (id in blToRemove) repository.setBlocklistEnabled(apiKey, profileId, id, false)
+                for (id in nativeToAdd) repository.setNativeTrackerEnabled(apiKey, profileId, id, true)
+                for (id in nativeToRemove) repository.setNativeTrackerEnabled(apiKey, profileId, id, false)
+
+                if (parToggleUpdates.isNotEmpty()) repository.patchParentalControl(apiKey, profileId, parToggleUpdates)
+                for (cat in catsToEnableOrUpdate) {
+                    repository.setParentalCategory(
+                        apiKey = apiKey,
+                        profileId = profileId,
+                        categoryId = cat,
+                        active = true,
+                        recreation = target.parentalControl.categoryRecreation[cat] == true,
+                    )
+                }
+                for (cat in catsToDisable) repository.setParentalCategory(apiKey, profileId, cat, false)
+                for (svc in svcsToEnableOrUpdate) {
+                    repository.setParentalService(
+                        apiKey = apiKey,
+                        profileId = profileId,
+                        serviceId = svc,
+                        active = true,
+                        recreation = target.parentalControl.serviceRecreation[svc] == true,
+                    )
+                }
+                for (svc in svcsToDisable) repository.setParentalService(apiKey, profileId, svc, false)
+                if (shouldPatchRecreation) repository.patchRecreation(apiKey, profileId, target.parentalControl.recreation)
+
+                for ((k, v) in setToggleUpdates) repository.patchSettingsKey(apiKey, profileId, k, v)
+                if (newLogLocation != null || newLogRetention != null) {
+                    repository.patchLogMetadata(
+                        apiKey = apiKey,
+                        profileId = profileId,
+                        retention = newLogRetention,
+                        location = newLogLocation,
+                    )
+                }
+
+                for (rule in denyToDelete) repository.deleteDomain(apiKey, profileId, DomainListType.DENYLIST, rule.id)
+                for (rule in denyToAdd) {
+                    repository.addDomain(apiKey, profileId, DomainListType.DENYLIST, rule.id)
+                    if (!rule.active) {
+                        repository.patchDomainActive(apiKey, profileId, DomainListType.DENYLIST, rule.id, false)
+                    }
+                }
+                for ((id, active) in denyToPatch) {
+                    repository.patchDomainActive(apiKey, profileId, DomainListType.DENYLIST, id, active)
+                }
+
+                for (rule in allowToDelete) repository.deleteDomain(apiKey, profileId, DomainListType.ALLOWLIST, rule.id)
+                for (rule in allowToAdd) {
+                    repository.addDomain(apiKey, profileId, DomainListType.ALLOWLIST, rule.id)
+                    if (!rule.active) {
+                        repository.patchDomainActive(apiKey, profileId, DomainListType.ALLOWLIST, rule.id, false)
+                    }
+                }
+                for ((id, active) in allowToPatch) {
+                    repository.patchDomainActive(apiKey, profileId, DomainListType.ALLOWLIST, id, active)
+                }
+
+                if (!isCurrentSession(profileId, sessionId)) return@launch
+                _uiState.update { it.copy(isApplyingGuidePreset = false) }
+                markSaved(savedStatusLabel)
+                onSuccess()
+                _events.tryEmit(UiEvent.ShowSnackbar(successMessage))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NextDnsException) {
+                if (!isCurrentSession(profileId, sessionId)) return@launch
+                _uiState.update {
+                    it.copy(
+                        security = prevSec,
+                        privacy = prevPriv,
+                        parentalControl = prevPar,
+                        settings = prevSet,
+                        denylist = prevDeny,
+                        allowlist = prevAllow,
+                        isApplyingGuidePreset = false,
+                    )
+                }
+                markError()
+                val msg = e.localizedMessage(isEn())
+                onError(msg)
+                _events.tryEmit(UiEvent.ShowSnackbar(msg))
+                loadAllForActiveProfile()
+            } catch (_: Exception) {
+                if (!isCurrentSession(profileId, sessionId)) return@launch
+                _uiState.update {
+                    it.copy(
+                        security = prevSec,
+                        privacy = prevPriv,
+                        parentalControl = prevPar,
+                        settings = prevSet,
+                        denylist = prevDeny,
+                        allowlist = prevAllow,
+                        isApplyingGuidePreset = false,
+                    )
+                }
+                markError()
+                val msg = if (isEn()) "Failed to restore configuration" else "Gagal memulihkan konfigurasi"
+                onError(msg)
+                _events.tryEmit(UiEvent.ShowSnackbar(msg))
+                loadAllForActiveProfile()
+            }
         }
     }
 

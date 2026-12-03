@@ -31,10 +31,12 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -62,7 +64,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -89,12 +90,14 @@ import id.ridhozahrann.nextdns.data.model.ProfileHealthReport
 import id.ridhozahrann.nextdns.ui.components.DomainPackRow
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.HealthCheckSheet
+import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.components.StatusDot
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
+import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -123,6 +126,8 @@ private data class GuideEvaluationSummary(
     val targetLogRetention: Int?,
     val missingParentalCategories: List<String>,
     val extraManagedParentalCategories: List<String>,
+    val extraGuideNativeIds: List<String>,
+    val extraGuideParentalServiceIds: List<String>,
     val toggleDiffCount: Int,
     val matchedToggleCount: Int,
     val actionableToggleCount: Int,
@@ -136,7 +141,7 @@ private data class GuideEvaluationSummary(
     val isLogRetentionMatched: Boolean
         get() = targetLogRetention == null
 
-    val totalDiffCount: Int
+    val coreDiffCount: Int
         get() = toggleDiffCount +
             missingBlocklists.size +
             extraManagedBlocklists.size +
@@ -144,6 +149,12 @@ private data class GuideEvaluationSummary(
             (if (targetLogRetention != null) 1 else 0) +
             missingParentalCategories.size +
             extraManagedParentalCategories.size
+
+    val guideExtrasDiffCount: Int
+        get() = extraGuideNativeIds.size + extraGuideParentalServiceIds.size
+
+    val totalDiffCount: Int
+        get() = coreDiffCount + guideExtrasDiffCount
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -172,6 +183,8 @@ fun HomeScreen(
     onCheckDnsConnection: () -> Unit = {},
     onApplyHealthFix: (HealthFixAction) -> Unit = {},
     onOpenLogs: (blockedOnly: Boolean) -> Unit = {},
+    onRestoreSnapshot: (snapshotId: String, onDone: () -> Unit) -> Unit = { _, _ -> },
+    onDeleteSnapshot: (snapshotId: String) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -184,13 +197,16 @@ fun HomeScreen(
     var showTroubleshooterSheet by remember { mutableStateOf(false) }
     var showGuideDetailsSheet by remember { mutableStateOf(false) }
     var showHealthSheet by remember { mutableStateOf(false) }
+    var showRollbackSheet by remember { mutableStateOf(false) }
 
-    val essentialAllowLower = remember(state.yokoffingGuide) {
+    val essentialAllowDomains = remember(state.yokoffingGuide) {
         state.yokoffingGuide.allowlistPacks
             .filter { it.isEssential }
             .flatMap { it.domains }
-            .map { it.lowercase() }
-            .toSet()
+            .distinct()
+    }
+    val essentialAllowLower = remember(essentialAllowDomains) {
+        essentialAllowDomains.map { it.lowercase() }.toSet()
     }
     val extraDenyCount = state.denylist.size
     val extraAllowCount = remember(state.allowlist, essentialAllowLower) {
@@ -214,7 +230,20 @@ fun HomeScreen(
     }
     val extraListCount = extraDenyCount + extraAllowCount + extraNativeCount + extraParentalServiceCount
 
+    val tldsToAdd = remember(state.yokoffingGuide.recommendedTlds, state.security.tlds) {
+        val currentTlds = state.security.normalizedTldSet()
+        state.yokoffingGuide.recommendedTlds.filterNot { it in currentTlds }
+    }
+    val allowToAddOrActivate = remember(essentialAllowDomains, state.allowlist) {
+        val existingAllowByLower = state.allowlist.associateBy { it.id.lowercase() }
+        essentialAllowDomains.filter { d ->
+            val existing = existingAllowByLower[d.lowercase()]
+            existing == null || !existing.active
+        }
+    }
+
     val evaluation = remember(
+        state.selectedGuideRepo,
         state.yokoffingGuide,
         state.security,
         state.privacy,
@@ -308,6 +337,7 @@ fun HomeScreen(
                             },
                             onOpenDetails = { showGuideDetailsSheet = true },
                             onSyncGuide = onSyncGuide,
+                            onOpenRollback = { showRollbackSheet = true },
                         )
                     }
 
@@ -335,6 +365,8 @@ fun HomeScreen(
             tier = selectedTier,
             evaluation = evaluation,
             recommendedTldCount = state.yokoffingGuide.recommendedTlds.size,
+            tldsToAdd = tldsToAdd,
+            allowToAddOrActivate = allowToAddOrActivate,
             extraDenyCount = extraDenyCount,
             extraAllowCount = extraAllowCount,
             extraNativeCount = extraNativeCount,
@@ -403,6 +435,17 @@ fun HomeScreen(
             onDismiss = { showHealthSheet = false },
         )
     }
+
+    if (showRollbackSheet) {
+        RollbackSnapshotsSheet(
+            snapshots = state.profileSnapshots,
+            canEdit = canEdit,
+            isBusy = state.isApplyingGuidePreset,
+            onRestoreSnapshot = onRestoreSnapshot,
+            onDeleteSnapshot = onDeleteSnapshot,
+            onDismiss = { showRollbackSheet = false },
+        )
+    }
 }
 
 @Composable
@@ -462,6 +505,7 @@ private fun QuietStatusSection(
     onOpenHealthCheck: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
+    val semantic = NextDnsThemeTokens.semantic
     val numberFmt = remember(isEnglish) {
         NumberFormat.getIntegerInstance(
             if (isEnglish) Locale.ENGLISH else Locale.forLanguageTag("id-ID"),
@@ -469,7 +513,7 @@ private fun QuietStatusSection(
     }
     val isAligned = totalDiffCount == 0
     val statusColor = if (isAligned) {
-        Color(0xFF2E7D32)
+        semantic.success
     } else {
         MaterialTheme.colorScheme.tertiary
     }
@@ -479,31 +523,23 @@ private fun QuietStatusSection(
         state.privacy,
         state.settings,
         state.parentalControl,
-        isEnglish,
+        strings,
     ) {
         buildList {
-            if (state.security.valueFor("nrd")) {
-                add(if (isEnglish) "Newly Registered Domains" else "Domain Baru (NRD)")
-            }
-            if (state.privacy.valueFor("disguisedTrackers")) {
-                add(if (isEnglish) "Disguised Third-Party Trackers" else "Pelacak Tersamar")
-            }
-            if (state.settings.valueFor("blockPage.enabled")) {
-                add(if (isEnglish) "Block Page" else "Halaman Blokir")
-            }
-            if (state.parentalControl.valueFor("blockBypass")) {
-                add(if (isEnglish) "Block Bypass Methods" else "Blokir Metode Bypass")
-            }
+            if (state.security.valueFor("nrd")) add(strings.warningNrdLabel)
+            if (state.privacy.valueFor("disguisedTrackers")) add(strings.warningDisguisedTrackersLabel)
+            if (state.settings.valueFor("blockPage.enabled")) add(strings.warningBlockPageLabel)
+            if (state.parentalControl.valueFor("blockBypass")) add(strings.warningBlockBypassLabel)
         }
     }
 
     val (healthColor, healthLabel) = when {
         healthReport.warningCount == 0 && healthReport.score >= 90 ->
-            Color(0xFF2E7D32) to strings.healthScoreGoodLabel
+            semantic.success to strings.healthScoreGoodLabel
         healthReport.warningCount == 0 ->
             MaterialTheme.colorScheme.primary to strings.healthScoreFairLabel
         else ->
-            Color(0xFFE65100) to strings.healthScoreNeedsAttentionLabel
+            semantic.warning to strings.healthScoreNeedsAttentionLabel
     }
 
     TonalGroup {
@@ -514,7 +550,12 @@ private fun QuietStatusSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            StatusDot(color = statusColor)
+            Icon(
+                imageVector = if (isAligned) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
+                contentDescription = if (isAligned) strings.statusProtected else strings.statusCustom,
+                tint = statusColor,
+                modifier = Modifier.size(20.dp),
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -563,8 +604,11 @@ private fun QuietStatusSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            StatusDot(
-                color = if (appsSafe) Color(0xFF2E7D32) else Color(0xFFEF6C00),
+            Icon(
+                imageVector = if (appsSafe) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                contentDescription = if (appsSafe) strings.dailyAppsSafe else strings.dailyAppsCheckWarningPrefix,
+                tint = if (appsSafe) semantic.success else semantic.warning,
+                modifier = Modifier.size(18.dp),
             )
             Text(
                 text = if (appsSafe) {
@@ -647,8 +691,10 @@ private fun ProtectionLevelSection(
     onOpenCleanListsClick: () -> Unit,
     onOpenDetails: () -> Unit,
     onSyncGuide: () -> Unit,
+    onOpenRollback: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
+    val semantic = NextDnsThemeTokens.semantic
     val selectedRepo = state.selectedGuideRepo
     val repos = GuideReferenceRepo.entries
     val tiers = YokoffingTier.entries
@@ -719,9 +765,49 @@ private fun ProtectionLevelSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                val activeBlText = remember(state.privacy.activeBlocklistIds, isEnglish) {
+                val syncWarning = state.guideSyncWarning
+                if (!syncWarning.isNullOrBlank()) {
+                    Surface(
+                        color = semantic.warningContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = semantic.warning,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "${strings.guideFallbackNoticePrefix} $syncWarning",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = onSyncGuide,
+                                enabled = !state.isSyncingGuide,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = strings.guideRetrySyncAction,
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                val activeBlText = remember(state.privacy.activeBlocklistIds, strings.noneLabel) {
                     state.privacy.activeBlocklistIds.sorted().joinToString(" + ").ifEmpty {
-                        if (isEnglish) "None" else "Tidak ada"
+                        strings.noneLabel
                     }
                 }
                 Text(
@@ -773,7 +859,7 @@ private fun ProtectionLevelSection(
                                     Icon(
                                         imageVector = Icons.Rounded.CheckCircle,
                                         contentDescription = null,
-                                        tint = Color(0xFF2E7D32),
+                                        tint = semantic.success,
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -790,11 +876,7 @@ private fun ProtectionLevelSection(
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                 ) {
                                     Text(
-                                        text = if (isEnglish) {
-                                            "Clean up $extraListCount extra items (lists/trackers)..."
-                                        } else {
-                                            "Rapikan $extraListCount item tambahan (daftar/tracker)..."
-                                        },
+                                        text = String.format(strings.cleanExtraItemsFormat, extraListCount),
                                         style = MaterialTheme.typography.labelMedium,
                                     )
                                 }
@@ -825,7 +907,7 @@ private fun ProtectionLevelSection(
                     .clickable(onClick = onOpenDetails)
                     .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Tune,
@@ -843,11 +925,29 @@ private fun ProtectionLevelSection(
                         epochMillis = state.yokoffingGuide.lastSyncedAtMillis,
                         isEnglish = isEnglish,
                     )
+                    val etagShort = state.yokoffingGuide.etag
+                        ?.removePrefix("W/")
+                        ?.trim('"')
+                        ?.take(7)
+                        ?.takeIf { it.isNotBlank() }
+                    val metaSuffix = if (etagShort != null) " · #$etagShort" else ""
                     Text(
-                        text = "${state.yokoffingGuide.source.localizedLabel(isEnglish)} · ${selectedRepo.displayName} $relativeSync",
+                        text = "${state.yokoffingGuide.source.localizedLabel(isEnglish)} · ${selectedRepo.displayName} $relativeSync$metaSuffix",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                if (state.profileSnapshots.isNotEmpty()) {
+                    IconButton(
+                        onClick = onOpenRollback,
+                        enabled = !state.isApplyingGuidePreset,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.History,
+                            contentDescription = strings.rollbackHistoryTitle,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 IconButton(
                     onClick = onSyncGuide,
@@ -923,6 +1023,8 @@ private fun ApplyYokoffingDialog(
     tier: YokoffingTier,
     evaluation: GuideEvaluationSummary,
     recommendedTldCount: Int,
+    tldsToAdd: List<String>,
+    allowToAddOrActivate: List<String>,
     extraDenyCount: Int,
     extraAllowCount: Int,
     extraNativeCount: Int,
@@ -939,6 +1041,7 @@ private fun ApplyYokoffingDialog(
     ) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    val semantic = NextDnsThemeTokens.semantic
     var includeTlds by remember(repo, tier, recommendedTldCount) {
         mutableStateOf(recommendedTldCount > 0 && tier == YokoffingTier.STRICT)
     }
@@ -948,29 +1051,136 @@ private fun ApplyYokoffingDialog(
     var cleanExtraLists by remember(repo, tier, defaultCleanLists, hasExtraLists) {
         mutableStateOf(defaultCleanLists && hasExtraLists)
     }
-    var cleanGuideExtras by remember(repo, tier, defaultCleanLists, hasGuideExtras) {
-        mutableStateOf(defaultCleanLists && !hasExtraLists && hasGuideExtras)
+    var cleanGuideExtras by remember(repo, tier, defaultCleanLists, hasGuideExtras, evaluation.coreDiffCount) {
+        mutableStateOf(hasGuideExtras && ((defaultCleanLists && !hasExtraLists) || evaluation.coreDiffCount == 0))
     }
-    val plannedSummaryParts = remember(evaluation, isEnglish) {
-        val diffBySection = evaluation.evaluatedToggles
-            .filter { it.isSupportedByApi && !it.isMatched }
-            .groupingBy { it.item.section }
-            .eachCount()
+    var showDiffPreview by remember { mutableStateOf(false) }
+
+    val effectiveIncludeTlds = recommendedTldCount > 0 && includeTlds
+    val effectiveCleanLists = hasExtraLists && cleanExtraLists
+    val effectiveCleanExtras = hasGuideExtras && cleanGuideExtras
+
+    val diffToggles = remember(evaluation) {
+        evaluation.evaluatedToggles.filter { it.isSupportedByApi && !it.isMatched }
+    }
+    val plannedChangeCount = remember(
+        evaluation,
+        diffToggles,
+        effectiveIncludeTlds,
+        tldsToAdd,
+        includeAllowlist,
+        allowToAddOrActivate,
+        effectiveCleanLists,
+        extraDenyCount,
+        extraAllowCount,
+        effectiveCleanExtras,
+        extraNativeCount,
+        extraParentalServiceCount,
+    ) {
+        diffToggles.size +
+            evaluation.missingBlocklists.size +
+            evaluation.extraManagedBlocklists.size +
+            evaluation.missingParentalCategories.size +
+            evaluation.extraManagedParentalCategories.size +
+            (if (evaluation.targetLogLocation != null) 1 else 0) +
+            (if (evaluation.targetLogRetention != null) 1 else 0) +
+            (if (effectiveIncludeTlds) tldsToAdd.size else 0) +
+            (if (includeAllowlist) allowToAddOrActivate.size else 0) +
+            (if (effectiveCleanLists) extraDenyCount + extraAllowCount else 0) +
+            (if (effectiveCleanExtras) extraNativeCount + extraParentalServiceCount else 0)
+    }
+
+    val plannedSummaryParts = remember(
+        evaluation,
+        diffToggles,
+        effectiveIncludeTlds,
+        tldsToAdd,
+        includeAllowlist,
+        allowToAddOrActivate,
+        effectiveCleanLists,
+        extraDenyCount,
+        extraAllowCount,
+        effectiveCleanExtras,
+        extraNativeCount,
+        extraParentalServiceCount,
+        strings,
+    ) {
+        val diffBySection = diffToggles.groupingBy { it.item.section }.eachCount()
         buildList {
             val secCount = diffBySection["security"] ?: 0
-            if (secCount > 0) add(if (isEnglish) "Security ($secCount)" else "Keamanan ($secCount)")
+            if (secCount > 0) add("${strings.summarySecurityPrefix} ($secCount)")
             val privCount = (diffBySection["privacy"] ?: 0) +
                 evaluation.missingBlocklists.size +
                 evaluation.extraManagedBlocklists.size
-            if (privCount > 0) add(if (isEnglish) "Privacy & Blocklists ($privCount)" else "Privasi & Blocklist ($privCount)")
+            if (privCount > 0) add("${strings.summaryPrivacyBlocklistsPrefix} ($privCount)")
             val parCount = (diffBySection["parentalControl"] ?: 0) +
                 evaluation.missingParentalCategories.size +
                 evaluation.extraManagedParentalCategories.size
-            if (parCount > 0) add(if (isEnglish) "Parental ($parCount)" else "Parental ($parCount)")
+            if (parCount > 0) add("${strings.summaryParentalPrefix} ($parCount)")
             val setCount = (diffBySection["settings"] ?: 0) +
                 (if (evaluation.targetLogLocation != null) 1 else 0) +
                 (if (evaluation.targetLogRetention != null) 1 else 0)
-            if (setCount > 0) add(if (isEnglish) "Settings & Logs ($setCount)" else "Pengaturan & Log ($setCount)")
+            if (setCount > 0) add("${strings.summarySettingsLogsPrefix} ($setCount)")
+            if (effectiveIncludeTlds && tldsToAdd.isNotEmpty()) {
+                add("${strings.summaryTldsPrefix} (+${tldsToAdd.size})")
+            }
+            if (includeAllowlist && allowToAddOrActivate.isNotEmpty()) {
+                add("${strings.summaryAllowlistPrefix} (+${allowToAddOrActivate.size})")
+            }
+            if (effectiveCleanLists && (extraDenyCount + extraAllowCount) > 0) {
+                add("${strings.summaryListCleanupPrefix} (-${extraDenyCount + extraAllowCount})")
+            }
+            if (effectiveCleanExtras && (extraNativeCount + extraParentalServiceCount) > 0) {
+                add("${strings.summaryGuideExtrasPrefix} (-${extraNativeCount + extraParentalServiceCount})")
+            }
+        }
+    }
+
+    val previewLines = remember(
+        diffToggles,
+        evaluation,
+        effectiveIncludeTlds,
+        tldsToAdd,
+        includeAllowlist,
+        allowToAddOrActivate,
+        effectiveCleanLists,
+        extraDenyCount,
+        extraAllowCount,
+        effectiveCleanExtras,
+        isEnglish,
+        strings,
+    ) {
+        buildList {
+            diffToggles.forEach { eval ->
+                val stateLabel = if (eval.targetValue) strings.enable else strings.disable
+                add("~" to "${eval.item.title} -> $stateLabel")
+            }
+            evaluation.missingBlocklists.forEach { add("+" to "Blocklist: $it") }
+            evaluation.extraManagedBlocklists.forEach { add("-" to "Blocklist: $it") }
+            evaluation.missingParentalCategories.forEach { add("+" to "${strings.summaryParentalPrefix}: $it") }
+            evaluation.extraManagedParentalCategories.forEach { add("-" to "${strings.summaryParentalPrefix}: $it") }
+            evaluation.targetLogLocation?.let {
+                add("~" to "${strings.logLocationHeader}: ${formatLocationLabel(it, isEnglish)}")
+            }
+            evaluation.targetLogRetention?.let {
+                add("~" to "${strings.logRetentionHeader}: ${formatRetentionLabel(it, isEnglish)}")
+            }
+            if (effectiveIncludeTlds && tldsToAdd.isNotEmpty()) {
+                val sample = tldsToAdd.take(4).joinToString(", ") { ".$it" }
+                val rest = if (tldsToAdd.size > 4) " (+${tldsToAdd.size - 4})" else ""
+                add("+" to "${strings.summaryTldsPrefix} (${tldsToAdd.size}): $sample$rest")
+            }
+            if (includeAllowlist && allowToAddOrActivate.isNotEmpty()) {
+                add("+" to "${strings.summaryAllowlistPrefix}: ${allowToAddOrActivate.joinToString(", ")}")
+            }
+            if (effectiveCleanLists) {
+                if (extraDenyCount > 0) add("-" to "$extraDenyCount Denylist")
+                if (extraAllowCount > 0) add("-" to "$extraAllowCount ${strings.applyDialogExtraAllowUnit}")
+            }
+            if (effectiveCleanExtras) {
+                evaluation.extraGuideNativeIds.forEach { add("-" to "${strings.applyDialogNativeTrackerUnit}: $it") }
+                evaluation.extraGuideParentalServiceIds.forEach { add("-" to "${strings.applyDialogParentalServiceUnit}: $it") }
+            }
         }
     }
 
@@ -990,26 +1200,84 @@ private fun ApplyYokoffingDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                if (plannedSummaryParts.isNotEmpty()) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = strings.applyDialogSummaryHeader,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = plannedSummaryParts.joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        Text(
+                            text = strings.applyDialogSummaryHeader,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = if (plannedSummaryParts.isNotEmpty()) {
+                                plannedSummaryParts.joinToString(" · ")
+                            } else {
+                                strings.applyDialogNoChangesSelected
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (previewLines.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showDiffPreview = !showDiffPreview }
+                                    .padding(top = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "${strings.applyDialogPreviewToggle} ($plannedChangeCount)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Icon(
+                                    imageVector = if (showDiffPreview) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            AnimatedVisibility(visible = showDiffPreview) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    previewLines.forEach { (op, detail) ->
+                                        val opColor = when (op) {
+                                            "+" -> semantic.success
+                                            "-" -> MaterialTheme.colorScheme.error
+                                            else -> MaterialTheme.colorScheme.primary
+                                        }
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.Top,
+                                        ) {
+                                            Text(
+                                                text = op,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.Bold,
+                                                color = opColor,
+                                            )
+                                            Text(
+                                                text = detail,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1070,16 +1338,10 @@ private fun ApplyYokoffingDialog(
                     val countPhrase = buildList {
                         if (extraDenyCount > 0) add("$extraDenyCount Denylist")
                         if (extraAllowCount > 0) {
-                            add(
-                                if (isEnglish) "$extraAllowCount extra Allowlist" else "$extraAllowCount Allowlist tambahan",
-                            )
+                            add("$extraAllowCount ${strings.applyDialogExtraAllowUnit}")
                         }
                     }.joinToString(" & ")
-                    val cleanSummary = if (isEnglish) {
-                        "Removes $countPhrase entries so lists match ${repo.displayName} (can be undone)."
-                    } else {
-                        "Menghapus $countPhrase agar 100% sesuai panduan ${repo.displayName} (bisa di-Undo)."
-                    }
+                    val cleanSummary = "${strings.applyDialogRemovesPrefix} $countPhrase ${strings.applyDialogRemovesSuffixPrefix} ${repo.displayName} (${strings.undo})."
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1115,17 +1377,13 @@ private fun ApplyYokoffingDialog(
                 if (hasGuideExtras) {
                     val guideExtrasPhrase = buildList {
                         if (extraNativeCount > 0) {
-                            add(if (isEnglish) "$extraNativeCount Native Tracking" else "$extraNativeCount Native Tracker")
+                            add("$extraNativeCount ${strings.applyDialogNativeTrackerUnit}")
                         }
                         if (extraParentalServiceCount > 0) {
-                            add(if (isEnglish) "$extraParentalServiceCount Parental Services" else "$extraParentalServiceCount Layanan Parental")
+                            add("$extraParentalServiceCount ${strings.applyDialogParentalServiceUnit}")
                         }
                     }.joinToString(" & ")
-                    val cleanGuideSummary = if (isEnglish) {
-                        "Disables $guideExtrasPhrase so profile matches ${repo.displayName} (can be undone)."
-                    } else {
-                        "Menonaktifkan $guideExtrasPhrase agar sesuai panduan ${repo.displayName} (bisa di-Undo)."
-                    }
+                    val cleanGuideSummary = "${strings.applyDialogDisablesPrefix} $guideExtrasPhrase ${strings.applyDialogDisablesSuffixPrefix} ${repo.displayName} (${strings.undo})."
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1164,14 +1422,21 @@ private fun ApplyYokoffingDialog(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onConfirm(
-                        recommendedTldCount > 0 && includeTlds,
+                        effectiveIncludeTlds,
                         includeAllowlist,
-                        hasExtraLists && cleanExtraLists,
-                        hasGuideExtras && cleanGuideExtras,
+                        effectiveCleanLists,
+                        effectiveCleanExtras,
                     )
                 },
+                enabled = plannedChangeCount > 0,
             ) {
-                Text(strings.applyNow)
+                Text(
+                    if (plannedChangeCount > 0) {
+                        "${strings.applyNow} ($plannedChangeCount)"
+                    } else {
+                        strings.applyNow
+                    },
+                )
             }
         },
         dismissButton = {
@@ -1317,6 +1582,7 @@ private fun TroubleshooterSheet(
                                     }
 
                                     if (alreadyAllowed) {
+                                        val semantic = NextDnsThemeTokens.semantic
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1324,13 +1590,13 @@ private fun TroubleshooterSheet(
                                             Icon(
                                                 imageVector = Icons.Rounded.CheckCircle,
                                                 contentDescription = null,
-                                                tint = Color(0xFF2E7D32),
+                                                tint = semantic.success,
                                                 modifier = Modifier.size(16.dp),
                                             )
                                             Text(
                                                 text = strings.logStatusAllowed,
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = Color(0xFF2E7D32),
+                                                color = semantic.success,
                                             )
                                         }
                                     } else {
@@ -1529,11 +1795,12 @@ private fun GuideDetailsSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            val semantic = NextDnsThemeTokens.semantic
                             StatusDot(
                                 color = when {
                                     !eval.isSupportedByApi -> MaterialTheme.colorScheme.outlineVariant
-                                    eval.isMatched -> Color(0xFF2E7D32)
-                                    else -> Color(0xFFEF6C00)
+                                    eval.isMatched -> semantic.success
+                                    else -> semantic.warning
                                 },
                             )
                             Column(
@@ -1734,8 +2001,16 @@ private fun GuideDetailsSheet(
                             }
                         }
 
-                        val regionalNote = evaluation.blocklistPlan.localizedRegionalNote(isEnglish)
+                        val isIdLocale = !isEnglish || Locale.getDefault().country.equals("ID", ignoreCase = true)
+                        val isAbpIndoActive = "abpindo" in state.privacy.activeBlocklistIds
                         val suggestedRegionalId = evaluation.blocklistPlan.suggestedRegionalBlocklistId
+                            ?: if (state.selectedGuideRepo == GuideReferenceRepo.YOKOFFING && (isIdLocale || isAbpIndoActive)) {
+                                "abpindo"
+                            } else {
+                                null
+                            }
+                        val regionalNote = evaluation.blocklistPlan.localizedRegionalNote(isEnglish)
+                            ?: if (suggestedRegionalId == "abpindo") strings.regionalYokoffingNote else null
                         if (!regionalNote.isNullOrBlank() || !suggestedRegionalId.isNullOrBlank()) {
                             GroupDivider()
                             Column(
@@ -1757,7 +2032,6 @@ private fun GuideDetailsSheet(
                                     )
                                 }
                                 if (suggestedRegionalId == "abpindo") {
-                                    val isAbpIndoActive = "abpindo" in state.privacy.activeBlocklistIds
                                     Surface(
                                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         shape = RoundedCornerShape(10.dp),
@@ -2109,6 +2383,17 @@ private fun evaluateGuideProfile(
         id !in recommendedCategories && state.parentalControl.categories[id] == true
     }
 
+    val extraGuideNativeIds = if (guide.clearNativeTrackingWhenApplying) {
+        state.privacy.activeNativeIds.sorted()
+    } else {
+        emptyList()
+    }
+    val extraGuideParentalServiceIds = if (guide.clearParentalServicesWhenApplying) {
+        state.parentalControl.services.filterValues { it }.keys.sorted()
+    } else {
+        emptyList()
+    }
+
     return GuideEvaluationSummary(
         evaluatedToggles = evaluated,
         blocklistPlan = blocklistPlan,
@@ -2118,6 +2403,8 @@ private fun evaluateGuideProfile(
         targetLogRetention = targetLogRetention,
         missingParentalCategories = missingParentalCategories,
         extraManagedParentalCategories = extraManagedParentalCategories,
+        extraGuideNativeIds = extraGuideNativeIds,
+        extraGuideParentalServiceIds = extraGuideParentalServiceIds,
         toggleDiffCount = diffToggles,
         matchedToggleCount = matched,
         actionableToggleCount = actionable.size,

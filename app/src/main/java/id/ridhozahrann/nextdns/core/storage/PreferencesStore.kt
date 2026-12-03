@@ -48,6 +48,8 @@ interface PreferencesStore {
     var yokoffingGuideSyncedAtMillis: Long?
     var khanhGuideEtag: String?
     var khanhGuideSyncedAtMillis: Long?
+    fun readProfileSnapshotsJson(profileId: String): String? = null
+    fun writeProfileSnapshotsJson(profileId: String, json: String?) {}
 }
 
 class SharedPreferencesStore(context: Context) : PreferencesStore {
@@ -151,6 +153,18 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
                 prefs.edit().putLong("khanh_guide_synced_at", value).apply()
             }
         }
+
+    override fun readProfileSnapshotsJson(profileId: String): String? =
+        prefs.getString("profile_snapshots_$profileId", null)
+
+    override fun writeProfileSnapshotsJson(profileId: String, json: String?) {
+        val key = "profile_snapshots_$profileId"
+        if (json.isNullOrBlank()) {
+            prefs.edit().remove(key).apply()
+        } else {
+            prefs.edit().putString(key, json).apply()
+        }
+    }
 }
 
 class InMemoryPreferencesStore(
@@ -166,4 +180,17 @@ class InMemoryPreferencesStore(
     override var yokoffingGuideSyncedAtMillis: Long? = null,
     override var khanhGuideEtag: String? = null,
     override var khanhGuideSyncedAtMillis: Long? = null,
-) : PreferencesStore
+) : PreferencesStore {
+    private val snapshotsByProfile = mutableMapOf<String, String>()
+
+    override fun readProfileSnapshotsJson(profileId: String): String? =
+        snapshotsByProfile[profileId]
+
+    override fun writeProfileSnapshotsJson(profileId: String, json: String?) {
+        if (json.isNullOrBlank()) {
+            snapshotsByProfile.remove(profileId)
+        } else {
+            snapshotsByProfile[profileId] = json
+        }
+    }
+}

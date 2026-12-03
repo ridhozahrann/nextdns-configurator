@@ -253,6 +253,7 @@ fun ProfileSwitcherSheet(
                                                 onCopyHostname(hostname)
                                             },
                                         )
+                                        val canRemoveProfile = !profile.isOwner || profiles.size > 1
                                         DropdownMenuItem(
                                             text = {
                                                 Text(
@@ -261,7 +262,7 @@ fun ProfileSwitcherSheet(
                                                     } else {
                                                         strings.leaveProfileAction
                                                     },
-                                                    color = if (profiles.size > 1) {
+                                                    color = if (canRemoveProfile) {
                                                         MaterialTheme.colorScheme.error
                                                     } else {
                                                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
@@ -272,14 +273,14 @@ fun ProfileSwitcherSheet(
                                                 Icon(
                                                     imageVector = Icons.Rounded.DeleteOutline,
                                                     contentDescription = null,
-                                                    tint = if (profiles.size > 1) {
+                                                    tint = if (canRemoveProfile) {
                                                         MaterialTheme.colorScheme.error
                                                     } else {
                                                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                                                     },
                                                 )
                                             },
-                                            enabled = profiles.size > 1,
+                                            enabled = canRemoveProfile,
                                             onClick = {
                                                 menuExpanded = false
                                                 deletingProfile = profile

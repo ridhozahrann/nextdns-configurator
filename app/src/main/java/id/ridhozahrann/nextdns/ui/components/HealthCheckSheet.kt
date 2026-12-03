@@ -49,9 +49,7 @@ import id.ridhozahrann.nextdns.data.model.HealthFixAction
 import id.ridhozahrann.nextdns.data.model.HealthSeverity
 import id.ridhozahrann.nextdns.data.model.ProfileHealthReport
 import id.ridhozahrann.nextdns.ui.state.AppUiState
-
-private val HealthGreen = Color(0xFF2E7D32)
-private val HealthAmber = Color(0xFFE65100)
+import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +62,7 @@ fun HealthCheckSheet(
     onResetToSetAndForget: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val semantic = NextDnsThemeTokens.semantic
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val strings = LocalStrings.current
@@ -78,9 +77,9 @@ fun HealthCheckSheet(
     } ?: "xxxxxx.dns.nextdns.io"
 
     val (scoreColor, scoreLabel) = when {
-        report.warningCount == 0 && report.score >= 90 -> HealthGreen to strings.healthScoreGoodLabel
+        report.warningCount == 0 && report.score >= 90 -> semantic.success to strings.healthScoreGoodLabel
         report.warningCount == 0 -> MaterialTheme.colorScheme.primary to strings.healthScoreFairLabel
-        else -> HealthAmber to strings.healthScoreNeedsAttentionLabel
+        else -> semantic.warning to strings.healthScoreNeedsAttentionLabel
     }
 
     ModalBottomSheet(
@@ -218,7 +217,7 @@ fun HealthCheckSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    StatusDot(color = HealthAmber)
+                                    StatusDot(color = semantic.warning)
                                     Text(
                                         text = state.dnsConnectionError,
                                         style = MaterialTheme.typography.bodySmall,
@@ -244,8 +243,8 @@ fun HealthCheckSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = null,
-                                    tint = HealthGreen,
+                                    contentDescription = strings.healthConnectionMatched,
+                                    tint = semantic.success,
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),
@@ -286,8 +285,8 @@ fun HealthCheckSheet(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.WarningAmber,
-                                        contentDescription = null,
-                                        tint = HealthAmber,
+                                        contentDescription = strings.healthConnectionNotUsing,
+                                        tint = semantic.warning,
                                     )
                                     Text(
                                         text = if (conn != null && conn.isUsingNextDns && !conn.profileId.isNullOrBlank()) {
@@ -361,9 +360,9 @@ fun HealthCheckSheet(
                 TonalGroup {
                     report.items.forEachIndexed { idx, item ->
                         val (icon, tint) = when (item.severity) {
-                            HealthSeverity.GOOD -> Icons.Rounded.CheckCircle to HealthGreen
+                            HealthSeverity.GOOD -> Icons.Rounded.CheckCircle to semantic.success
                             HealthSeverity.INFO -> Icons.Rounded.Info to MaterialTheme.colorScheme.primary
-                            HealthSeverity.WARNING -> Icons.Rounded.WarningAmber to HealthAmber
+                            HealthSeverity.WARNING -> Icons.Rounded.WarningAmber to semantic.warning
                         }
                         Row(
                             modifier = Modifier
@@ -384,11 +383,32 @@ fun HealthCheckSheet(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Text(
-                                    text = item.localizedTitle(isEnglish),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = item.localizedTitle(isEnglish),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (item.scoreDelta < 0) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = tint.copy(alpha = 0.14f),
+                                        ) {
+                                            Text(
+                                                text = "${item.scoreDelta} ${strings.scorePointsSuffix}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontFamily = FontFamily.Monospace,
+                                                color = tint,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                            )
+                                        }
+                                    }
+                                }
                                 Text(
                                     text = item.localizedMessage(isEnglish),
                                     style = MaterialTheme.typography.bodySmall,
