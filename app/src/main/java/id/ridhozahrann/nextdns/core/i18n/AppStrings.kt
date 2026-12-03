@@ -40,6 +40,7 @@ interface AppStrings {
     val authCardTitle: String
     val authCardHint: String
     val apiKeyLabel: String
+    val pasteApiKeyDesc: String
     val apiKeyPlaceholder: String
     val showKeyDesc: String
     val hideKeyDesc: String
@@ -391,6 +392,7 @@ interface AppStrings {
             override val authCardTitle = "Sign in with X-Api-Key"
             override val authCardHint = "Open my.nextdns.io/account in a browser, scroll to the API section, and copy your key."
             override val apiKeyLabel = "NextDNS X-Api-Key"
+            override val pasteApiKeyDesc = "Paste API key from clipboard"
             override val apiKeyPlaceholder = "e.g. a8f4e42e896ff37f..."
             override val showKeyDesc = "Show key"
             override val hideKeyDesc = "Hide key"
@@ -726,6 +728,7 @@ interface AppStrings {
             override val authCardTitle = "Masuk dengan X-Api-Key"
             override val authCardHint = "Buka my.nextdns.io/account di browser, gulir ke bagian API, lalu salin kunci akun Anda."
             override val apiKeyLabel = "X-Api-Key NextDNS"
+            override val pasteApiKeyDesc = "Tempel API key dari clipboard"
             override val apiKeyPlaceholder = "Contoh: a8f4e42e896ff37f..."
             override val showKeyDesc = "Tampilkan kunci"
             override val hideKeyDesc = "Sembunyikan kunci"
