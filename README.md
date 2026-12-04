@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/logo.svg" alt="NextDNS Configurator Logo" width="96" height="96" />
+
 # NextDNS Configurator
 
 **A calm, safe-by-default native Android client for managing [NextDNS](https://nextdns.io) profiles.**
