@@ -21,6 +21,7 @@ Built with **Kotlin**, **Jetpack Compose**, and **Material Design 3** — design
 </p>
 
 <p>
+  <a href="#screenshots">Screenshots</a> •
   <a href="#key-features">Features</a> •
   <a href="#reference-guides">Reference Guides</a> •
   <a href="#quick-start">Quick Start</a> •
@@ -37,10 +38,35 @@ Built with **Kotlin**, **Jetpack Compose**, and **Material Design 3** — design
 
 Managing NextDNS on mobile often means juggling dense web dashboards, wondering whether a toggle will break WhatsApp or banking apps, and guessing whether your phone is actually using the profile you just edited.
 
-**NextDNS Configurator** solves this by pairing the official [NextDNS REST API](https://nextdns.github.io/api/) (`https://api.nextdns.io`) with live device verification (`https://test.nextdns.io`), real-time domain safety guardrails, and live-synced community presets — all inside a lightweight **~2 MB** R8-minified native Android app with **zero background VPN overhead**.
+**NextDNS Configurator** solves this by pairing the official [NextDNS REST API](https://docs.nextdns.io/api) (`https://api.nextdns.io`) with live device verification (`https://test.nextdns.io`), real-time domain safety guardrails, and live-synced community presets — all inside a lightweight **~2 MB** R8-minified native Android app with **zero background VPN overhead**.
 
 > [!NOTE]
 > This app configures your **NextDNS cloud profile** via the NextDNS REST API. Device-level DNS encryption on Android continues to use native OS **Private DNS (DoT)** (`<profile-id>.dns.nextdns.io`), which you can copy and verify in one tap inside the app.
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/01-auth.png" alt="Sign In with X-Api-Key" width="210" /><br />
+      <sub><b>Sign In &amp; Keystore</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/02-home.jpg" alt="Home & Reference Guides" width="210" /><br />
+      <sub><b>Home &amp; Reference Guides</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/03-guide-diff.png" alt="Guide Diff Details" width="210" /><br />
+      <sub><b>Guide Diff Details</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/04-settings-backup.jpg" alt="Controls & JSON Backup" width="210" /><br />
+      <sub><b>Controls &amp; JSON Backup</b></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -67,6 +93,7 @@ Managing NextDNS on mobile often means juggling dense web dashboards, wondering 
 - **Full Profile Lifecycle & Shared Roles:** Switch, create, rename, delete, or leave shared profiles, with automatic **Owner / Editor / Viewer (read-only)** role enforcement.
 - **Private DNS Device Naming:** Generate clean DoT (`<Device>--<id>.dns.nextdns.io`) and DoH URLs so your phone appears by name in Logs & Analytics.
 - **Manual Profile Controls:** Full granular access to Security, Privacy (Blocklists with coverage & sample domains + Native Tracking), Parental Control (Categories, Services, Recreation Time), and Settings (Log Retention, Storage Region, Block Page, ECS, Cache Boost, CNAME Flattening, CSAM, BAV, Web3).
+- **JSON Backup, Import Preview & Rollback Snapshots:** Export your full profile configuration to a `.json` file, inspect diffs before importing a backup, and restore automatic rollback snapshots created prior to restores.
 - **Bilingual & Material You:** Seamless **English** and **Bahasa Indonesia** localization, Light/Dark/System themes, and Dynamic Color (Android 12+).
 
 ---
@@ -91,10 +118,14 @@ Choose between two community-maintained GitHub reference guides directly on the 
 2. **Connect Account:** Tap **Open my.nextdns.io/account** on the login screen, copy your `X-Api-Key` from the **API** section, and paste it into the app.
 3. **Apply & Verify:** Pick a reference guide & protection level on **Home**, tap **Health & connection check** to verify `test.nextdns.io`, and paste your Private DNS hostname into Android's **Network & Internet → Private DNS** if not already configured.
 
+> [!TIP]
+> **Obtainium & Checksum Verification:** You can track and install updates automatically with [Obtainium](https://obtainium.imranr.dev/) by adding `https://github.com/ridhozahrann/nextdns-configurator`. Every release includes a companion `.apk.sha256` file for verifying APK integrity.
+
 ---
 
 ## Security & Architecture
 
+- **Minimal Permissions & Network Footprint:** Requests only `INTERNET` and `ACCESS_NETWORK_STATE`, sets `android:allowBackup="false"` and `android:usesCleartextTraffic="false"` (HTTPS-only), and communicates exclusively with `api.nextdns.io`, `test.nextdns.io`, and `raw.githubusercontent.com` — zero third-party analytics or telemetry SDKs.
 - **Hardware-Backed Key Storage:** Your `X-Api-Key` is encrypted at rest using **AES-256-GCM** backed by `AndroidKeyStore`, stored locally only, never logged, and never transmitted to any host other than `api.nextdns.io`.
 - **Resilient Networking:** Keyed debouncing prevents HTTP `429` bursts; transient rate limits retry cleanly with `Retry-After`; optimistic UI switches roll back automatically on failure and expose Snackbar **Undo** actions.
 - **3-Layer API Future-Proofing:**
@@ -110,7 +141,7 @@ Choose between two community-maintained GitHub reference guides directly on the 
 | UI | Jetpack Compose, Material Design 3, Dynamic Color (Android 12+) |
 | Networking & JSON | OkHttp 4, `kotlinx.serialization` |
 | Security | `AndroidKeyStore` (`AES/GCM/NoPadding`) |
-| Testing | JUnit 4, Coroutines Test, OkHttp `MockWebServer` (58 unit tests) |
+| Testing | JUnit 4, Coroutines Test, OkHttp `MockWebServer` (79 unit tests) |
 | Build & CI/CD | Gradle Kotlin DSL, R8 Minification & Resource Shrinking, GitHub Actions Auto-Release |
 
 ---

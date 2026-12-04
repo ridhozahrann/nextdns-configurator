@@ -105,12 +105,14 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
           APK_ASSET="NextDNS-Configurator-${TAG}-android.apk"
+          CHECKSUM_ASSET="${APK_ASSET}.sha256"
           cp "$APK_SRC" "$APK_ASSET"
+          sha256sum "$APK_ASSET" > "$CHECKSUM_ASSET"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_ASSET" --clobber
+            gh release upload "$TAG" "$APK_ASSET" "$CHECKSUM_ASSET" --clobber
           else
-            gh release create "$TAG" "$APK_ASSET" \
+            gh release create "$TAG" "$APK_ASSET" "$CHECKSUM_ASSET" \
               --title "NextDNS Configurator ${TAG}" \
               --generate-notes
           fi
