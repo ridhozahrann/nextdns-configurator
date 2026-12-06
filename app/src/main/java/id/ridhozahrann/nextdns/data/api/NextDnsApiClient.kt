@@ -21,6 +21,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -30,11 +33,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.URLEncoder
@@ -42,6 +48,8 @@ import java.nio.charset.StandardCharsets
 import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 interface NextDnsRepository {
     suspend fun getProfiles(apiKey: String): List<NextDnsProfile>
@@ -165,7 +173,7 @@ class NextDnsApiClient(
     override suspend fun createProfile(apiKey: String, name: String): NextDnsProfile {
         val trimmed = name.trim()
         val body = buildJsonObject { put("name", trimmed) }
-        val root = executeJson(apiKey, "POST", "/profiles", body) as? JsonObject
+        val root = executeJson(apiKey, "POST", "/profiles", body, allowRetry = false) as? JsonObject
         val data = (root?.get("data") as? JsonObject) ?: root
         val id = (data?.get("id") as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
         if (id.isEmpty()) {
@@ -218,7 +226,7 @@ class NextDnsApiClient(
         tld: String,
         blocked: Boolean,
     ) {
-        val normalized = tld.trim().lowercase().removePrefix(".")
+        val normalized = tld.trim().lowercase(Locale.ROOT).removePrefix(".")
         if (normalized.isEmpty()) return
         val p = encodeSegment(profileId)
         val t = encodeSegment(normalized)
@@ -670,135 +678,181 @@ class NextDnsApiClient(
     ): DetailedAnalytics = coroutineScope {
         val from = range.apiFrom
         val timezoneId = runCatching { ZoneId.systemDefault().id }.getOrDefault("UTC")
+        val sem = Semaphore(4)
         val summaryDeferred = async {
-            runCatchingCancellable {
-                getAnalyticsSummary(apiKey, profileId, from = from, device = device, locale = locale)
+            sem.withPermit {
+                runCatchingCancellable {
+                    getAnalyticsSummary(apiKey, profileId, from = from, device = device, locale = locale)
+                }
             }
         }
         val seriesDeferred = async {
-            runCatchingCancellable {
-                val url = buildAnalyticsUrl(
-                    profileId = profileId,
-                    endpoint = "status;series",
-                    from = from,
-                    device = device,
-                    locale = locale,
-                    extra = mapOf(
-                        "interval" to range.seriesInterval,
-                        "alignment" to "clock",
-                        "timezone" to timezoneId,
-                        "partials" to "end",
-                    ),
-                )
-                val root = executeUrl(apiKey, "GET", url) as? JsonObject
-                DetailedAnalytics.parseStatusSeries(root?.get("data") as? JsonArray)
+            sem.withPermit {
+                runCatchingCancellable {
+                    val url = buildAnalyticsUrl(
+                        profileId = profileId,
+                        endpoint = "status;series",
+                        from = from,
+                        device = device,
+                        locale = locale,
+                        extra = mapOf(
+                            "interval" to range.seriesInterval,
+                            "alignment" to "clock",
+                            "timezone" to timezoneId,
+                            "partials" to "end",
+                        ),
+                    )
+                    val root = executeUrl(apiKey, "GET", url) as? JsonObject
+                    DetailedAnalytics.parseStatusSeries(root?.get("data") as? JsonArray)
+                }
             }
         }
         val reasonsDeferred = async {
-            runCatchingCancellable {
-                val url = buildAnalyticsUrl(
-                    profileId = profileId,
-                    endpoint = "reasons",
-                    from = from,
-                    device = device,
-                    locale = locale,
-                    extra = mapOf("limit" to "8"),
-                )
-                val root = executeUrl(apiKey, "GET", url) as? JsonObject
-                DetailedAnalytics.parseMetricItems(root?.get("data") as? JsonArray)
+            sem.withPermit {
+                runCatchingCancellable {
+                    val url = buildAnalyticsUrl(
+                        profileId = profileId,
+                        endpoint = "reasons",
+                        from = from,
+                        device = device,
+                        locale = locale,
+                        extra = mapOf("limit" to "8"),
+                    )
+                    val root = executeUrl(apiKey, "GET", url) as? JsonObject
+                    DetailedAnalytics.parseMetricItems(root?.get("data") as? JsonArray)
+                }
             }
         }
         val devicesDeferred = async {
-            runCatchingCancellable {
-                val url = buildAnalyticsUrl(
-                    profileId = profileId,
-                    endpoint = "devices",
-                    from = from,
-                    device = null,
-                    locale = locale,
-                    extra = mapOf("limit" to "8"),
-                )
-                val root = executeUrl(apiKey, "GET", url) as? JsonObject
-                DetailedAnalytics.parseMetricItems(root?.get("data") as? JsonArray)
+            sem.withPermit {
+                runCatchingCancellable {
+                    val url = buildAnalyticsUrl(
+                        profileId = profileId,
+                        endpoint = "devices",
+                        from = from,
+                        device = null,
+                        locale = locale,
+                        extra = mapOf("limit" to "8"),
+                    )
+                    val root = executeUrl(apiKey, "GET", url) as? JsonObject
+                    DetailedAnalytics.parseMetricItems(root?.get("data") as? JsonArray)
+                }
             }
         }
         val protocolsDeferred = async {
-            runCatchingCancellable {
-                val url = buildAnalyticsUrl(
-                    profileId = profileId,
-                    endpoint = "protocols",
-                    from = from,
-                    device = device,
-                    locale = locale,
-                )
-                val root = executeUrl(apiKey, "GET", url) as? JsonObject
-                DetailedAnalytics.parseMetricItems(
-                    root?.get("data") as? JsonArray,
-                    idKeys = listOf("protocol", "id", "name"),
-                    nameKeys = listOf("protocol", "name", "id"),
-                )
+            sem.withPermit {
+                runCatchingCancellable {
+                    val url = buildAnalyticsUrl(
+                        profileId = profileId,
+                        endpoint = "protocols",
+                        from = from,
+                        device = device,
+                        locale = locale,
+                    )
+                    val root = executeUrl(apiKey, "GET", url) as? JsonObject
+                    DetailedAnalytics.parseMetricItems(
+                        root?.get("data") as? JsonArray,
+                        idKeys = listOf("protocol", "id", "name"),
+                        nameKeys = listOf("protocol", "name", "id"),
+                    )
+                }
             }
         }
         val encryptionDeferred = async {
-            runCatchingCancellable {
-                val url = buildAnalyticsUrl(
-                    profileId = profileId,
-                    endpoint = "encryption",
-                    from = from,
-                    device = device,
-                    locale = locale,
-                )
-                val root = executeUrl(apiKey, "GET", url) as? JsonObject
-                DetailedAnalytics.parseBooleanSplit(root?.get("data") as? JsonArray, "encrypted")
+            sem.withPermit {
+                runCatchingCancellable {
+                    val url = buildAnalyticsUrl(
+                        profileId = profileId,
+                        endpoint = "encryption",
+                        from = from,
+                        device = device,
+                        locale = locale,
+                    )
+                    val root = executeUrl(apiKey, "GET", url) as? JsonObject
+                    DetailedAnalytics.parseBooleanSplit(root?.get("data") as? JsonArray, "encrypted")
+                }
             }
         }
         val dnssecDeferred = async {
-            runCatchingCancellable {
-                val url = buildAnalyticsUrl(
-                    profileId = profileId,
-                    endpoint = "dnssec",
-                    from = from,
-                    device = device,
-                    locale = locale,
-                )
-                val root = executeUrl(apiKey, "GET", url) as? JsonObject
-                DetailedAnalytics.parseBooleanSplit(root?.get("data") as? JsonArray, "validated")
+            sem.withPermit {
+                runCatchingCancellable {
+                    val url = buildAnalyticsUrl(
+                        profileId = profileId,
+                        endpoint = "dnssec",
+                        from = from,
+                        device = device,
+                        locale = locale,
+                    )
+                    val root = executeUrl(apiKey, "GET", url) as? JsonObject
+                    DetailedAnalytics.parseBooleanSplit(root?.get("data") as? JsonArray, "validated")
+                }
             }
         }
         val gafamDeferred = async {
-            runCatchingCancellable {
-                val url = buildAnalyticsUrl(
-                    profileId = profileId,
-                    endpoint = "destinations",
-                    from = from,
-                    device = device,
-                    locale = locale,
-                    extra = mapOf("type" to "gafam"),
-                )
-                val root = executeUrl(apiKey, "GET", url) as? JsonObject
-                DetailedAnalytics.parseMetricItems(
-                    root?.get("data") as? JsonArray,
-                    idKeys = listOf("company", "id", "name"),
-                    nameKeys = listOf("company", "name", "id"),
-                )
+            sem.withPermit {
+                runCatchingCancellable {
+                    val url = buildAnalyticsUrl(
+                        profileId = profileId,
+                        endpoint = "destinations",
+                        from = from,
+                        device = device,
+                        locale = locale,
+                        extra = mapOf("type" to "gafam"),
+                    )
+                    val root = executeUrl(apiKey, "GET", url) as? JsonObject
+                    DetailedAnalytics.parseMetricItems(
+                        root?.get("data") as? JsonArray,
+                        idKeys = listOf("company", "id", "name"),
+                        nameKeys = listOf("company", "name", "id"),
+                    )
+                }
             }
         }
 
-        val (enc, unenc) = encryptionDeferred.await().getOrDefault(0L to 0L)
-        val (dnssecOk, dnssecNo) = dnssecDeferred.await().getOrDefault(0L to 0L)
+        val summaryRes = summaryDeferred.await()
+        val seriesRes = seriesDeferred.await()
+        val reasonsRes = reasonsDeferred.await()
+        val devicesRes = devicesDeferred.await()
+        val protocolsRes = protocolsDeferred.await()
+        val encryptionRes = encryptionDeferred.await()
+        val dnssecRes = dnssecDeferred.await()
+        val gafamRes = gafamDeferred.await()
+
+        val allResults = listOf(
+            summaryRes,
+            seriesRes,
+            reasonsRes,
+            devicesRes,
+            protocolsRes,
+            encryptionRes,
+            dnssecRes,
+            gafamRes,
+        )
+        val fatalAuth = allResults.firstNotNullOfOrNull { res ->
+            (res.exceptionOrNull() as? NextDnsException)?.takeIf { it.isUnauthorized }
+        }
+        if (fatalAuth != null) {
+            throw fatalAuth
+        }
+        if (allResults.all { it.isFailure }) {
+            allResults.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
+        }
+
+        val (enc, unenc) = encryptionRes.getOrDefault(0L to 0L)
+        val (dnssecOk, dnssecNo) = dnssecRes.getOrDefault(0L to 0L)
 
         DetailedAnalytics(
             range = range,
-            summary = summaryDeferred.await().getOrDefault(AnalyticsStatusSummary.EMPTY),
-            series = seriesDeferred.await().getOrDefault(emptyList()),
-            topReasons = reasonsDeferred.await().getOrDefault(emptyList()),
-            devices = devicesDeferred.await().getOrDefault(emptyList()),
-            protocols = protocolsDeferred.await().getOrDefault(emptyList()),
+            summary = summaryRes.getOrDefault(AnalyticsStatusSummary.EMPTY),
+            series = seriesRes.getOrDefault(emptyList()),
+            topReasons = reasonsRes.getOrDefault(emptyList()),
+            devices = devicesRes.getOrDefault(emptyList()),
+            protocols = protocolsRes.getOrDefault(emptyList()),
             encryptedQueries = enc,
             unencryptedQueries = unenc,
             dnssecValidatedQueries = dnssecOk,
             dnssecNotValidatedQueries = dnssecNo,
-            gafamDestinations = gafamDeferred.await().getOrDefault(emptyList()),
+            gafamDestinations = gafamRes.getOrDefault(emptyList()),
         )
     }
 
@@ -810,7 +864,7 @@ class NextDnsApiClient(
             .get()
             .build()
         try {
-            client.newCall(request).execute().use { response ->
+            client.newCall(request).await().use { response ->
                 val rawBody = response.body?.string().orEmpty()
                 if (response.code !in 200..299 || rawBody.isBlank()) {
                     throw NextDnsException(
@@ -897,10 +951,11 @@ class NextDnsApiClient(
         method: String,
         path: String,
         body: JsonObject? = null,
+        allowRetry: Boolean = true,
     ): JsonElement? {
         val normalizedBase = baseUrl.trimEnd('/')
         val normalizedPath = if (path.startsWith("/")) path else "/$path"
-        return executeUrl(apiKey, method, "$normalizedBase$normalizedPath", body)
+        return executeUrl(apiKey, method, "$normalizedBase$normalizedPath", body, allowRetry = allowRetry)
     }
 
     private suspend fun executeUrl(
@@ -908,8 +963,9 @@ class NextDnsApiClient(
         method: String,
         fullUrl: String,
         body: JsonObject? = null,
+        allowRetry: Boolean = true,
     ): JsonElement? = withContext(Dispatchers.IO) {
-        val maxAttempts = 3
+        val maxAttempts = if (allowRetry) 3 else 1
         var attempt = 0
         var lastException: NextDnsException? = null
 
@@ -933,7 +989,7 @@ class NextDnsApiClient(
 
             var retryDelayMs: Long? = null
             try {
-                client.newCall(requestBuilder.build()).execute().use { response ->
+                client.newCall(requestBuilder.build()).await().use { response ->
                     val statusCode = response.code
                     val rawBody = response.body?.string()
 
@@ -1011,6 +1067,29 @@ class NextDnsApiClient(
         throw lastException ?: NextDnsException(
             userMessage = "Terjadi kesalahan tak terduga.",
             userMessageEn = "An unexpected error occurred.",
+        )
+    }
+
+    private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation {
+            runCatching { cancel() }
+        }
+        enqueue(
+            object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (!cont.isCancelled) {
+                        cont.resumeWithException(e)
+                    }
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    if (cont.isCancelled) {
+                        response.close()
+                    } else {
+                        cont.resume(response)
+                    }
+                }
+            },
         )
     }
 

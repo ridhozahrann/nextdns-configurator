@@ -18,6 +18,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import java.time.Instant
+import java.util.Locale
 
 data class ParsedProfileBackup(
     val sourceProfileName: String?,
@@ -170,14 +171,19 @@ object ProfileBackupManager {
 
     /**
      * Computes boolean toggle updates across the union of [current] and [target] keys.
-     * Any key currently `true` in [current] that is absent from [target] is explicitly reverted to `false`
-     * so restoring an older backup/snapshot does not leave newly enabled toggles stuck ON.
+     * Any key currently `true` in [current] that is absent from [target] is reverted to `false`
+     * only when [target] actually declares boolean toggles (or [revertMissingWhenTargetEmpty] is true),
+     * preventing partial JSON imports such as `{"security":{"tlds":[...]}}` from wiping existing protections.
      */
     fun computeToggleDiff(
         current: Map<String, Boolean>,
         target: Map<String, Boolean>,
         excludedKeys: Set<String> = emptySet(),
+        revertMissingWhenTargetEmpty: Boolean = false,
     ): Map<String, Boolean> {
+        if (target.isEmpty() && !revertMissingWhenTargetEmpty) {
+            return emptyMap()
+        }
         val updates = linkedMapOf<String, Boolean>()
         val allKeys = (current.keys + target.keys) - excludedKeys
         for (key in allKeys) {
@@ -249,10 +255,10 @@ object ProfileBackupManager {
             toggles + locDiff + retDiff
         } else 0
 
-        val prevDenyByLower = current.denylist.associateBy { it.id.lowercase() }
-        val targetDenyByLower = target.denylist.associateBy { it.id.lowercase() }
-        val prevAllowByLower = current.allowlist.associateBy { it.id.lowercase() }
-        val targetAllowByLower = target.allowlist.associateBy { it.id.lowercase() }
+        val prevDenyByLower = current.denylist.associateBy { it.id.lowercase(Locale.ROOT) }
+        val targetDenyByLower = target.denylist.associateBy { it.id.lowercase(Locale.ROOT) }
+        val prevAllowByLower = current.allowlist.associateBy { it.id.lowercase(Locale.ROOT) }
+        val targetAllowByLower = target.allowlist.associateBy { it.id.lowercase(Locale.ROOT) }
 
         return ProfileConfigDiffSummary(
             securityToggleChanges = secToggleChanges,
@@ -265,19 +271,19 @@ object ProfileBackupManager {
             nativeRemoves = if (hasPriv) (current.privacy.activeNativeIds - target.privacy.activeNativeIds).size else 0,
             parentalChanges = parChanges,
             settingsChanges = setChanges,
-            denylistAdds = if (hasDeny) target.denylist.count { it.id.lowercase() !in prevDenyByLower } else 0,
-            denylistRemoves = if (hasDeny) current.denylist.count { it.id.lowercase() !in targetDenyByLower } else 0,
+            denylistAdds = if (hasDeny) target.denylist.count { it.id.lowercase(Locale.ROOT) !in prevDenyByLower } else 0,
+            denylistRemoves = if (hasDeny) current.denylist.count { it.id.lowercase(Locale.ROOT) !in targetDenyByLower } else 0,
             denylistToggles = if (hasDeny) {
                 target.denylist.count { t ->
-                    val p = prevDenyByLower[t.id.lowercase()]
+                    val p = prevDenyByLower[t.id.lowercase(Locale.ROOT)]
                     p != null && p.active != t.active
                 }
             } else 0,
-            allowlistAdds = if (hasAllow) target.allowlist.count { it.id.lowercase() !in prevAllowByLower } else 0,
-            allowlistRemoves = if (hasAllow) current.allowlist.count { it.id.lowercase() !in targetAllowByLower } else 0,
+            allowlistAdds = if (hasAllow) target.allowlist.count { it.id.lowercase(Locale.ROOT) !in prevAllowByLower } else 0,
+            allowlistRemoves = if (hasAllow) current.allowlist.count { it.id.lowercase(Locale.ROOT) !in targetAllowByLower } else 0,
             allowlistToggles = if (hasAllow) {
                 target.allowlist.count { t ->
-                    val p = prevAllowByLower[t.id.lowercase()]
+                    val p = prevAllowByLower[t.id.lowercase(Locale.ROOT)]
                     p != null && p.active != t.active
                 }
             } else 0,

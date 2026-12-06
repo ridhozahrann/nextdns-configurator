@@ -55,6 +55,7 @@ import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.model.CatalogOption
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
+import java.util.Locale
 
 /**
  * Expandable calm-tonal row for a Yokoffing Allowlist or Denylist domain pack.
@@ -77,7 +78,7 @@ fun DomainPackRow(
     var showTradeoffDialog by remember(pack.id) { mutableStateOf(false) }
 
     val enabledCount = remember(pack.domains, activeDomainSet) {
-        pack.domains.count { it.lowercase() in activeDomainSet }
+        pack.domains.count { it.lowercase(Locale.ROOT) in activeDomainSet }
     }
     val allEnabled = pack.domains.isNotEmpty() && enabledCount == pack.domains.size
     val consequence = pack.localizedConsequence(isEnglish)
@@ -249,7 +250,7 @@ fun DomainPackRow(
                     val semantic = NextDnsThemeTokens.semantic
                     Column(modifier = Modifier.fillMaxWidth()) {
                         pack.domains.forEachIndexed { idx, domain ->
-                            val isActive = domain.lowercase() in activeDomainSet
+                            val isActive = domain.lowercase(Locale.ROOT) in activeDomainSet
                             val dotColor = when {
                                 !isActive -> MaterialTheme.colorScheme.outlineVariant
                                 pack.listType == DomainListType.ALLOWLIST -> semantic.success

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -59,6 +60,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -186,11 +188,11 @@ fun HomeScreen(
     onPreviewSnapshotDiff: (snapshotId: String) -> id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary? = { null },
     onRestoreSnapshot: (snapshotId: String, onDone: () -> Unit) -> Unit = { _, _ -> },
     onDeleteSnapshot: (snapshotId: String) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
     val selectedTier = state.selectedYokoffingTier
-    val listState = rememberLazyListState()
     val canEdit = state.activeProfile?.canEditSettings != false
 
     var showApplyDialog by remember { mutableStateOf(false) }
@@ -207,11 +209,11 @@ fun HomeScreen(
             .distinct()
     }
     val essentialAllowLower = remember(essentialAllowDomains) {
-        essentialAllowDomains.map { it.lowercase() }.toSet()
+        essentialAllowDomains.map { it.lowercase(Locale.ROOT) }.toSet()
     }
     val extraDenyCount = state.denylist.size
     val extraAllowCount = remember(state.allowlist, essentialAllowLower) {
-        state.allowlist.count { it.id.lowercase() !in essentialAllowLower }
+        state.allowlist.count { it.id.lowercase(Locale.ROOT) !in essentialAllowLower }
     }
     val extraNativeCount = remember(
         state.privacy.activeNativeIds,
@@ -236,9 +238,9 @@ fun HomeScreen(
         state.yokoffingGuide.recommendedTlds.filterNot { it in currentTlds }
     }
     val allowToAddOrActivate = remember(essentialAllowDomains, state.allowlist) {
-        val existingAllowByLower = state.allowlist.associateBy { it.id.lowercase() }
+        val existingAllowByLower = state.allowlist.associateBy { it.id.lowercase(Locale.ROOT) }
         essentialAllowDomains.filter { d ->
-            val existing = existingAllowByLower[d.lowercase()]
+            val existing = existingAllowByLower[d.lowercase(Locale.ROOT)]
             existing == null || !existing.active
         }
     }
@@ -1471,14 +1473,17 @@ private fun TroubleshooterSheet(
     val isEnglish = strings.isEnglish
     val canEdit = state.activeProfile?.canEditSettings != false
     val haptic = LocalHapticFeedback.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val listState = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        sheetState.expand()
+    }
     val recentBlocked = remember(state.recentBlockedLogs) {
-        state.recentBlockedLogs.distinctBy { it.domain.lowercase() }.take(8)
+        state.recentBlockedLogs.distinctBy { it.domain.lowercase(Locale.ROOT) }.take(8)
     }
     val allowPacks = state.yokoffingGuide.allowlistPacks
     val activeAllowDomains = remember(state.allowlist) {
-        state.allowlist.filter { it.active }.map { it.id.lowercase() }.toSet()
+        state.allowlist.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
     }
 
     ModalBottomSheet(
@@ -1562,7 +1567,7 @@ private fun TroubleshooterSheet(
 
                         else -> {
                             recentBlocked.forEachIndexed { index, entry ->
-                                val alreadyAllowed = entry.domain.lowercase() in activeAllowDomains
+                                val alreadyAllowed = entry.domain.lowercase(Locale.ROOT) in activeAllowDomains
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1717,8 +1722,11 @@ private fun GuideDetailsSheet(
     val isEnglish = strings.isEnglish
     val canEdit = state.activeProfile?.canEditSettings != false
     val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val listState = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        sheetState.expand()
+    }
     var filter by remember { mutableStateOf(GuideDetailsFilter.ALL) }
 
     val filteredToggles = remember(evaluation.evaluatedToggles, filter) {
@@ -2114,7 +2122,7 @@ private fun GuideDetailsSheet(
                                 recCats.forEach { catId ->
                                     val isActive = state.parentalControl.categories[catId] == true
                                     val label = catLookup[catId]?.name
-                                        ?: catId.replace('-', ' ').replaceFirstChar { it.uppercase() }
+                                        ?: catId.replace('-', ' ').replaceFirstChar { it.uppercase(Locale.ROOT) }
                                     FilterChip(
                                         selected = isActive,
                                         enabled = canEdit,
@@ -2184,7 +2192,7 @@ private fun GuideDetailsSheet(
 
                 if (state.yokoffingGuide.denylistPacks.isNotEmpty()) {
                     item {
-                        val activeDeny = state.denylist.filter { it.active }.map { it.id.lowercase() }.toSet()
+                        val activeDeny = state.denylist.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
                         SectionHeader(
                             title = strings.quickPacksHeader,
                             subtitle = strings.quickPacksSubtitle,
@@ -2212,7 +2220,7 @@ private fun GuideDetailsSheet(
 
                 if (state.yokoffingGuide.allowlistPacks.isNotEmpty()) {
                     item {
-                        val activeAllow = state.allowlist.filter { it.active }.map { it.id.lowercase() }.toSet()
+                        val activeAllow = state.allowlist.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
                         SectionHeader(
                             title = strings.troubleshootingPacksHeader,
                             subtitle = strings.troubleshootingPacksSubtitle,

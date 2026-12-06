@@ -7,7 +7,11 @@ import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.InMemoryApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.InMemoryPreferencesStore
 import id.ridhozahrann.nextdns.core.util.AndroidPrivateDnsStatus
+import id.ridhozahrann.nextdns.core.util.AppReleaseInfo
+import id.ridhozahrann.nextdns.core.util.AppUpdateChecker
 import id.ridhozahrann.nextdns.core.util.PrivateDnsInspector
+import id.ridhozahrann.nextdns.core.util.UpdateCheckResult
+import id.ridhozahrann.nextdns.core.util.UpdateCheckState
 import id.ridhozahrann.nextdns.data.api.NextDnsRepository
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.GuideSyncResult
@@ -15,7 +19,10 @@ import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideRepository
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.guide.YokoffingToggleItem
+import id.ridhozahrann.nextdns.data.model.AnalyticsMetricItem
+import id.ridhozahrann.nextdns.data.model.AnalyticsRange
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
+import id.ridhozahrann.nextdns.data.model.DetailedAnalytics
 import id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.DomainListType
@@ -29,6 +36,7 @@ import id.ridhozahrann.nextdns.data.model.PrivacyConfig
 import id.ridhozahrann.nextdns.data.model.ProfileFullConfig
 import id.ridhozahrann.nextdns.data.model.ProfileRole
 import id.ridhozahrann.nextdns.data.model.RecreationConfig
+import id.ridhozahrann.nextdns.data.model.RecreationWindow
 import id.ridhozahrann.nextdns.data.model.RiskLevel
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.data.model.SettingsConfig
@@ -1569,6 +1577,201 @@ class MainViewModelTest {
         assertTrue(repo.tldUpdates.any { it == ("best" to true) })
 
         job.cancel()
+        vm.dispose()
+    }
+
+    @Test
+    fun `addDomain invokes onSuccess on server success and calls onValidationError with rollback on failure`() = runTest {
+        var failAddDomain = false
+        val repo = object : FakeRepository() {
+            override suspend fun addDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) {
+                if (failAddDomain) {
+                    throw NextDnsException(statusCode = 400, errorCode = "invalid", userMessage = "Domain rejected")
+                }
+                super.addDomain(apiKey, profileId, type, domain)
+            }
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        var successCount = 0
+        val errors = mutableListOf<String>()
+        vm.addDomain(
+            type = DomainListType.DENYLIST,
+            rawDomain = "good.example.com",
+            onValidationError = { errors += it },
+            onSuccess = { successCount++ },
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, successCount)
+        assertTrue(errors.isEmpty())
+        assertTrue(vm.uiState.value.denylist.any { it.id == "good.example.com" })
+
+        failAddDomain = true
+        vm.addDomain(
+            type = DomainListType.DENYLIST,
+            rawDomain = "bad.example.com",
+            onValidationError = { errors += it },
+            onSuccess = { successCount++ },
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, successCount)
+        assertEquals(1, errors.size)
+        assertTrue(errors.first().isNotBlank())
+        assertFalse(vm.uiState.value.denylist.any { it.id == "bad.example.com" })
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `loadDetailedAnalytics preserves previous data and sets detailedAnalyticsError on failure`() = runTest {
+        var failDetailedAnalytics = false
+        val repo = object : FakeRepository() {
+            override suspend fun getDetailedAnalytics(
+                apiKey: String,
+                profileId: String,
+                range: AnalyticsRange,
+                device: String?,
+                locale: String?,
+            ): DetailedAnalytics {
+                detailedAnalyticsCalls.add(range)
+                if (failDetailedAnalytics) {
+                    throw NextDnsException(statusCode = 500, userMessage = "Analytics error")
+                }
+                return DetailedAnalytics(
+                    range = range,
+                    topReasons = listOf(AnalyticsMetricItem("oisd", "OISD", 10L)),
+                )
+            }
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.toggleDetailedAnalyticsExpanded()
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.detailedAnalytics.topReasons.size)
+        assertNull(vm.uiState.value.detailedAnalyticsError)
+
+        failDetailedAnalytics = true
+        vm.loadDetailedAnalytics()
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.detailedAnalytics.topReasons.size)
+        assertTrue(vm.uiState.value.detailedAnalyticsError != null)
+
+        failDetailedAnalytics = false
+        vm.loadDetailedAnalytics()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.detailedAnalyticsError)
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `updateRecreationTimezone updates optimistically and rolls back on failure`() = runTest {
+        var failRecreation = false
+        val recreationCalls = mutableListOf<RecreationConfig>()
+        val repo = object : FakeRepository() {
+            override suspend fun patchRecreation(apiKey: String, profileId: String, recreation: RecreationConfig) {
+                if (failRecreation) {
+                    throw NextDnsException(statusCode = 500, userMessage = "TZ error")
+                }
+                recreationCalls += recreation
+            }
+        }.apply {
+            initialParentalControl = ParentalControlConfig(
+                recreation = RecreationConfig(
+                    timezone = "Asia/Jakarta",
+                    times = mapOf("monday" to RecreationWindow("16:00", "20:00")),
+                ),
+            )
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.updateRecreationTimezone("UTC")
+        advanceUntilIdle()
+        assertEquals("UTC", vm.uiState.value.parentalControl.recreation.timezone)
+        assertEquals("UTC", recreationCalls.last().timezone)
+
+        val events = mutableListOf<UiEvent>()
+        val job = launch { vm.events.collect { events += it } }
+        failRecreation = true
+        vm.updateRecreationTimezone("America/New_York")
+        advanceUntilIdle()
+
+        assertEquals("UTC", vm.uiState.value.parentalControl.recreation.timezone)
+        assertTrue(events.any { it is UiEvent.ShowSnackbar })
+
+        job.cancel()
+        vm.dispose()
+    }
+
+    @Test
+    fun `checkForAppUpdates transitions updateCheckState for UpdateAvailable, UpToDate, and Error`() = runTest {
+        var nextResult: UpdateCheckResult = UpdateCheckResult.UpToDate("1.8.0")
+        val fakeChecker = object : AppUpdateChecker {
+            override suspend fun checkLatestRelease(currentVersion: String): UpdateCheckResult = nextResult
+        }
+        val vm = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            updateChecker = fakeChecker,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        val sampleRelease = AppReleaseInfo(
+            tagName = "v1.9.0",
+            versionName = "1.9.0",
+            releaseName = "v1.9.0",
+            htmlUrl = "https://github.com/ridhozahrann/nextdns-configurator/releases/tag/v1.9.0",
+            apkDownloadUrl = "https://github.com/ridhozahrann/nextdns-configurator/releases/download/v1.9.0/app-release.apk",
+            apkName = "app-release.apk",
+            expectedSha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            notesPreview = "New release",
+            publishedAt = "2026-12-06T00:00:00Z",
+        )
+        nextResult = UpdateCheckResult.UpdateAvailable(sampleRelease)
+        vm.checkForAppUpdates("1.8.0")
+        advanceUntilIdle()
+        assertEquals(UpdateCheckState.UpdateAvailable(sampleRelease), vm.uiState.value.updateCheckState)
+
+        nextResult = UpdateCheckResult.UpToDate("1.8.0")
+        vm.checkForAppUpdates("1.8.0")
+        advanceUntilIdle()
+        assertEquals(UpdateCheckState.UpToDate("1.8.0"), vm.uiState.value.updateCheckState)
+
+        nextResult = UpdateCheckResult.Failed(messageId = "Gagal", messageEn = "Failed")
+        vm.checkForAppUpdates("1.8.0")
+        advanceUntilIdle()
+        assertEquals(UpdateCheckState.Error(messageId = "Gagal", messageEn = "Failed"), vm.uiState.value.updateCheckState)
+
         vm.dispose()
     }
 

@@ -384,4 +384,57 @@ class NextDnsApiClientTest {
         val paths = List(8) { server.takeRequest().path!! }
         assertTrue(paths.any { it.contains("status;series") && it.contains("alignment=clock") && it.contains("partials=end") && it.contains("locale=id") })
     }
+
+    @Test
+    fun `getDetailedAnalytics throws immediately on 401 and throws when all endpoints fail`() = runTest {
+        repeat(8) {
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(401)
+                    .setBody("""{"errors":[{"code":"authRequired"}]}"""),
+            )
+        }
+        var unauthorizedCaught: NextDnsException? = null
+        try {
+            client.getDetailedAnalytics("key", "abc123", AnalyticsRange.LAST_24H)
+        } catch (e: NextDnsException) {
+            unauthorizedCaught = e
+        }
+        assertEquals(401, unauthorizedCaught?.statusCode)
+        assertTrue(unauthorizedCaught?.isUnauthorized == true)
+
+        repeat(8) {
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(400)
+                    .setBody("""{"errors":[{"code":"invalid"}]}"""),
+            )
+        }
+        var allFailedCaught: NextDnsException? = null
+        try {
+            client.getDetailedAnalytics("key", "abc123", AnalyticsRange.LAST_24H)
+        } catch (e: NextDnsException) {
+            allFailedCaught = e
+        }
+        assertEquals(400, allFailedCaught?.statusCode)
+    }
+
+    @Test
+    fun `createProfile does not retry on HTTP 500`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(500)
+                .setBody("""{"errors":[{"code":"serverError"}]}"""),
+        )
+
+        var caught: NextDnsException? = null
+        try {
+            client.createProfile("key", "No Retry")
+        } catch (e: NextDnsException) {
+            caught = e
+        }
+
+        assertEquals(500, caught?.statusCode)
+        assertEquals(1, server.requestCount)
+    }
 }

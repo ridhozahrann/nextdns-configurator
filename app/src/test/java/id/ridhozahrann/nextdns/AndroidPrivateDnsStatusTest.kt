@@ -65,5 +65,35 @@ class AndroidPrivateDnsStatusTest {
         assertFalse(off.isNextDnsHostname)
         assertNull(off.normalizedHostname)
         assertNull(off.extractedProfileId)
+        assertTrue(off.isOff)
+        assertFalse(off.isOpportunisticMode)
+
+        val opportunistic = AndroidPrivateDnsStatus(
+            isSupported = true,
+            isPrivateDnsActive = true,
+            serverHostname = null,
+        )
+        assertTrue(opportunistic.isOpportunisticMode)
+        assertFalse(opportunistic.isOff)
+        assertFalse(opportunistic.isNextDnsHostname)
+    }
+
+    @Test
+    fun `detects reversed profileId-deviceName Private DNS format`() {
+        val reversed = AndroidPrivateDnsStatus(
+            isSupported = true,
+            isPrivateDnsActive = true,
+            serverHostname = "abc123-Pixel9.dns.nextdns.io",
+        )
+        assertTrue(reversed.isLikelyReversedFormat("abc123"))
+        assertFalse(reversed.matchesProfile("abc123"))
+
+        val normal = AndroidPrivateDnsStatus(
+            isSupported = true,
+            isPrivateDnsActive = true,
+            serverHostname = "Pixel9-abc123.dns.nextdns.io",
+        )
+        assertFalse(normal.isLikelyReversedFormat("abc123"))
+        assertTrue(normal.matchesProfile("abc123"))
     }
 }

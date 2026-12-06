@@ -19,6 +19,12 @@ data class AndroidPrivateDnsStatus(
     val normalizedHostname: String?
         get() = serverHostname?.trim()?.trimEnd('.')?.takeIf { it.isNotEmpty() }
 
+    val isOpportunisticMode: Boolean
+        get() = isSupported && isPrivateDnsActive && normalizedHostname == null
+
+    val isOff: Boolean
+        get() = isSupported && !isPrivateDnsActive && normalizedHostname == null
+
     val isNextDnsHostname: Boolean
         get() {
             val host = normalizedHostname?.lowercase(Locale.ROOT) ?: return false
@@ -40,8 +46,22 @@ data class AndroidPrivateDnsStatus(
             } else {
                 prefix
             }
+            if (STANDARD_PROFILE_ID_REGEX.matches(candidate)) return candidate
             return candidate.takeIf { it.length in 4..16 && it.all { ch -> ch.isLetterOrDigit() } }
         }
+
+    /**
+     * Detects when a user entered `<profileId>-<deviceName>.dns.nextdns.io` instead of
+     * `<deviceName>-<profileId>.dns.nextdns.io`.
+     */
+    fun isLikelyReversedFormat(expectedProfileId: String?): Boolean {
+        if (!isNextDnsHostname || matchesProfile(expectedProfileId)) return false
+        val expected = expectedProfileId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val host = normalizedHostname ?: return false
+        val prefix = host.dropLast(NEXTDNS_DOT_SUFFIX.length)
+        if ('-' !in prefix || prefix.contains('.')) return false
+        return prefix.substringBefore('-').equals(expected, ignoreCase = true)
+    }
 
     /**
      * Extracts the optional human-readable device label from `<deviceLabel>-<profileId>.dns.nextdns.io`,
@@ -69,6 +89,10 @@ data class AndroidPrivateDnsStatus(
         val actual = extractedProfileId ?: return false
         val expected = expectedProfileId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
         return !actual.equals(expected, ignoreCase = true)
+    }
+
+    private companion object {
+        val STANDARD_PROFILE_ID_REGEX = Regex("^[a-fA-F0-9]{6}$")
     }
 }
 

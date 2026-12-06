@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,27 +18,36 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,10 +58,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
+import id.ridhozahrann.nextdns.core.util.validateDomain
 import id.ridhozahrann.nextdns.data.model.FeatureMetadata
 import id.ridhozahrann.nextdns.data.model.RecreationWindow
 import id.ridhozahrann.nextdns.ui.components.BetaBadge
@@ -64,6 +77,9 @@ import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
+import id.ridhozahrann.nextdns.ui.state.UiEvent
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -98,6 +114,23 @@ private val WEEK_DAYS = listOf(
     DayDescriptor("sunday", "Sunday", "Minggu"),
 )
 
+private val WEEKDAY_KEYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday")
+private val WEEKEND_KEYS = listOf("saturday", "sunday")
+
+private val COMMON_TIMEZONES = listOf(
+    "Asia/Jakarta",
+    "Asia/Makassar",
+    "Asia/Jayapura",
+    "Asia/Singapore",
+    "UTC",
+    "Europe/London",
+    "Europe/Berlin",
+    "America/New_York",
+    "America/Los_Angeles",
+    "Asia/Tokyo",
+    "Australia/Sydney",
+)
+
 private val RETENTION_OPTIONS = listOf(
     3600, 21600, 86400, 604800, 2592000, 7776000, 15552000, 31536000, 63072000,
 )
@@ -119,16 +152,44 @@ fun ProfileControlsSheet(
     onUpdateLogRetention: (Int) -> Unit,
     onUpdateLogLocation: (String) -> Unit,
     onClearLogs: () -> Unit = {},
+    events: SharedFlow<UiEvent>? = null,
+    onUpdateRecreationTimezone: (String) -> Unit = {},
+    onApplyRecreationPresets: (Map<String, RecreationWindow>) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
     val canEdit = state.activeProfile?.canEditSettings != false
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
     var pendingConfirm by remember { mutableStateOf<PendingConfirm?>(null) }
     var editingDay by remember { mutableStateOf<DayDescriptor?>(null) }
     var serviceSearch by remember { mutableStateOf("") }
+    var tldInput by remember { mutableStateOf("") }
+    var tldError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(events) {
+        events?.collectLatest { event ->
+            when (event) {
+                is UiEvent.ShowSnackbar -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val result = snackbarHostState.showSnackbar(
+                        message = event.message,
+                        actionLabel = event.actionLabel,
+                        withDismissAction = event.actionLabel != null,
+                        duration = if (event.actionLabel != null) {
+                            SnackbarDuration.Long
+                        } else {
+                            SnackbarDuration.Short
+                        },
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        event.onAction?.invoke()
+                    }
+                }
+            }
+        }
+    }
 
     val sheetTitle = when (category) {
         ProfileControlCategory.SECURITY -> strings.controlSecurity
@@ -159,104 +220,175 @@ fun ProfileControlsSheet(
         }
     }
 
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalLazyScrollbar(listState),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-        ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = sheetTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = strings.close,
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = sheetTitle,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                    }
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-            }
-
-            when (category) {
-                ProfileControlCategory.SECURITY -> {
-                    val features = state.catalog.featuresForSection("security")
-                        .filter { state.showBetaFeatures || !it.isBeta }
-                    if (features.isNotEmpty()) {
-                        item {
-                            TonalGroup {
-                                features.forEachIndexed { idx, meta ->
-                                    val checked = state.security.valueFor(meta.key)
-                                    FeatureToggleCard(
-                                        metadata = meta,
-                                        checked = checked,
-                                        isAdvancedMode = true,
-                                        onCheckedChange = { next ->
-                                            requestFeatureToggle("security", meta, checked, next)
-                                        },
-                                        showDivider = idx < features.lastIndex,
-                                        enabled = canEdit,
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(16.dp))
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = strings.close,
+                            )
                         }
-                    }
+                    },
+                )
+            },
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        ) { innerPadding ->
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalLazyScrollbar(listState, draggable = true),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                when (category) {
+                    ProfileControlCategory.SECURITY -> {
+                        val features = state.catalog.featuresForSection("security")
+                            .filter { state.showBetaFeatures || !it.isBeta }
+                        if (features.isNotEmpty()) {
+                            item {
+                                TonalGroup {
+                                    features.forEachIndexed { idx, meta ->
+                                        val checked = state.security.valueFor(meta.key)
+                                        FeatureToggleCard(
+                                            metadata = meta,
+                                            checked = checked,
+                                            isAdvancedMode = true,
+                                            onCheckedChange = { next ->
+                                                requestFeatureToggle("security", meta, checked, next)
+                                            },
+                                            showDivider = idx < features.lastIndex,
+                                            enabled = canEdit,
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(16.dp))
+                            }
+                        }
 
-                    val tlds = state.security.tlds
-                    if (tlds.isNotEmpty()) {
+                        val tlds = state.security.tlds
                         item {
                             SectionHeader(title = "${strings.customTldsHeader} (${tlds.size})")
                             Spacer(modifier = Modifier.height(6.dp))
                             TonalGroup {
-                                FlowRow(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    tlds.forEach { tld ->
-                                        InputChip(
-                                            selected = true,
-                                            enabled = canEdit,
-                                            onClick = { onToggleTld(tld, false) },
-                                            label = {
-                                                Text(
-                                                    text = ".$tld",
-                                                    fontFamily = FontFamily.Monospace,
-                                                )
-                                            },
-                                            trailingIcon = {
+                                    if (canEdit) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.Top,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            OutlinedTextField(
+                                                value = tldInput,
+                                                onValueChange = {
+                                                    tldInput = it
+                                                    tldError = null
+                                                },
+                                                label = { Text(strings.addTldLabel) },
+                                                placeholder = { Text(strings.addTldPlaceholder) },
+                                                isError = tldError != null,
+                                                supportingText = tldError?.let { msg -> { Text(msg) } },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(14.dp),
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            FilledTonalButton(
+                                                onClick = {
+                                                    val trimmed = tldInput.trim().lowercase(Locale.ROOT).removePrefix(".")
+                                                    val domainErr = validateDomain(trimmed, isEnglish, allowBareTld = true)
+                                                    when {
+                                                        trimmed.isEmpty() || domainErr != null -> {
+                                                            tldError = domainErr ?: strings.addTldLabel
+                                                        }
+                                                        '.' in trimmed -> {
+                                                            tldError = if (isEnglish) {
+                                                                "Enter a single TLD without dots (e.g. zip)."
+                                                            } else {
+                                                                "Masukkan satu TLD saja tanpa titik (mis. zip)."
+                                                            }
+                                                        }
+                                                        else -> {
+                                                            tldInput = ""
+                                                            tldError = null
+                                                            onToggleTld(trimmed, true)
+                                                        }
+                                                    }
+                                                },
+                                                enabled = tldInput.isNotBlank(),
+                                                modifier = Modifier.padding(top = 6.dp),
+                                            ) {
                                                 Icon(
-                                                    imageVector = Icons.Rounded.Close,
-                                                    contentDescription = strings.delete,
+                                                    imageVector = Icons.Rounded.Add,
+                                                    contentDescription = null,
                                                     modifier = Modifier.size(16.dp),
                                                 )
-                                            },
+                                                Spacer(modifier = Modifier.size(4.dp))
+                                                Text(strings.addTldAction)
+                                            }
+                                        }
+                                    }
+
+                                    if (tlds.isEmpty()) {
+                                        Text(
+                                            text = strings.emptyTldsHint,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
+                                    } else {
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            tlds.forEach { tld ->
+                                                InputChip(
+                                                    selected = true,
+                                                    enabled = canEdit,
+                                                    onClick = { onToggleTld(tld, false) },
+                                                    label = {
+                                                        Text(
+                                                            text = ".$tld",
+                                                            fontFamily = FontFamily.Monospace,
+                                                        )
+                                                    },
+                                                    trailingIcon = {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Close,
+                                                            contentDescription = strings.delete,
+                                                            modifier = Modifier.size(16.dp),
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                             Spacer(modifier = Modifier.height(16.dp))
                         }
-                    }
 
-                    val unknown = state.security.unknownBooleanKeys(
+                        val unknown = state.security.unknownBooleanKeys(
                         state.catalog.knownKeysForSection("security"),
                     ).associateWith { state.security.valueFor(it) }
                     if (unknown.isNotEmpty()) {
@@ -514,7 +646,7 @@ fun ProfileControlsSheet(
                             item {
                                 TonalGroup {
                                     Text(
-                                        text = strings.noDomainMatch,
+                                        text = strings.noServiceMatch,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(16.dp),
@@ -576,6 +708,58 @@ fun ProfileControlsSheet(
                             subtitle = strings.recreationSubtitle,
                         )
                         Spacer(modifier = Modifier.height(6.dp))
+                        val currentTz = state.parentalControl.recreation.timezone
+                        val timezoneOptions = remember(currentTz) {
+                            (listOf(currentTz) + COMMON_TIMEZONES)
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() }
+                                .distinct()
+                                .map { it to it }
+                        }
+                        LogMetadataDropdown(
+                            label = strings.recreationTimezoneLabel,
+                            currentDisplay = currentTz,
+                            options = timezoneOptions,
+                            enabled = canEdit,
+                            onSelect = onUpdateRecreationTimezone,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            AssistChip(
+                                onClick = {
+                                    val nextTimes = state.parentalControl.recreation.times.toMutableMap().apply {
+                                        val window = RecreationWindow("16:00:00", "19:00:00")
+                                        WEEKDAY_KEYS.forEach { put(it, window) }
+                                    }
+                                    onApplyRecreationPresets(nextTimes)
+                                },
+                                enabled = canEdit,
+                                label = { Text(strings.recreationPresetWeekdays) },
+                            )
+                            AssistChip(
+                                onClick = {
+                                    val nextTimes = state.parentalControl.recreation.times.toMutableMap().apply {
+                                        val window = RecreationWindow("09:00:00", "21:00:00")
+                                        WEEKEND_KEYS.forEach { put(it, window) }
+                                    }
+                                    onApplyRecreationPresets(nextTimes)
+                                },
+                                enabled = canEdit,
+                                label = { Text(strings.recreationPresetWeekend) },
+                            )
+                            if (state.parentalControl.recreation.times.isNotEmpty()) {
+                                AssistChip(
+                                    onClick = { onApplyRecreationPresets(emptyMap()) },
+                                    enabled = canEdit,
+                                    label = { Text(strings.recreationClearAll) },
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
                         TonalGroup {
                             WEEK_DAYS.forEachIndexed { idx, day ->
                                 val window = state.parentalControl.recreation.times[day.key]
@@ -761,6 +945,7 @@ fun ProfileControlsSheet(
             }
         }
     }
+    }
 
     pendingConfirm?.let { confirm ->
         ConfirmChangeDialog(
@@ -783,6 +968,13 @@ fun ProfileControlsSheet(
             strings = strings,
             onSave = { window ->
                 onUpdateRecreationSchedule(day.key, window)
+                editingDay = null
+            },
+            onCopyToWeekdays = { window ->
+                val nextTimes = state.parentalControl.recreation.times.toMutableMap().apply {
+                    WEEKDAY_KEYS.forEach { put(it, window) }
+                }
+                onApplyRecreationPresets(nextTimes)
                 editingDay = null
             },
             onDismiss = { editingDay = null },
@@ -840,6 +1032,7 @@ private fun RecreationTimeDialog(
     current: RecreationWindow?,
     strings: AppStrings,
     onSave: (RecreationWindow?) -> Unit,
+    onCopyToWeekdays: ((RecreationWindow) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     fun parseHalfHourSlot(raw: String?, fallbackSlot: Int, isEnd: Boolean): Int {
@@ -852,15 +1045,16 @@ private fun RecreationTimeDialog(
         return if (isEnd && slot == 0) 48 else slot.coerceIn(if (isEnd) 1 else 0, if (isEnd) 48 else 47)
     }
 
-    var startSlot by remember(current) {
+    var startSlot by remember(dayLabel, current) {
         mutableIntStateOf(parseHalfHourSlot(current?.start, fallbackSlot = 32, isEnd = false))
     }
-    var endSlot by remember(current) {
+    var endSlot by remember(dayLabel, current) {
         mutableIntStateOf(parseHalfHourSlot(current?.end, fallbackSlot = 40, isEnd = true))
     }
     val hasError = (startSlot % 48) == (endSlot % 48)
 
-    fun formatDisplay(slot: Int): String {
+    fun formatDisplay(slot: Int, isEnd: Boolean): String {
+        if (isEnd && slot == 48) return strings.recreationMidnightLabel
         val norm = slot % 48
         val h = norm / 2
         val m = if (norm % 2 == 0) 0 else 30
@@ -884,7 +1078,7 @@ private fun RecreationTimeDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("${strings.recreationStartPrefix}: ${formatDisplay(startSlot)}", fontFamily = FontFamily.Monospace)
+                    Text("${strings.recreationStartPrefix}: ${formatDisplay(startSlot, isEnd = false)}", fontFamily = FontFamily.Monospace)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TextButton(onClick = { startSlot = (startSlot + 47) % 48 }) { Text("-30m") }
                         TextButton(onClick = { startSlot = (startSlot + 1) % 48 }) { Text("+30m") }
@@ -895,7 +1089,7 @@ private fun RecreationTimeDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("${strings.recreationEndPrefix}: ${formatDisplay(endSlot)}", fontFamily = FontFamily.Monospace)
+                    Text("${strings.recreationEndPrefix}: ${formatDisplay(endSlot, isEnd = true)}", fontFamily = FontFamily.Monospace)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TextButton(onClick = { endSlot = if (endSlot <= 1) 48 else endSlot - 1 }) { Text("-30m") }
                         TextButton(onClick = { endSlot = if (endSlot >= 48) 1 else endSlot + 1 }) { Text("+30m") }
@@ -908,12 +1102,27 @@ private fun RecreationTimeDialog(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                if (current != null) {
-                    TextButton(
-                        onClick = { onSave(null) },
-                        modifier = Modifier.align(Alignment.End),
-                    ) {
-                        Text(strings.delete, color = MaterialTheme.colorScheme.error)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (onCopyToWeekdays != null) {
+                        TextButton(
+                            onClick = { onCopyToWeekdays(RecreationWindow(formatApi(startSlot), formatApi(endSlot))) },
+                            enabled = !hasError,
+                        ) {
+                            Text(strings.recreationCopyWeekdays)
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.size(1.dp))
+                    }
+                    if (current != null) {
+                        TextButton(
+                            onClick = { onSave(null) },
+                        ) {
+                            Text(strings.delete, color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
             }

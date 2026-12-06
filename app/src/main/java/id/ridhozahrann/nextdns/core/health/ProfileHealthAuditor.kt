@@ -118,6 +118,21 @@ object ProfileHealthAuditor {
                 scoreDelta = -10,
             )
         }
+        if (expectsRebindingOn && !rebinding) {
+            score -= 5
+            items += HealthCheckItem(
+                id = "sec_rebinding",
+                severity = HealthSeverity.WARNING,
+                titleId = "DNS Rebinding Protection mati",
+                titleEn = "DNS Rebinding Protection is off",
+                messageId = "Aktifkan untuk melindungi router/perangkat Wi-Fi lokal Anda dengan aman.",
+                messageEn = "Enable to protect local network devices (router, NAS, printer) safely.",
+                fixLabelId = "Aktifkan",
+                fixLabelEn = "Enable",
+                fixAction = HealthFixAction.EnableToggle("security", "dnsRebinding", "DNS Rebinding"),
+                scoreDelta = -5,
+            )
+        }
         if (threatFeeds && csam && (rebinding || !expectsRebindingOn)) {
             val messageId = if (expectsRebindingOn) {
                 "Malware, phishing, CSAM, dan DNS Rebinding terlindungi dengan baik."
@@ -137,24 +152,12 @@ object ProfileHealthAuditor {
                 messageId = messageId,
                 messageEn = messageEn,
             )
-        } else if (threatFeeds && csam && expectsRebindingOn && !rebinding) {
-            score -= 5
-            items += HealthCheckItem(
-                id = "sec_rebinding",
-                severity = HealthSeverity.WARNING,
-                titleId = "DNS Rebinding Protection mati",
-                titleEn = "DNS Rebinding Protection is off",
-                messageId = "Aktifkan untuk melindungi router/perangkat Wi-Fi lokal Anda dengan aman.",
-                messageEn = "Enable to protect local network devices (router, NAS, printer) safely.",
-                fixLabelId = "Aktifkan",
-                fixLabelEn = "Enable",
-                fixAction = HealthFixAction.EnableToggle("security", "dnsRebinding", "DNS Rebinding"),
-                scoreDelta = -5,
-            )
         }
 
         // 2. Daily apps & notifications safety (anti-overthinking check)
         val nrdOn = security.valueFor("nrd")
+        val expectsNrdOn = guideRepo == GuideReferenceRepo.YOKOFFING &&
+            (guideTier == YokoffingTier.RECOMMENDED || guideTier == YokoffingTier.STRICT)
         val disguisedOn = privacy.valueFor("disguisedTrackers")
         val blockPageOn = settings.valueFor("blockPage.enabled")
         val blockBypassOn = parentalControl.valueFor("blockBypass")
@@ -204,7 +207,7 @@ object ProfileHealthAuditor {
                 scoreDelta = -6,
             )
         }
-        if (nrdOn) {
+        if (nrdOn && !expectsNrdOn) {
             score -= 4
             items += HealthCheckItem(
                 id = "daily_nrd",
@@ -219,7 +222,7 @@ object ProfileHealthAuditor {
                 scoreDelta = -4,
             )
         }
-        if (!blockPageOn && !blockBypassOn && !disguisedOn && !nrdOn) {
+        if (!blockPageOn && !blockBypassOn && !disguisedOn && (!nrdOn || expectsNrdOn)) {
             items += HealthCheckItem(
                 id = "daily_safe_ok",
                 severity = HealthSeverity.GOOD,
@@ -298,43 +301,47 @@ object ProfileHealthAuditor {
                 messageId = "khanh0209q menonaktifkan ECS & Cache Boost secara bawaan untuk akurasi TTL & geolokasi (Cache Boost opsional ON di HP/Laptop).",
                 messageEn = "khanh0209q defaults ECS & Cache Boost OFF for TTL accuracy and clean local resolver routing (Cache Boost optional ON on mobile).",
             )
-        } else if (!cacheBoostOn) {
-            score -= 5
-            items += HealthCheckItem(
-                id = "perf_cacheboost",
-                severity = HealthSeverity.INFO,
-                titleId = "Cache Boost nonaktif",
-                titleEn = "Cache Boost is off",
-                messageId = "Aktifkan untuk mempercepat DNS sekaligus menghemat kuota gratis 300.000 kueri/bulan.",
-                messageEn = "Enable to speed up DNS lookups and save your 300,000/month free query quota.",
-                fixLabelId = "Aktifkan",
-                fixLabelEn = "Enable",
-                fixAction = HealthFixAction.EnableToggle("settings", "performance.cacheBoost", "Cache Boost"),
-                scoreDelta = -5,
-            )
-        } else if (!ecsOn) {
-            score -= 3
-            items += HealthCheckItem(
-                id = "perf_ecs",
-                severity = HealthSeverity.INFO,
-                titleId = "Anonymized EDNS Client Subnet mati",
-                titleEn = "Anonymized EDNS Client Subnet is off",
-                messageId = "Aktifkan agar rute server CDN terdekat terpilih lebih cepat tanpa mengekspos IP lengkap.",
-                messageEn = "Enable for faster nearby CDN routing without exposing your full IP.",
-                fixLabelId = "Aktifkan",
-                fixLabelEn = "Enable",
-                fixAction = HealthFixAction.EnableToggle("settings", "performance.ecs", "ECS"),
-                scoreDelta = -3,
-            )
         } else {
-            items += HealthCheckItem(
-                id = "perf_ok",
-                severity = HealthSeverity.GOOD,
-                titleId = "Performa & hemat kuota optimal",
-                titleEn = "Performance & quota savings optimal",
-                messageId = "Cache Boost dan Anonymized ECS aktif untuk resolusi cepat dan hemat kuota.",
-                messageEn = "Cache Boost and Anonymized ECS are enabled for fast lookups and lower query usage.",
-            )
+            if (!cacheBoostOn) {
+                score -= 5
+                items += HealthCheckItem(
+                    id = "perf_cacheboost",
+                    severity = HealthSeverity.INFO,
+                    titleId = "Cache Boost nonaktif",
+                    titleEn = "Cache Boost is off",
+                    messageId = "Aktifkan untuk mempercepat DNS sekaligus menghemat kuota gratis 300.000 kueri/bulan.",
+                    messageEn = "Enable to speed up DNS lookups and save your 300,000/month free query quota.",
+                    fixLabelId = "Aktifkan",
+                    fixLabelEn = "Enable",
+                    fixAction = HealthFixAction.EnableToggle("settings", "performance.cacheBoost", "Cache Boost"),
+                    scoreDelta = -5,
+                )
+            }
+            if (!ecsOn) {
+                score -= 3
+                items += HealthCheckItem(
+                    id = "perf_ecs",
+                    severity = HealthSeverity.INFO,
+                    titleId = "Anonymized EDNS Client Subnet mati",
+                    titleEn = "Anonymized EDNS Client Subnet is off",
+                    messageId = "Aktifkan agar rute server CDN terdekat terpilih lebih cepat tanpa mengekspos IP lengkap.",
+                    messageEn = "Enable for faster nearby CDN routing without exposing your full IP.",
+                    fixLabelId = "Aktifkan",
+                    fixLabelEn = "Enable",
+                    fixAction = HealthFixAction.EnableToggle("settings", "performance.ecs", "ECS"),
+                    scoreDelta = -3,
+                )
+            }
+            if (cacheBoostOn && ecsOn) {
+                items += HealthCheckItem(
+                    id = "perf_ok",
+                    severity = HealthSeverity.GOOD,
+                    titleId = "Performa & hemat kuota optimal",
+                    titleEn = "Performance & quota savings optimal",
+                    messageId = "Cache Boost dan Anonymized ECS aktif untuk resolusi cepat dan hemat kuota.",
+                    messageEn = "Cache Boost and Anonymized ECS are enabled for fast lookups and lower query usage.",
+                )
+            }
         }
 
         // 5. Denylist & Allowlist hygiene (conflicts, critical daily domains, shared ad domains)

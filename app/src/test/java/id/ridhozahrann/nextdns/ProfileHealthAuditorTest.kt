@@ -252,4 +252,80 @@ class ProfileHealthAuditorTest {
         )
         assertTrue(report.items.any { it.id == "kh_legacy_extras" && it.severity == HealthSeverity.INFO })
     }
+
+    @Test
+    fun `DnsConnectionTestResult matches NextDNS profile fingerprint hash accurately`() {
+        val profile = id.ridhozahrann.nextdns.data.model.NextDnsProfile(
+            id = "abc123",
+            name = "Phone",
+            fingerprint = "fp0881bfe5356f48ef",
+        )
+        val connJson = Json.parseToJsonElement(
+            """{"status":"ok","protocol":"DOT","profile":"fp0881bfe5356f48ef","server":"vultr-sin-1","deviceName":"Pixel 9","anycast":true}""",
+        ).jsonObject
+        val conn = DnsConnectionTestResult.fromJsonObject(connJson)
+
+        assertTrue(conn.isFingerprintToken)
+        assertTrue(conn.matchesProfile(profile))
+        assertTrue(conn.matchesProfile(expectedProfileId = "abc123", expectedFingerprint = "fp0881bfe5356f48ef"))
+        assertFalse(conn.matchesProfile(expectedProfileId = "abc123", expectedFingerprint = "fp9999999999999999"))
+        assertFalse(conn.matchesProfile(expectedProfileId = "abc123"))
+    }
+
+    @Test
+    fun `sec_rebinding and perf_ecs fire independently even when threatFeeds or cacheBoost are enabled`() {
+        val report = ProfileHealthAuditor.audit(
+            security = SecurityConfig(
+                boolToggles = mapOf(
+                    "threatIntelligenceFeeds" to true,
+                    "csam" to true,
+                    "dnsRebinding" to false,
+                ),
+            ),
+            privacy = PrivacyConfig(activeBlocklistIds = setOf("hagezi-multi-normal", "oisd")),
+            parentalControl = ParentalControlConfig.EMPTY,
+            settings = SettingsConfig(
+                boolToggles = mapOf(
+                    "performance.cacheBoost" to true,
+                    "performance.ecs" to false,
+                ),
+            ),
+            denylist = emptyList(),
+            allowlist = listOf(DomainRule("nextdns.io", active = true)),
+        )
+
+        assertTrue(report.items.any { it.id == "sec_rebinding" && it.severity == HealthSeverity.WARNING })
+        assertTrue(report.items.any { it.id == "perf_ecs" && it.severity == HealthSeverity.INFO })
+        assertTrue(report.items.none { it.id == "perf_cache" })
+    }
+
+    @Test
+    fun `Yokoffing Recommended and Strict guides accept nrd true with score 100 and no info note`() {
+        listOf(
+            id.ridhozahrann.nextdns.data.guide.YokoffingTier.RECOMMENDED,
+            id.ridhozahrann.nextdns.data.guide.YokoffingTier.STRICT,
+        ).forEach { tier ->
+            val report = ProfileHealthAuditor.audit(
+                security = SecurityConfig(
+                    boolToggles = mapOf(
+                        "threatIntelligenceFeeds" to true,
+                        "csam" to true,
+                        "dnsRebinding" to true,
+                        "nrd" to true,
+                    ),
+                ),
+                privacy = PrivacyConfig(activeBlocklistIds = setOf("hagezi-multi-pro")),
+                parentalControl = ParentalControlConfig.EMPTY,
+                settings = SettingsConfig(
+                    boolToggles = mapOf("performance.cacheBoost" to true, "performance.ecs" to true),
+                ),
+                denylist = emptyList(),
+                allowlist = listOf(DomainRule("nextdns.io", active = true)),
+                guideRepo = id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo.YOKOFFING,
+                guideTier = tier,
+            )
+            assertEquals(100, report.score)
+            assertTrue(report.items.none { it.id == "sec_nrd_info" })
+        }
+    }
 }

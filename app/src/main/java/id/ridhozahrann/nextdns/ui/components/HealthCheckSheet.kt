@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,6 +51,7 @@ import id.ridhozahrann.nextdns.data.model.HealthSeverity
 import id.ridhozahrann.nextdns.data.model.ProfileHealthReport
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,10 +70,15 @@ fun HealthCheckSheet(
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
     val canEdit = state.activeProfile?.canEditSettings != false
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val listState = rememberLazyListState()
 
-    val activeProfileId = state.activeProfile?.id
+    LaunchedEffect(Unit) {
+        sheetState.expand()
+    }
+
+    val activeProfile = state.activeProfile
+    val activeProfileId = activeProfile?.id
     val privateDnsHostname = activeProfileId?.let {
         buildPrivateDnsHostname(it, state.privateDnsDeviceName)
     } ?: "xxxxxx.dns.nextdns.io"
@@ -189,6 +196,12 @@ fun HealthCheckSheet(
                     val androidMismatch = androidDns != null &&
                         androidDns.isDifferentNextDnsProfile(activeProfileId) &&
                         !activeProfileId.isNullOrBlank()
+                    val androidReversed = androidDns != null &&
+                        androidDns.isLikelyReversedFormat(activeProfileId)
+                    val connMatchesActive = conn != null && (
+                        conn.matchesProfile(activeProfile?.id, activeProfile?.fingerprint) ||
+                            (conn.isUsingNextDns && activeProfile?.fingerprint.isNullOrBlank() && androidDns?.matchesProfile(activeProfile?.id) == true)
+                        )
                     when {
                         state.isTestingDnsConnection && conn == null -> {
                             Row(
@@ -237,7 +250,7 @@ fun HealthCheckSheet(
                             }
                         }
 
-                        conn != null && conn.matchesProfile(activeProfileId) && !androidMismatch -> {
+                        conn != null && connMatchesActive && !androidMismatch && !androidReversed -> {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -283,6 +296,11 @@ fun HealthCheckSheet(
                                     .padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                val otherMatchedProfile = if (conn != null && conn.isUsingNextDns) {
+                                    state.profiles.firstOrNull { it.id != activeProfileId && conn.matchesProfile(it) }
+                                } else {
+                                    null
+                                }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -293,13 +311,26 @@ fun HealthCheckSheet(
                                         tint = semantic.warning,
                                     )
                                     val headline = when {
+                                        androidReversed && !activeProfileId.isNullOrBlank() -> {
+                                            String.format(
+                                                Locale.ROOT,
+                                                strings.androidPrivateDnsReversedFormat,
+                                                activeProfileId,
+                                            )
+                                        }
                                         androidMismatch && !androidDns?.extractedProfileId.isNullOrBlank() && !activeProfileId.isNullOrBlank() -> {
                                             String.format(
-                                                java.util.Locale.ROOT,
+                                                Locale.ROOT,
                                                 strings.androidPrivateDnsMismatchFormat,
                                                 androidDns!!.extractedProfileId,
                                                 activeProfileId,
                                             )
+                                        }
+                                        otherMatchedProfile != null -> {
+                                            "${strings.healthConnectionDifferentProfilePrefix} ${otherMatchedProfile.name} (${otherMatchedProfile.id})"
+                                        }
+                                        conn != null && conn.isUsingNextDns && conn.isFingerprintToken -> {
+                                            strings.healthConnectionDifferentProfileGeneric
                                         }
                                         conn != null && conn.isUsingNextDns && !conn.profileId.isNullOrBlank() -> {
                                             "${strings.healthConnectionDifferentProfilePrefix} ${conn.profileId}"
@@ -379,13 +410,18 @@ fun HealthCheckSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = androidDns.normalizedHostname ?: strings.androidPrivateDnsAutoOrOff,
+                                text = when {
+                                    androidDns.normalizedHostname != null -> androidDns.normalizedHostname!!
+                                    androidDns.isOpportunisticMode -> strings.androidPrivateDnsAutoMode
+                                    androidDns.isOff -> strings.androidPrivateDnsOffMode
+                                    else -> strings.androidPrivateDnsAutoOrOff
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = if (androidDns.normalizedHostname != null) FontFamily.Monospace else FontFamily.Default,
                                 fontWeight = FontWeight.Medium,
                                 color = when {
                                     androidDns.matchesProfile(activeProfileId) -> semantic.success
-                                    androidMismatch -> semantic.warning
+                                    androidMismatch || androidReversed -> semantic.warning
                                     else -> MaterialTheme.colorScheme.onSurface
                                 },
                             )

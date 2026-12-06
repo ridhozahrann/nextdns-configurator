@@ -1,0 +1,4 @@
+• Perbaiki pencocokan fingerprint profil NextDNS di test.nextdns.io, bedakan 3 mode Private DNS Android, dan deteksi format hostname terbalik
+• Perbaiki scrollbar agar lebih responsif serta ubah Kontrol Profil menjadi dialog layar penuh yang aman saat scroll
+• Tambah mode Live log, banner log nonaktif, input TLD, zona waktu & preset Rekreasi, serta pratinjau diff backup
+• Tambah pemeriksa pembaruan rilis GitHub di aplikasi beserta hash SHA-256 resmi

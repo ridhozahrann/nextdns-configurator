@@ -337,5 +337,11 @@ data class YokoffingGuideData(
 sealed interface GuideSyncResult {
     data class Updated(val guide: YokoffingGuideData) : GuideSyncResult
     data class UpToDate(val guide: YokoffingGuideData) : GuideSyncResult
-    data class Failed(val message: String, val fallbackGuide: YokoffingGuideData) : GuideSyncResult
+    data class Failed(
+        val message: String,
+        val fallbackGuide: YokoffingGuideData,
+        val messageEn: String = message,
+    ) : GuideSyncResult {
+        fun localizedMessage(isEnglish: Boolean): String = if (isEnglish) messageEn else message
+    }
 }

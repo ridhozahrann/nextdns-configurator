@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -86,6 +87,11 @@ fun HomeShell(
 
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.HOME) }
     var showProfileSheet by remember { mutableStateOf(false) }
+
+    val homeListState = rememberLazyListState()
+    val logsListState = rememberLazyListState()
+    val listsListState = rememberLazyListState()
+    val settingsListState = rememberLazyListState()
 
     LaunchedEffect(viewModel) {
         viewModel.events.collectLatest { event ->
@@ -214,7 +220,21 @@ fun HomeShell(
                     }
                     NavigationBarItem(
                         selected = selectedTab == tab,
-                        onClick = { selectedTab = tab },
+                        onClick = {
+                            if (selectedTab == tab) {
+                                val targetListState = when (tab) {
+                                    HomeTab.HOME -> homeListState
+                                    HomeTab.LOGS -> logsListState
+                                    HomeTab.LISTS -> listsListState
+                                    HomeTab.SETTINGS -> settingsListState
+                                }
+                                coroutineScope.launch {
+                                    targetListState.animateScrollToItem(0)
+                                }
+                            } else {
+                                selectedTab = tab
+                            }
+                        },
                         icon = { Icon(imageVector = tab.icon, contentDescription = label) },
                         label = { Text(label) },
                     )
@@ -327,6 +347,7 @@ fun HomeShell(
                                 viewModel.rollbackToSnapshot(id, onSuccess = onDone)
                             },
                             onDeleteSnapshot = viewModel::deleteSnapshot,
+                            listState = homeListState,
                         )
 
                         HomeTab.LOGS -> LogsScreen(
@@ -348,6 +369,19 @@ fun HomeShell(
                             onSelectDeviceFilter = viewModel::setLogDeviceFilter,
                             onSelectReasonFilter = viewModel::setLogReasonFilter,
                             onClearFilters = viewModel::clearLogFilters,
+                            listState = logsListState,
+                            onSilentRefresh = {
+                                viewModel.reloadLogs(refreshDetailedAnalytics = false, silent = true)
+                            },
+                            onEnableLogs = {
+                                viewModel.toggleSectionBoolean(
+                                    "settings",
+                                    "logs.enabled",
+                                    true,
+                                    strings.enableLogsAction,
+                                )
+                            },
+                            onRetryDetailedAnalytics = viewModel::loadDetailedAnalytics,
                         )
 
                         HomeTab.LISTS -> ListsScreen(
@@ -355,8 +389,8 @@ fun HomeShell(
                             onSelectListType = viewModel::setActiveListType,
                             onSearchChange = viewModel::updateListSearch,
                             onRefresh = viewModel::refreshProfileData,
-                            onAddDomain = { type, domain, onErr ->
-                                viewModel.addDomain(type, domain, onErr)
+                            onAddDomain = { type, domain, onErr, onSuccess ->
+                                viewModel.addDomain(type, domain, onValidationError = onErr, onSuccess = onSuccess)
                             },
                             onToggleDomain = viewModel::toggleDomainActive,
                             onDeleteDomain = viewModel::deleteDomain,
@@ -364,6 +398,7 @@ fun HomeShell(
                                 viewModel.applyDomainPack(pack, enable)
                             },
                             onCopyDomain = ::copyToClipboard,
+                            listState = listsListState,
                         )
 
                         HomeTab.SETTINGS -> SettingsScreen(
@@ -405,6 +440,11 @@ fun HomeShell(
                             },
                             onDeleteSnapshot = viewModel::deleteSnapshot,
                             onLogout = viewModel::logout,
+                            listState = settingsListState,
+                            events = viewModel.events,
+                            onUpdateRecreationTimezone = viewModel::updateRecreationTimezone,
+                            onApplyRecreationPresets = viewModel::applyRecreationScheduleMap,
+                            onCheckForUpdates = { viewModel.checkForAppUpdates() },
                         )
                     }
                 }
