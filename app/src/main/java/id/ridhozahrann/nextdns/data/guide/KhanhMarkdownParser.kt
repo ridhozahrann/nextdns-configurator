@@ -570,8 +570,8 @@ object KhanhMarkdownParser {
         }
 
         val effectiveRemoveDefault = removeNextDnsRecommended || blocklistIds.isEmpty()
-        val khanhRegionalNoteId = "Panduan khanh0209q menambah ABPVN & hostsVN khusus wilayah Vietnam. Di Indonesia, HaGeZi Multi NORMAL + OISD sudah cukup; Anda bisa menambah ABPindo (opsional) jika iklan situs lokal Indonesia lolos."
-        val khanhRegionalNoteEn = "khanh0209q adds ABPVN & hostsVN for Vietnam. Outside Vietnam (e.g. Indonesia), HaGeZi Multi NORMAL + OISD already works great—or add a regional filter like ABPindo below if local ads slip through."
+        val khanhRegionalNoteId = "Panduan khanh0209q menambah ABPVN & hostsVN khusus wilayah Vietnam. Di luar Vietnam, HaGeZi Multi NORMAL + OISD sudah cukup — atau aktifkan pelengkap filter regional lokal Anda di bawah bila iklan situs lokal masih lolos."
+        val khanhRegionalNoteEn = "khanh0209q adds ABPVN & hostsVN for Vietnam. Outside Vietnam, HaGeZi Multi NORMAL + OISD already covers most ads—or toggle your local regional filter below if local site ads slip through."
 
         val blocklistTiers = mapOf(
             YokoffingTier.SET_AND_FORGET to YokoffingBlocklistTierPlan(
@@ -583,7 +583,7 @@ object KhanhMarkdownParser {
                 rationaleEn = "HaGeZi Multi NORMAL + OISD for zero-breakage ad and tracker filtering (Phone & Laptop).",
                 regionalNote = khanhRegionalNoteId,
                 regionalNoteEn = khanhRegionalNoteEn,
-                suggestedRegionalBlocklistId = "abpindo",
+                suggestedRegionalBlocklistId = null,
             ),
             YokoffingTier.RECOMMENDED to YokoffingBlocklistTierPlan(
                 tier = YokoffingTier.RECOMMENDED,
@@ -594,7 +594,7 @@ object KhanhMarkdownParser {
                 rationaleEn = "HaGeZi Multi NORMAL + OISD paired with DNS Rebinding ON for Home & PC profiles.",
                 regionalNote = khanhRegionalNoteId,
                 regionalNoteEn = khanhRegionalNoteEn,
-                suggestedRegionalBlocklistId = "abpindo",
+                suggestedRegionalBlocklistId = null,
             ),
             YokoffingTier.STRICT to YokoffingBlocklistTierPlan(
                 tier = YokoffingTier.STRICT,
@@ -605,7 +605,7 @@ object KhanhMarkdownParser {
                 rationaleEn = "HaGeZi Multi NORMAL + OISD paired with AI Threat Detection & DNS Rebinding ON for Office profiles.",
                 regionalNote = khanhRegionalNoteId,
                 regionalNoteEn = khanhRegionalNoteEn,
-                suggestedRegionalBlocklistId = "abpindo",
+                suggestedRegionalBlocklistId = null,
             ),
         )
 

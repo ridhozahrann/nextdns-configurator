@@ -1775,6 +1775,35 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `setRegionalBlocklistCode persists manual preset, Global, and Auto reset cleanly`() = runTest {
+        val prefs = InMemoryPreferencesStore()
+        val vm = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.regionalBlocklistCode)
+
+        vm.setRegionalBlocklistCode("JP")
+        assertEquals("JP", vm.uiState.value.regionalBlocklistCode)
+        assertEquals("JP", prefs.regionalBlocklistCode)
+
+        vm.setRegionalBlocklistCode("GLOBAL")
+        assertEquals("GLOBAL", vm.uiState.value.regionalBlocklistCode)
+        assertEquals("GLOBAL", prefs.regionalBlocklistCode)
+
+        vm.setRegionalBlocklistCode(null)
+        assertNull(vm.uiState.value.regionalBlocklistCode)
+        assertNull(prefs.regionalBlocklistCode)
+
+        vm.dispose()
+    }
+
     private open class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var initialPrivacy = PrivacyConfig.EMPTY

@@ -1,5 +1,5 @@
 v1.8.1:
-- Scrollbar tampil lebih lama (3 detik) sebelum menutup bersih tanpa pendar/glow atau salah sentuh kartu di belakangnya, serta dukungan drag di Beranda
-- Perbaikan miskom panduan khanh0209q: penjelasan lengkap berbahasa Indonesia tanpa terpotong di tengah kalimat
-- Preset khanh0209q HP & Laptop mengaktifkan Cache Boost default untuk hemat baterai & kuota 300rb/bln (tetap OFF di Rumah/PC & Kantor)
-- Deskripsi katalog lebih seimbang & membuka fitur keamanan rilis umum
+- Scrollbar tahan 3 detik tanpa glow/ripple bocor & bisa di-drag di Beranda
+- Penjelasan khanh0209q lengkap berbahasa Indonesia; Cache Boost ON default di HP & Laptop
+- Filter iklan regional 20 wilayah dari setelan bahasa/zona waktu lokal atau pilih manual — tanpa GPS, izin lokasi, atau pelacakan IP
+- Deskripsi katalog seimbang & membuka fitur keamanan rilis umum

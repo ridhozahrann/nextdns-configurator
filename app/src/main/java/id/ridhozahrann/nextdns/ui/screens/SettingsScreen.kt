@@ -131,6 +131,7 @@ fun SettingsScreen(
     onUpdateRecreationTimezone: (String) -> Unit = {},
     onApplyRecreationPresets: (Map<String, RecreationWindow>) -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
+    onSelectRegionalBlocklistCode: (String?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -905,6 +906,7 @@ fun SettingsScreen(
             events = events,
             onUpdateRecreationTimezone = onUpdateRecreationTimezone,
             onApplyRecreationPresets = onApplyRecreationPresets,
+            onSelectRegionalBlocklistCode = onSelectRegionalBlocklistCode,
             onDismiss = { activeCategory = null },
         )
     }
