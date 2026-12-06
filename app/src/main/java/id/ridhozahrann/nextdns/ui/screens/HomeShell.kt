@@ -6,7 +6,6 @@ import android.content.Context
 import android.os.Build
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -132,11 +131,10 @@ fun HomeShell(
                 title = {
                     val activeProfile = state.activeProfile
                     Surface(
+                        onClick = { showProfileSheet = true },
+                        enabled = state.profiles.isNotEmpty(),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.clickable(enabled = state.profiles.isNotEmpty()) {
-                            showProfileSheet = true
-                        },
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),

@@ -2,9 +2,19 @@ package id.ridhozahrann.nextdns.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,11 +33,14 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -43,8 +56,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,13 +83,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
@@ -309,9 +330,15 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     item {
+                        val expectsNrdOn = evaluation.evaluatedToggles
+                            .firstOrNull { it.resolvedKey == "nrd" || it.item.apiKey == "nrd" }
+                            ?.targetValue
+                            ?: (state.selectedGuideRepo == GuideReferenceRepo.YOKOFFING &&
+                                (selectedTier == YokoffingTier.RECOMMENDED || selectedTier == YokoffingTier.STRICT))
                         QuietStatusSection(
                             state = state,
                             selectedTier = selectedTier,
+                            expectsNrdOn = expectsNrdOn,
                             totalDiffCount = evaluation.totalDiffCount,
                             healthReport = healthReport,
                             strings = strings,
@@ -367,6 +394,7 @@ fun HomeScreen(
     if (showApplyDialog) {
         ApplyYokoffingDialog(
             repo = state.selectedGuideRepo,
+            guide = state.yokoffingGuide,
             tier = selectedTier,
             evaluation = evaluation,
             recommendedTldCount = state.yokoffingGuide.recommendedTlds.size,
@@ -505,6 +533,7 @@ private fun HomeErrorState(
 private fun QuietStatusSection(
     state: AppUiState,
     selectedTier: YokoffingTier,
+    expectsNrdOn: Boolean,
     totalDiffCount: Int,
     healthReport: ProfileHealthReport,
     strings: AppStrings,
@@ -525,8 +554,6 @@ private fun QuietStatusSection(
         MaterialTheme.colorScheme.tertiary
     }
 
-    val expectsNrdOn = state.selectedGuideRepo == GuideReferenceRepo.YOKOFFING &&
-        (selectedTier == YokoffingTier.RECOMMENDED || selectedTier == YokoffingTier.STRICT)
     val breakageWarnings = remember(
         state.security,
         state.privacy,
@@ -560,12 +587,20 @@ private fun QuietStatusSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = if (isAligned) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
-                contentDescription = if (isAligned) strings.statusProtected else strings.statusCustom,
-                tint = statusColor,
-                modifier = Modifier.size(20.dp),
-            )
+            Surface(
+                shape = CircleShape,
+                color = statusColor.copy(alpha = 0.14f),
+                modifier = Modifier.size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isAligned) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
+                        contentDescription = if (isAligned) strings.statusProtected else strings.statusCustom,
+                        tint = statusColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -582,24 +617,28 @@ private fun QuietStatusSection(
                 )
             }
 
-            Column(
-                horizontalAlignment = Alignment.End,
-                modifier = Modifier
-                    .clickable { onOpenLogs(state.analytics.blockedQueries > 0) }
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            Surface(
+                onClick = { onOpenLogs(state.analytics.blockedQueries > 0) },
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
             ) {
-                Text(
-                    text = "${numberFmt.format(state.analytics.totalQueries)} ${strings.queriesLabel}",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = "${numberFmt.format(state.analytics.blockedQueries)} ${strings.blockedLabel}",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = "${numberFmt.format(state.analytics.totalQueries)} ${strings.queriesLabel}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = "${numberFmt.format(state.analytics.blockedQueries)} ${strings.blockedLabel}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
@@ -610,7 +649,7 @@ private fun QuietStatusSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = !appsSafe, onClick = onOpenHealthCheck)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -627,6 +666,7 @@ private fun QuietStatusSection(
                     "${strings.dailyAppsCheckWarningPrefix}: ${breakageWarnings.joinToString(", ")}"
                 },
                 style = MaterialTheme.typography.bodySmall,
+                lineHeight = 18.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
@@ -646,7 +686,7 @@ private fun QuietStatusSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onOpenHealthCheck)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -708,47 +748,114 @@ private fun ProtectionLevelSection(
     val selectedRepo = state.selectedGuideRepo
     val repos = GuideReferenceRepo.entries
     val tiers = YokoffingTier.entries
+    var repoMenuExpanded by remember { mutableStateOf(false) }
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (repoMenuExpanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "repoArrowRotation",
+    )
+    val presetSummary = remember(state.yokoffingGuide, selectedTier, isEnglish) {
+        state.yokoffingGuide.presetSummaryFor(selectedTier, isEnglish)
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeader(
-            title = strings.protectionLevelHeader,
-            subtitle = "${strings.referenceGuidePrefix} ${selectedRepo.repoSlug}",
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = strings.protectionLevelHeader,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Box {
+                Surface(
+                    onClick = { repoMenuExpanded = true },
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = selectedRepo.displayName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowDropDown,
+                            contentDescription = strings.guideReferenceLabel,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .rotate(arrowRotation),
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = repoMenuExpanded,
+                    onDismissRequest = { repoMenuExpanded = false },
+                ) {
+                    repos.forEach { repo ->
+                        val isSelected = repo == selectedRepo
+                        DropdownMenuItem(
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = repo.displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                    Text(
+                                        text = repo.repoSlug,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            trailingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                repoMenuExpanded = false
+                                onSelectGuideRepo(repo)
+                            },
+                        )
+                    }
+                }
+            }
+        }
 
         TonalGroup {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = strings.guideReferenceLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        repos.forEachIndexed { index, repo ->
-                            SegmentedButton(
-                                shape = SegmentedButtonDefaults.itemShape(
-                                    index = index,
-                                    count = repos.size,
-                                ),
-                                selected = repo == selectedRepo,
-                                onClick = { onSelectGuideRepo(repo) },
-                                label = {
-                                    Text(
-                                        text = repo.displayName,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     tiers.forEachIndexed { index, tier ->
                         SegmentedButton(
@@ -771,11 +878,33 @@ private fun ProtectionLevelSection(
                     }
                 }
 
-                Text(
-                    text = selectedTier.localizedSubtitle(isEnglish, selectedRepo),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                AnimatedContent(
+                    targetState = presetSummary,
+                    transitionSpec = {
+                        fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(120))
+                    },
+                    label = "presetSummaryTransition",
+                ) { summary ->
+                    Text(
+                        text = buildAnnotatedString {
+                            if (summary.techHighlights.isNotBlank()) {
+                                withStyle(
+                                    SpanStyle(
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                ) {
+                                    append(summary.techHighlights)
+                                }
+                                append(" · ")
+                            }
+                            append(summary.roleSummary)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
                 val syncWarning = state.guideSyncWarning
                 if (!syncWarning.isNullOrBlank()) {
@@ -817,20 +946,6 @@ private fun ProtectionLevelSection(
                     }
                 }
 
-                val activeBlText = remember(state.privacy.activeBlocklistIds, strings.noneLabel) {
-                    state.privacy.activeBlocklistIds.sorted().joinToString(" + ").ifEmpty {
-                        strings.noneLabel
-                    }
-                }
-                Text(
-                    text = "${strings.blocklistsHeader}: $activeBlText",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
                 val canEdit = state.activeProfile?.canEditSettings != false
                 val diffCount = evaluation.totalDiffCount
                 when {
@@ -840,7 +955,7 @@ private fun ProtectionLevelSection(
                             enabled = false,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 48.dp),
+                                .heightIn(min = 46.dp),
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             CircularProgressIndicator(
@@ -853,45 +968,35 @@ private fun ProtectionLevelSection(
                     }
 
                     diffCount == 0 -> {
-                        Column(
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = null,
-                                        tint = semantic.success,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = strings.profileAlreadyMatches,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = semantic.success,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = strings.profileAlreadyMatches,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             if (canEdit && extraListCount > 0) {
                                 TextButton(
                                     onClick = onOpenCleanListsClick,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 ) {
                                     Text(
                                         text = String.format(java.util.Locale.ROOT, strings.cleanExtraItemsFormat, extraListCount),
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -904,11 +1009,13 @@ private fun ProtectionLevelSection(
                             enabled = canEdit,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 48.dp),
+                                .heightIn(min = 46.dp),
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Text(
                                 text = "${strings.applyPresetPrefix} ${selectedTier.localizedLabel(isEnglish, selectedRepo)} ($diffCount)",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -921,67 +1028,68 @@ private fun ProtectionLevelSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onOpenDetails)
-                    .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                    .padding(start = 16.dp, end = 12.dp, top = 13.dp, bottom = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Tune,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
-                Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = strings.reviewGuideDetails,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val allTogglesMatched = evaluation.actionableToggleCount > 0 &&
+                    evaluation.matchedToggleCount == evaluation.actionableToggleCount
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (allTogglesMatched) {
+                        semantic.success.copy(alpha = 0.12f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                ) {
                     Text(
-                        text = "${strings.reviewGuideDetails} (${evaluation.matchedToggleCount}/${evaluation.actionableToggleCount})",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    val relativeSync = formatRelativeSyncTime(
-                        epochMillis = state.yokoffingGuide.lastSyncedAtMillis,
-                        isEnglish = isEnglish,
-                    )
-                    val etagShort = state.yokoffingGuide.etag
-                        ?.removePrefix("W/")
-                        ?.trim('"')
-                        ?.take(7)
-                        ?.takeIf { it.isNotBlank() }
-                    val metaSuffix = if (etagShort != null) " · #$etagShort" else ""
-                    Text(
-                        text = "${state.yokoffingGuide.source.localizedLabel(isEnglish)} · ${selectedRepo.displayName} $relativeSync$metaSuffix",
+                        text = "${evaluation.matchedToggleCount}/${evaluation.actionableToggleCount}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (allTogglesMatched) {
+                            semantic.success
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        maxLines = 1,
                     )
                 }
                 if (state.profileSnapshots.isNotEmpty()) {
                     IconButton(
                         onClick = onOpenRollback,
                         enabled = !state.isApplyingGuidePreset,
+                        modifier = Modifier.size(32.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.History,
                             contentDescription = strings.rollbackHistoryTitle,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = onSyncGuide,
-                    enabled = !state.isSyncingGuide,
-                ) {
-                    if (state.isSyncingGuide) {
-                        CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Sync,
-                            contentDescription = strings.refresh,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }
@@ -1003,11 +1111,20 @@ private fun TroubleshooterEntryCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.HealthAndSafety,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.10f),
+                modifier = Modifier.size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.HealthAndSafety,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1021,6 +1138,7 @@ private fun TroubleshooterEntryCard(
                 Text(
                     text = strings.troubleshooterSubtitle,
                     style = MaterialTheme.typography.bodySmall,
+                    lineHeight = 18.sp,
                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
                 )
             }
@@ -1036,6 +1154,7 @@ private fun TroubleshooterEntryCard(
 @Composable
 private fun ApplyYokoffingDialog(
     repo: GuideReferenceRepo,
+    guide: YokoffingGuideData,
     tier: YokoffingTier,
     evaluation: GuideEvaluationSummary,
     recommendedTldCount: Int,
@@ -1210,9 +1329,26 @@ private fun ApplyYokoffingDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val presetSummary = remember(guide, tier, isEnglish) {
+                    guide.presetSummaryFor(tier, isEnglish)
+                }
                 Text(
-                    text = tier.localizedSubtitle(isEnglish, repo),
+                    text = buildAnnotatedString {
+                        if (presetSummary.techHighlights.isNotBlank()) {
+                            withStyle(
+                                SpanStyle(
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                ),
+                            ) {
+                                append(presetSummary.techHighlights)
+                            }
+                            append(" · ")
+                        }
+                        append(presetSummary.roleSummary)
+                    },
                     style = MaterialTheme.typography.bodySmall,
+                    lineHeight = 18.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
@@ -1759,28 +1895,53 @@ private fun GuideDetailsSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
+                val relativeSync = formatRelativeSyncTime(
+                    epochMillis = state.yokoffingGuide.lastSyncedAtMillis,
+                    isEnglish = isEnglish,
+                )
+                val etagShort = state.yokoffingGuide.etag
+                    ?.removePrefix("W/")
+                    ?.trim('"')
+                    ?.take(7)
+                    ?.takeIf { it.isNotBlank() }
+                val metaSuffix = if (etagShort != null) " · #$etagShort" else ""
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         Text(
                             text = "${state.selectedGuideRepo.displayName} (${tier.localizedLabel(isEnglish, state.selectedGuideRepo)})",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "${state.yokoffingGuide.source.localizedLabel(isEnglish)} · ${state.selectedGuideRepo.repoSlug}",
+                            text = state.selectedGuideRepo.repoSlug,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                    IconButton(onClick = onSyncGuide, enabled = !state.isSyncingGuide) {
-                        Icon(
-                            imageVector = Icons.Rounded.Sync,
-                            contentDescription = strings.refresh,
+                        Text(
+                            text = "${state.yokoffingGuide.source.localizedLabel(isEnglish)} · $relativeSync$metaSuffix",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    FilledTonalIconButton(onClick = onSyncGuide, enabled = !state.isSyncingGuide) {
+                        if (state.isSyncingGuide) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Sync,
+                                contentDescription = strings.refresh,
+                            )
+                        }
                     }
                 }
             }
@@ -1809,6 +1970,33 @@ private fun GuideDetailsSheet(
             }
 
             if (filter != GuideDetailsFilter.LISTS) {
+                if (filter == GuideDetailsFilter.DIFFERS && filteredToggles.isEmpty()) {
+                    item {
+                        val semantic = NextDnsThemeTokens.semantic
+                        TonalGroup {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = semantic.success,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    text = strings.profileAlreadyMatches,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
                 itemsIndexed(
                     items = filteredToggles,
                     key = { _, item -> item.item.id },

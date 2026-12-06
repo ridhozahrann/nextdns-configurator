@@ -2,6 +2,8 @@ package id.ridhozahrann.nextdns
 
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.KhanhMarkdownParser
+import id.ridhozahrann.nextdns.data.guide.YokoffingBlocklistTierPlan
+import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingMarkdownParser
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import org.junit.Assert.assertEquals
@@ -288,5 +290,136 @@ class YokoffingGuideParserTest {
         val parsedBoundary = KhanhMarkdownParser.parse(wordBoundaryDoc)
         assertTrue(parsedBoundary.toggles.none { it.heading.contains("Optional Toggle") })
         assertTrue(parsedBoundary.toggles.none { it.heading.contains("Unset Future Toggle") })
+    }
+
+    @Test
+    fun `builds concise bundled preset summaries for yokoffing in ID and EN`() {
+        val candidatePaths = listOf(
+            File("src/main/assets/yokoffing_readme_fallback.md"),
+            File("app/src/main/assets/yokoffing_readme_fallback.md"),
+        )
+        val file = candidatePaths.firstOrNull { it.exists() }
+            ?: error("yokoffing_readme_fallback.md not found")
+        val guide = YokoffingMarkdownParser.parse(file.readText())
+
+        val safeId = guide.presetSummaryFor(YokoffingTier.SET_AND_FORGET, isEnglish = false)
+        assertEquals("HaGeZi Normal + OISD", safeId.techHighlights)
+        val safeEn = guide.presetSummaryFor(YokoffingTier.SET_AND_FORGET, isEnglish = true)
+        assertEquals("HaGeZi Normal + OISD", safeEn.techHighlights)
+
+        val recId = guide.presetSummaryFor(YokoffingTier.RECOMMENDED, isEnglish = false)
+        assertEquals("HaGeZi Pro + NRD", recId.techHighlights)
+        val recEn = guide.presetSummaryFor(YokoffingTier.RECOMMENDED, isEnglish = true)
+        assertEquals("HaGeZi Pro + NRD", recEn.techHighlights)
+
+        val strictId = guide.presetSummaryFor(YokoffingTier.STRICT, isEnglish = false)
+        assertEquals("HaGeZi Pro++ + NRD + 24 TLD", strictId.techHighlights)
+        val strictEn = guide.presetSummaryFor(YokoffingTier.STRICT, isEnglish = true)
+        assertEquals("HaGeZi Pro++ + NRD + 24 TLDs", strictEn.techHighlights)
+
+        for (tier in YokoffingTier.entries) {
+            for (isEn in listOf(false, true)) {
+                val summary = guide.presetSummaryFor(tier, isEnglish = isEn)
+                assertTrue(summary.roleSummary.isNotBlank())
+                val combined = "${summary.techHighlights} · ${summary.roleSummary}"
+                assertTrue(
+                    "Expected combined length < 95 for $tier (isEn=$isEn), got ${combined.length}: $combined",
+                    combined.length < 95,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `builds concise bundled preset summaries for khanh in ID and EN`() {
+        val candidatePaths = listOf(
+            File("src/main/assets/khanh_readme_fallback.md"),
+            File("app/src/main/assets/khanh_readme_fallback.md"),
+        )
+        val file = candidatePaths.firstOrNull { it.exists() }
+            ?: error("khanh_readme_fallback.md not found")
+        val guide = KhanhMarkdownParser.parse(file.readText())
+
+        val safeId = guide.presetSummaryFor(YokoffingTier.SET_AND_FORGET, isEnglish = false)
+        assertEquals("HaGeZi Normal + OISD + Cache Boost", safeId.techHighlights)
+
+        val recId = guide.presetSummaryFor(YokoffingTier.RECOMMENDED, isEnglish = false)
+        assertEquals("HaGeZi Normal + OISD + DNS Rebinding", recId.techHighlights)
+
+        val strictId = guide.presetSummaryFor(YokoffingTier.STRICT, isEnglish = false)
+        assertEquals("HaGeZi Normal + OISD + AI Threat + DNS Rebinding", strictId.techHighlights)
+
+        for (tier in YokoffingTier.entries) {
+            for (isEn in listOf(false, true)) {
+                val summary = guide.presetSummaryFor(tier, isEnglish = isEn)
+                assertTrue(summary.roleSummary.isNotBlank())
+                val combined = "${summary.techHighlights} · ${summary.roleSummary}"
+                assertTrue(
+                    "Expected combined length < 95 for khanh $tier (isEn=$isEn), got ${combined.length}: $combined",
+                    combined.length < 95,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `presetSummaryFor reflects dynamic GitHub sync updates`() {
+        val yokoffingPath = listOf(
+            File("src/main/assets/yokoffing_readme_fallback.md"),
+            File("app/src/main/assets/yokoffing_readme_fallback.md"),
+        ).first { it.exists() }
+        val yokoffingGuide = YokoffingMarkdownParser.parse(yokoffingPath.readText())
+
+        val updatedTiers = yokoffingGuide.blocklistTiers.toMutableMap().apply {
+            put(
+                YokoffingTier.SET_AND_FORGET,
+                YokoffingBlocklistTierPlan(
+                    tier = YokoffingTier.SET_AND_FORGET,
+                    recommendedBlocklistIds = listOf("hagezi-multi-normal", "custom-shield-list"),
+                    rationale = "Updated",
+                ),
+            )
+        }
+        val updatedToggles = yokoffingGuide.toggles.map { item ->
+            if (item.apiKey == "nrd") item.copy(setAndForgetOverride = true) else item
+        }
+        val updatedTlds = (1..30).map { "tld$it" }
+        val modifiedYokoffing: YokoffingGuideData = yokoffingGuide.copy(
+            blocklistTiers = updatedTiers,
+            toggles = updatedToggles,
+            recommendedTlds = updatedTlds,
+        )
+
+        assertEquals(
+            "HaGeZi Normal + Custom Shield List + NRD",
+            modifiedYokoffing.presetSummaryFor(YokoffingTier.SET_AND_FORGET, isEnglish = false).techHighlights,
+        )
+        assertEquals(
+            "HaGeZi Pro++ + NRD + 30 TLD",
+            modifiedYokoffing.presetSummaryFor(YokoffingTier.STRICT, isEnglish = false).techHighlights,
+        )
+        assertEquals(
+            "HaGeZi Pro++ + NRD + 30 TLDs",
+            modifiedYokoffing.presetSummaryFor(YokoffingTier.STRICT, isEnglish = true).techHighlights,
+        )
+
+        val khanhPath = listOf(
+            File("src/main/assets/khanh_readme_fallback.md"),
+            File("app/src/main/assets/khanh_readme_fallback.md"),
+        ).first { it.exists() }
+        val khanhGuide = KhanhMarkdownParser.parse(khanhPath.readText())
+        val khanhWithoutCacheBoost = khanhGuide.copy(
+            toggles = khanhGuide.toggles.map { item ->
+                if (item.apiKey == "performance.cacheBoost") {
+                    item.copy(recommended = false, setAndForgetOverride = false)
+                } else {
+                    item
+                }
+            },
+        )
+        assertEquals(
+            "HaGeZi Normal + OISD",
+            khanhWithoutCacheBoost.presetSummaryFor(YokoffingTier.SET_AND_FORGET, isEnglish = true).techHighlights,
+        )
     }
 }

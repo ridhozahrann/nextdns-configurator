@@ -261,6 +261,11 @@ data class YokoffingDomainPack(
         if (isEnglish && !consequenceEn.isNullOrBlank()) consequenceEn else consequence
 }
 
+data class GuidePresetSummary(
+    val techHighlights: String,
+    val roleSummary: String,
+)
+
 data class YokoffingGuideData(
     val repo: GuideReferenceRepo = GuideReferenceRepo.YOKOFFING,
     val toggles: List<YokoffingToggleItem> = emptyList(),
@@ -291,6 +296,78 @@ data class YokoffingGuideData(
     fun togglesForSection(section: String): List<YokoffingToggleItem> =
         toggles.filter { it.section == section }
 
+    fun presetSummaryFor(tier: YokoffingTier, isEnglish: Boolean): GuidePresetSummary {
+        fun targetOf(apiKey: String): Boolean =
+            toggles.firstOrNull { it.apiKey == apiKey }?.targetValueFor(tier) == true
+
+        val techParts = buildList<String> {
+            blocklistPlanFor(tier).recommendedBlocklistIds
+                .map(::formatShortBlocklistName)
+                .forEach { formatted ->
+                    if (formatted !in this) add(formatted)
+                }
+
+            when (repo) {
+                GuideReferenceRepo.YOKOFFING -> {
+                    if (targetOf("nrd")) add("NRD")
+                    if (tier == YokoffingTier.STRICT && recommendedTlds.isNotEmpty()) {
+                        add(if (isEnglish) "${recommendedTlds.size} TLDs" else "${recommendedTlds.size} TLD")
+                    }
+                }
+                GuideReferenceRepo.KHANH -> {
+                    if (targetOf("nrd")) add("NRD")
+                    if (targetOf("aiThreatDetection")) add("AI Threat")
+                    if (targetOf("dnsRebinding")) add("DNS Rebinding")
+                    if (tier == YokoffingTier.SET_AND_FORGET && targetOf("performance.cacheBoost")) {
+                        add("Cache Boost")
+                    }
+                }
+            }
+        }
+
+        val roleSummary = when (repo) {
+            GuideReferenceRepo.YOKOFFING -> when (tier) {
+                YokoffingTier.SET_AND_FORGET -> if (isEnglish) {
+                    "Minimal breakage, smooth for daily apps."
+                } else {
+                    "Minim salah blokir, lancar untuk harian."
+                }
+                YokoffingTier.RECOMMENDED -> if (isEnglish) {
+                    "Best balance of protection and usability."
+                } else {
+                    "Seimbang antara proteksi dan kenyamanan."
+                }
+                YokoffingTier.STRICT -> if (isEnglish) {
+                    "Maximum blocking, may need Allowlist."
+                } else {
+                    "Blokir maksimal, kadang perlu Allowlist."
+                }
+            }
+            GuideReferenceRepo.KHANH -> when (tier) {
+                YokoffingTier.SET_AND_FORGET -> if (isEnglish) {
+                    "Battery-friendly & captive-portal safe."
+                } else {
+                    "Hemat baterai/kuota & ramah Wi-Fi publik."
+                }
+                YokoffingTier.RECOMMENDED -> if (isEnglish) {
+                    "Tailored for home routers & PCs."
+                } else {
+                    "Aman untuk router & PC jaringan rumah."
+                }
+                YokoffingTier.STRICT -> if (isEnglish) {
+                    "Hardened for work networks."
+                } else {
+                    "Keamanan ekstra untuk jaringan kerja."
+                }
+            }
+        }
+
+        return GuidePresetSummary(
+            techHighlights = techParts.joinToString(" + "),
+            roleSummary = roleSummary,
+        )
+    }
+
     companion object {
         const val REPO_URL = "https://github.com/yokoffing/NextDNS-Config"
         const val RAW_README_URL =
@@ -307,6 +384,22 @@ data class YokoffingGuideData(
         )
 
         val EMPTY = YokoffingGuideData()
+
+        fun formatShortBlocklistName(id: String): String = when (id) {
+            "hagezi-multi-light" -> "HaGeZi Light"
+            "hagezi-multi-normal" -> "HaGeZi Normal"
+            "hagezi-multi-pro" -> "HaGeZi Pro"
+            "hagezi-multi-pro-plus" -> "HaGeZi Pro++"
+            "hagezi-multi-ultimate" -> "HaGeZi Ultimate"
+            "oisd" -> "OISD"
+            "nextdns-recommended" -> "NextDNS Default"
+            "abpindo" -> "ABPindo"
+            else -> id.split('-')
+                .filter { it.isNotBlank() }
+                .joinToString(" ") { part ->
+                    part.replaceFirstChar { it.titlecase(Locale.ROOT) }
+                }
+        }
 
         fun defaultBlocklistPlan(tier: YokoffingTier): YokoffingBlocklistTierPlan = when (tier) {
             YokoffingTier.SET_AND_FORGET -> YokoffingBlocklistTierPlan(
