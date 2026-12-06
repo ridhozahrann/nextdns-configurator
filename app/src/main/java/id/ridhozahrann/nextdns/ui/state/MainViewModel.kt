@@ -185,6 +185,7 @@ class MainViewModel(
     private var dnsTestJob: Job? = null
     private var troubleshooterLoadJob: Job? = null
     private var guideSyncJob: Job? = null
+    private val activeMutationJobs = mutableSetOf<Job>()
 
     private val initialGuideRepo = GuideReferenceRepo.fromId(prefsStore.selectedGuideRepoId)
 
@@ -259,6 +260,12 @@ class MainViewModel(
         }
     }
 
+    fun clearAuthError() {
+        if (_uiState.value.authError != null) {
+            _uiState.update { it.copy(authError = null) }
+        }
+    }
+
     private fun isEn(): Boolean = _uiState.value.appLanguage.isEnglish()
     private fun apiLocale(): String = if (isEn()) "en" else "id"
     private fun s(): AppStrings = stringsFor(_uiState.value.appLanguage)
@@ -272,6 +279,14 @@ class MainViewModel(
         return profile
     }
 
+    private fun launchProfileMutation(block: suspend CoroutineScope.() -> Unit): Job {
+        lateinit var job: Job
+        job = scope.launch(block = block)
+        activeMutationJobs.add(job)
+        job.invokeOnCompletion { activeMutationJobs.remove(job) }
+        return job
+    }
+
     private fun cancelActiveProfileJobs() {
         debouncer.cancelAll()
         pendingBaselines.clear()
@@ -282,6 +297,8 @@ class MainViewModel(
         reasonDomainsJob?.cancel()
         dnsTestJob?.cancel()
         troubleshooterLoadJob?.cancel()
+        activeMutationJobs.toList().forEach { it.cancel() }
+        activeMutationJobs.clear()
     }
 
     private suspend fun authenticateAndLoad(apiKey: String, persistKey: Boolean) {
@@ -1139,15 +1156,15 @@ class MainViewModel(
         _uiState.update { it.copy(parentalControl = nextPar) }
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
             try {
                 repository.patchRecreation(apiKey, profileId, nextRec)
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markSaved()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 _uiState.update { it.copy(parentalControl = prevPar) }
                 markError()
                 _events.tryEmit(
@@ -1167,15 +1184,15 @@ class MainViewModel(
         _uiState.update { it.copy(settings = it.settings.copy(logRetention = retentionSeconds)) }
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
             try {
                 repository.patchLogMetadata(apiKey, profileId, retention = retentionSeconds)
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markSaved()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 _uiState.update { it.copy(settings = it.settings.copy(logRetention = prev)) }
                 markError()
                 _events.tryEmit(
@@ -1198,15 +1215,15 @@ class MainViewModel(
         _uiState.update { it.copy(settings = it.settings.copy(logLocation = normalized)) }
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
             try {
                 repository.patchLogMetadata(apiKey, profileId, location = normalized)
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markSaved()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 _uiState.update { it.copy(settings = it.settings.copy(logLocation = prev)) }
                 markError()
                 _events.tryEmit(
@@ -1325,12 +1342,12 @@ class MainViewModel(
         setDomainListFor(type, prevList.filterNot { it.id.lowercase() in targetLower })
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
             try {
                 for (rule in removed) {
                     repository.deleteDomain(apiKey, profileId, type, rule.id)
                 }
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markSaved()
                 val label = type.localizedLabel(isEn())
                 _events.tryEmit(
@@ -1345,7 +1362,7 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 setDomainListFor(type, prevList)
                 markError()
                 _events.tryEmit(UiEvent.ShowSnackbar(s().saveFailedUnchanged))
@@ -1373,12 +1390,12 @@ class MainViewModel(
         )
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
             try {
                 for (rule in toPause) {
                     repository.patchDomainActive(apiKey, profileId, type, rule.id, false)
                 }
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markSaved()
                 val label = type.localizedLabel(isEn())
                 _events.tryEmit(
@@ -1393,7 +1410,7 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 setDomainListFor(type, prevList)
                 markError()
                 _events.tryEmit(UiEvent.ShowSnackbar(s().saveFailedUnchanged))
@@ -1688,12 +1705,12 @@ class MainViewModel(
         _uiState.update { it.copy(security = nextSec, isApplyingGuidePreset = true) }
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
             try {
                 for (tld in toChange) {
                     repository.setTldBlocked(apiKey, profileId, tld, blockAll)
                 }
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 _uiState.update { it.copy(isApplyingGuidePreset = false) }
                 markSaved(
                     if (isEn()) {
@@ -1726,7 +1743,7 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 _uiState.update { it.copy(security = prevSec, isApplyingGuidePreset = false) }
                 markError()
                 _events.tryEmit(
@@ -1780,7 +1797,7 @@ class MainViewModel(
         setDomainListFor(pack.listType, addedRules + updatedExisting)
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
             try {
                 for (domain in toAdd) {
                     repository.addDomain(apiKey, profileId, pack.listType, domain)
@@ -1788,7 +1805,7 @@ class MainViewModel(
                 for ((domain, active) in toPatch) {
                     repository.patchDomainActive(apiKey, profileId, pack.listType, domain, active)
                 }
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markSaved()
                 if (!fromUndo) {
                     val packTitle = pack.localizedTitle(isEn())
@@ -1815,7 +1832,7 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NextDnsException) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 setDomainListFor(pack.listType, prevList)
                 markError()
                 val packTitle = pack.localizedTitle(isEn())
@@ -1830,7 +1847,7 @@ class MainViewModel(
                 )
                 loadAllForActiveProfile()
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 setDomainListFor(pack.listType, prevList)
                 markError()
                 val packTitle = pack.localizedTitle(isEn())
@@ -1858,7 +1875,7 @@ class MainViewModel(
         setDomainListFor(listType, prevList)
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
             try {
                 for (domain in addedDomains) {
                     repository.deleteDomain(apiKey, profileId, listType, domain)
@@ -1866,12 +1883,12 @@ class MainViewModel(
                 for ((domain, newActive) in patchedDomains) {
                     repository.patchDomainActive(apiKey, profileId, listType, domain, !newActive)
                 }
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markSaved(if (isEn()) "Changes undone" else "Perubahan dibatalkan")
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markError()
                 _events.tryEmit(UiEvent.ShowSnackbar(s().undoFailedMessage))
                 loadAllForActiveProfile()
@@ -1924,7 +1941,7 @@ class MainViewModel(
         val selectedRepo = _uiState.value.selectedGuideRepo
         val repoName = selectedRepo.displayName
 
-        scope.launch {
+        launchProfileMutation {
             try {
                 for (id in toEnable) {
                     repository.setBlocklistEnabled(apiKey, profileId, id, true)
@@ -1932,7 +1949,7 @@ class MainViewModel(
                 for (id in toDisable) {
                     repository.setBlocklistEnabled(apiKey, profileId, id, false)
                 }
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 _uiState.update { it.copy(isApplyingGuidePreset = false) }
                 val tierShort = tier.localizedShortLabel(isEn(), selectedRepo)
                 val tierLabel = tier.localizedLabel(isEn(), selectedRepo)
@@ -1951,7 +1968,7 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 _uiState.update { it.copy(privacy = prevPriv, isApplyingGuidePreset = false) }
                 markError()
                 _events.tryEmit(
@@ -1976,16 +1993,16 @@ class MainViewModel(
         _uiState.update { it.copy(privacy = it.privacy.copy(activeBlocklistIds = targetIds)) }
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
             try {
                 for (id in toEnable) repository.setBlocklistEnabled(apiKey, profileId, id, true)
                 for (id in toDisable) repository.setBlocklistEnabled(apiKey, profileId, id, false)
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markSaved(if (isEn()) "Blocklists restored" else "Blocklist dikembalikan")
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markError()
                 _events.tryEmit(UiEvent.ShowSnackbar(s().undoFailedMessage))
                 loadAllForActiveProfile()
@@ -2097,12 +2114,12 @@ class MainViewModel(
             emptyList()
         }
 
-        val essentialAllowDomains = if (includeEssentialAllowlist) {
-            guide.allowlistPacks.filter { it.isEssential }.flatMap { it.domains }.distinct()
-        } else {
-            emptyList()
-        }
-        val essentialAllowLower = essentialAllowDomains.map { it.lowercase() }.toSet()
+        val guideEssentialAllowDomains = guide.allowlistPacks
+            .filter { it.isEssential }
+            .flatMap { it.domains }
+            .distinct()
+        val guideEssentialAllowLower = guideEssentialAllowDomains.map { it.lowercase() }.toSet()
+        val essentialAllowDomains = if (includeEssentialAllowlist) guideEssentialAllowDomains else emptyList()
         val existingAllowByLower = prevAllow.associateBy { it.id.lowercase() }
         val allowToAdd = mutableListOf<String>()
         val allowToActivate = mutableListOf<String>()
@@ -2116,7 +2133,7 @@ class MainViewModel(
 
         val denyToDelete = if (cleanExtraDomainLists) prevDeny else emptyList()
         val allowToDelete = if (cleanExtraDomainLists) {
-            prevAllow.filter { it.id.lowercase() !in essentialAllowLower }
+            prevAllow.filter { it.id.lowercase() !in guideEssentialAllowLower }
         } else {
             emptyList()
         }
@@ -2216,109 +2233,202 @@ class MainViewModel(
                 denylist = nextDeny,
                 allowlist = nextAllow,
                 isApplyingGuidePreset = true,
+                applyProgressLabel = if (isEn()) "Preparing changes..." else "Menyiapkan perubahan...",
                 profileSnapshots = updatedSnapshots,
             )
         }
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
+            var completedOps = 0
+            var failedOps = 0
+            var lastErrorMsg: String? = null
+            var rateLimitStopped = false
+
+            suspend fun runStep(op: suspend () -> Unit): Boolean {
+                return try {
+                    executeResilientMutation(op)
+                    completedOps++
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: NextDnsException) {
+                    failedOps++
+                    lastErrorMsg = e.localizedMessage(isEn())
+                    if (e.isRateLimited || e.isUnauthorized) {
+                        rateLimitStopped = true
+                    }
+                    false
+                } catch (_: Exception) {
+                    failedOps++
+                    lastErrorMsg = if (isEn()) "Failed to apply one or more items" else "Gagal menerapkan sebagian item"
+                    false
+                }
+            }
+
+            fun setStep(labelId: String, labelEn: String) {
+                if (isCurrentSession(profileId, sessionId)) {
+                    _uiState.update { it.copy(applyProgressLabel = if (isEn()) labelEn else labelId) }
+                }
+            }
+
             try {
-                if (securityUpdates.isNotEmpty()) {
-                    repository.patchSecurity(apiKey, profileId, securityUpdates)
-                }
-                if (privacyUpdates.isNotEmpty()) {
-                    repository.patchPrivacy(apiKey, profileId, privacyUpdates)
-                }
-                if (parentalUpdates.isNotEmpty()) {
-                    repository.patchParentalControl(apiKey, profileId, parentalUpdates)
-                }
-                for (cat in categoriesToEnable) {
-                    repository.setParentalCategory(apiKey, profileId, cat, true)
-                }
-                for (cat in categoriesToDisable) {
-                    repository.setParentalCategory(apiKey, profileId, cat, false)
-                }
-                for (svc in servicesToDisable) {
-                    repository.setParentalService(apiKey, profileId, svc, false)
-                }
-                for ((key, value) in settingsUpdates) {
-                    repository.patchSettingsKey(apiKey, profileId, key, value)
-                }
-                if (targetLogLocation != null || targetLogRetention != null) {
-                    repository.patchLogMetadata(
-                        apiKey = apiKey,
-                        profileId = profileId,
-                        retention = targetLogRetention,
-                        location = targetLogLocation,
-                    )
-                }
-                for (id in blocklistsToEnable) {
-                    repository.setBlocklistEnabled(apiKey, profileId, id, true)
-                }
-                for (id in blocklistsToDisable) {
-                    repository.setBlocklistEnabled(apiKey, profileId, id, false)
-                }
-                for (nativeId in nativesToDisable) {
-                    repository.setNativeTrackerEnabled(apiKey, profileId, nativeId, false)
-                }
-                for (tld in tldsToAdd) {
-                    repository.setTldBlocked(apiKey, profileId, tld, true)
-                }
-                for (domain in allowToAdd) {
-                    repository.addDomain(apiKey, profileId, DomainListType.ALLOWLIST, domain)
-                }
-                for (domain in allowToActivate) {
-                    repository.patchDomainActive(apiKey, profileId, DomainListType.ALLOWLIST, domain, true)
-                }
-                for (rule in denyToDelete) {
-                    repository.deleteDomain(apiKey, profileId, DomainListType.DENYLIST, rule.id)
-                }
-                for (rule in allowToDelete) {
-                    repository.deleteDomain(apiKey, profileId, DomainListType.ALLOWLIST, rule.id)
+                if (securityUpdates.isNotEmpty() || tldsToAdd.isNotEmpty()) {
+                    setStep("Keamanan (1/5)", "Security (1/5)")
+                    if (securityUpdates.isNotEmpty() && !rateLimitStopped) {
+                        runStep { repository.patchSecurity(apiKey, profileId, securityUpdates) }
+                    }
+                    for (tld in tldsToAdd) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setTldBlocked(apiKey, profileId, tld, true) }
+                    }
                 }
 
-                if (!isCurrentSession(profileId, sessionId)) return@launch
-                _uiState.update { it.copy(isApplyingGuidePreset = false) }
-                markSaved(if (isEn()) "$repoName guide applied" else "Panduan $repoName diterapkan")
-                _events.tryEmit(
-                    UiEvent.ShowSnackbar(
-                        message = if (isEn()) {
-                            "$repoName ($tierLabel): $sectionParts"
-                        } else {
-                            "$repoName ($tierLabel): $sectionParts"
-                        },
-                        actionLabel = s().undo,
-                        onAction = {
-                            restoreYokoffingSnapshot(
-                                prevSec = prevSec,
-                                prevPriv = prevPriv,
-                                prevPar = prevPar,
-                                prevSet = prevSet,
-                                prevDeny = prevDeny,
-                                prevAllow = prevAllow,
-                                changedSecKeys = securityUpdates.keys,
-                                changedPrivKeys = privacyUpdates.keys,
-                                changedParKeys = parentalUpdates.keys,
-                                changedSetKeys = settingsUpdates.keys,
-                                enabledCategories = categoriesToEnable,
-                                disabledCategories = categoriesToDisable,
-                                disabledNativeIds = nativesToDisable,
-                                disabledServices = servicesToDisable,
-                                addedTlds = tldsToAdd,
-                                addedAllowDomains = allowToAdd,
-                                activatedAllowDomains = allowToActivate,
-                                deletedDenyRules = denyToDelete,
-                                deletedAllowRules = allowToDelete,
-                                prevLogLocation = if (targetLogLocation != null) prevSet.logLocation else null,
-                                prevLogRetention = if (targetLogRetention != null) prevSet.logRetention else null,
+                if (!rateLimitStopped && (privacyUpdates.isNotEmpty() || blocklistsToEnable.isNotEmpty() || blocklistsToDisable.isNotEmpty() || nativesToDisable.isNotEmpty())) {
+                    setStep("Privasi & Blocklist (2/5)", "Privacy & Blocklists (2/5)")
+                    if (privacyUpdates.isNotEmpty()) {
+                        runStep { repository.patchPrivacy(apiKey, profileId, privacyUpdates) }
+                    }
+                    for (id in blocklistsToEnable) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setBlocklistEnabled(apiKey, profileId, id, true) }
+                    }
+                    for (id in blocklistsToDisable) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setBlocklistEnabled(apiKey, profileId, id, false) }
+                    }
+                    for (nativeId in nativesToDisable) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setNativeTrackerEnabled(apiKey, profileId, nativeId, false) }
+                    }
+                }
+
+                if (!rateLimitStopped && (parentalUpdates.isNotEmpty() || categoriesToEnable.isNotEmpty() || categoriesToDisable.isNotEmpty() || servicesToDisable.isNotEmpty())) {
+                    setStep("Kontrol Orang Tua (3/5)", "Parental Control (3/5)")
+                    if (parentalUpdates.isNotEmpty()) {
+                        runStep { repository.patchParentalControl(apiKey, profileId, parentalUpdates) }
+                    }
+                    for (cat in categoriesToEnable) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setParentalCategory(apiKey, profileId, cat, true) }
+                    }
+                    for (cat in categoriesToDisable) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setParentalCategory(apiKey, profileId, cat, false) }
+                    }
+                    for (svc in servicesToDisable) {
+                        if (rateLimitStopped) break
+                        runStep { repository.setParentalService(apiKey, profileId, svc, false) }
+                    }
+                }
+
+                if (!rateLimitStopped && (settingsUpdates.isNotEmpty() || targetLogLocation != null || targetLogRetention != null)) {
+                    setStep("Setelan & Log (4/5)", "Settings & Logs (4/5)")
+                    for ((key, value) in settingsUpdates) {
+                        if (rateLimitStopped) break
+                        runStep { repository.patchSettingsKey(apiKey, profileId, key, value) }
+                    }
+                    if (!rateLimitStopped && (targetLogLocation != null || targetLogRetention != null)) {
+                        runStep {
+                            repository.patchLogMetadata(
+                                apiKey = apiKey,
+                                profileId = profileId,
+                                retention = targetLogRetention,
+                                location = targetLogLocation,
                             )
-                        },
-                    ),
-                )
+                        }
+                    }
+                }
+
+                if (!rateLimitStopped && (allowToAdd.isNotEmpty() || allowToActivate.isNotEmpty() || denyToDelete.isNotEmpty() || allowToDelete.isNotEmpty())) {
+                    setStep("Denylist & Allowlist (5/5)", "Denylist & Allowlist (5/5)")
+                    for (domain in allowToAdd) {
+                        if (rateLimitStopped) break
+                        runStep { repository.addDomain(apiKey, profileId, DomainListType.ALLOWLIST, domain) }
+                    }
+                    for (domain in allowToActivate) {
+                        if (rateLimitStopped) break
+                        runStep { repository.patchDomainActive(apiKey, profileId, DomainListType.ALLOWLIST, domain, true) }
+                    }
+                    for (rule in denyToDelete) {
+                        if (rateLimitStopped) break
+                        runStep { repository.deleteDomain(apiKey, profileId, DomainListType.DENYLIST, rule.id) }
+                    }
+                    for (rule in allowToDelete) {
+                        if (rateLimitStopped) break
+                        runStep { repository.deleteDomain(apiKey, profileId, DomainListType.ALLOWLIST, rule.id) }
+                    }
+                }
+
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+
+                if (failedOps == 0) {
+                    _uiState.update { it.copy(isApplyingGuidePreset = false, applyProgressLabel = null) }
+                    markSaved(if (isEn()) "$repoName guide applied" else "Panduan $repoName diterapkan")
+                    _events.tryEmit(
+                        UiEvent.ShowSnackbar(
+                            message = "$repoName ($tierLabel): $sectionParts",
+                            actionLabel = s().undo,
+                            onAction = {
+                                restoreYokoffingSnapshot(
+                                    prevSec = prevSec,
+                                    prevPriv = prevPriv,
+                                    prevPar = prevPar,
+                                    prevSet = prevSet,
+                                    prevDeny = prevDeny,
+                                    prevAllow = prevAllow,
+                                    changedSecKeys = securityUpdates.keys,
+                                    changedPrivKeys = privacyUpdates.keys,
+                                    changedParKeys = parentalUpdates.keys,
+                                    changedSetKeys = settingsUpdates.keys,
+                                    enabledCategories = categoriesToEnable,
+                                    disabledCategories = categoriesToDisable,
+                                    disabledNativeIds = nativesToDisable,
+                                    disabledServices = servicesToDisable,
+                                    addedTlds = tldsToAdd,
+                                    addedAllowDomains = allowToAdd,
+                                    activatedAllowDomains = allowToActivate,
+                                    deletedDenyRules = denyToDelete,
+                                    deletedAllowRules = allowToDelete,
+                                    prevLogLocation = if (targetLogLocation != null) prevSet.logLocation else null,
+                                    prevLogRetention = if (targetLogRetention != null) prevSet.logRetention else null,
+                                )
+                            },
+                        ),
+                    )
+                } else {
+                    _uiState.update { it.copy(isApplyingGuidePreset = false, applyProgressLabel = null) }
+                    markError()
+                    val summaryMsg = if (completedOps > 0) {
+                        if (isEn()) {
+                            "Partially applied ($completedOps succeeded, $failedOps failed). ${lastErrorMsg.orEmpty()}".trim()
+                        } else {
+                            "Sebagian diterapkan ($completedOps berhasil, $failedOps gagal). ${lastErrorMsg.orEmpty()}".trim()
+                        }
+                    } else {
+                        lastErrorMsg ?: if (isEn()) "Failed to apply $repoName guide" else "Gagal menerapkan panduan $repoName"
+                    }
+                    loadAllForActiveProfile()
+                    _events.tryEmit(
+                        UiEvent.ShowSnackbar(
+                            message = summaryMsg,
+                            actionLabel = s().retryAction,
+                            onAction = {
+                                applyFullYokoffingGuide(
+                                    tier = tier,
+                                    includeTlds = includeTlds,
+                                    includeEssentialAllowlist = includeEssentialAllowlist,
+                                    cleanExtraDomainLists = cleanExtraDomainLists,
+                                    cleanGuideExtras = cleanGuideExtras,
+                                )
+                            },
+                        ),
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NextDnsException) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 _uiState.update {
                     it.copy(
                         security = prevSec,
@@ -2328,6 +2438,7 @@ class MainViewModel(
                         denylist = prevDeny,
                         allowlist = prevAllow,
                         isApplyingGuidePreset = false,
+                        applyProgressLabel = null,
                     )
                 }
                 markError()
@@ -2342,7 +2453,7 @@ class MainViewModel(
                 )
                 loadAllForActiveProfile()
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 _uiState.update {
                     it.copy(
                         security = prevSec,
@@ -2352,6 +2463,7 @@ class MainViewModel(
                         denylist = prevDeny,
                         allowlist = prevAllow,
                         isApplyingGuidePreset = false,
+                        applyProgressLabel = null,
                     )
                 }
                 markError()
@@ -2388,9 +2500,12 @@ class MainViewModel(
         prevLogLocation: String?,
         prevLogRetention: Int?,
     ) {
+        if (_uiState.value.isApplyingGuidePreset) return
         val apiKey = currentApiKey ?: return
         val profileId = requireEditableProfile()?.id ?: return
         val sessionId = profileSessionId
+        debouncer.cancelAll()
+        pendingBaselines.clear()
         val currentPrivIds = _uiState.value.privacy.activeBlocklistIds
 
         val secRestore = changedSecKeys.associateWith { prevSec.valueFor(it) }
@@ -2413,7 +2528,7 @@ class MainViewModel(
         }
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
             try {
                 if (secRestore.isNotEmpty()) repository.patchSecurity(apiKey, profileId, secRestore)
                 if (privRestore.isNotEmpty()) repository.patchPrivacy(apiKey, profileId, privRestore)
@@ -2473,7 +2588,7 @@ class MainViewModel(
                     }
                 }
 
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 _uiState.update { it.copy(isApplyingGuidePreset = false) }
                 markSaved(if (isEn()) "Changes undone" else "Perubahan dibatalkan")
                 _events.tryEmit(
@@ -2488,7 +2603,7 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 _uiState.update { it.copy(isApplyingGuidePreset = false) }
                 markError()
                 _events.tryEmit(UiEvent.ShowSnackbar(s().undoFailedMessage))
@@ -2546,13 +2661,13 @@ class MainViewModel(
         setDomainListFor(type, optimistic)
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
             try {
                 repository.addDomain(apiKey, profileId, type, domain)
                 if (!active) {
                     repository.patchDomainActive(apiKey, profileId, type, domain, false)
                 }
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markSaved()
                 val label = type.localizedLabel(isEn())
                 _events.tryEmit(
@@ -2563,7 +2678,7 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NextDnsException) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 setDomainListFor(type, domainListFor(type).filterNot { it.id.equals(domain, ignoreCase = true) })
                 markError()
                 _events.tryEmit(
@@ -2573,7 +2688,7 @@ class MainViewModel(
                     ),
                 )
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 setDomainListFor(type, domainListFor(type).filterNot { it.id.equals(domain, ignoreCase = true) })
                 markError()
                 _events.tryEmit(
@@ -2631,10 +2746,10 @@ class MainViewModel(
         setDomainListFor(type, existing.filterNot { it.id == domain })
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
             try {
                 repository.deleteDomain(apiKey, profileId, type, domain)
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markSaved()
                 val label = type.localizedLabel(isEn())
                 _events.tryEmit(
@@ -2657,7 +2772,7 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 val current = domainListFor(type)
                 if (current.none { it.id == removedRule.id }) {
                     val restored = current.toMutableList().apply {
@@ -2868,10 +2983,10 @@ class MainViewModel(
         troubleshooterLoadJob?.cancel()
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
             try {
                 repository.clearLogs(apiKey, profileId)
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 _uiState.update {
                     it.copy(
                         logs = emptyList(),
@@ -2894,11 +3009,11 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NextDnsException) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markError()
                 _events.tryEmit(UiEvent.ShowSnackbar(e.localizedMessage(isEn())))
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markError()
                 _events.tryEmit(
                     UiEvent.ShowSnackbar(
@@ -2909,7 +3024,7 @@ class MainViewModel(
         }
     }
 
-    fun reloadLogs() {
+    fun reloadLogs(refreshDetailedAnalytics: Boolean = false) {
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
         val sessionId = profileSessionId
@@ -2959,7 +3074,7 @@ class MainViewModel(
                         analytics = analytics,
                     )
                 }
-                if (_uiState.value.isDetailedAnalyticsExpanded) {
+                if (refreshDetailedAnalytics && _uiState.value.isDetailedAnalyticsExpanded) {
                     loadDetailedAnalytics()
                 }
             } catch (e: CancellationException) {
@@ -3251,7 +3366,7 @@ class MainViewModel(
         val existing = readSnapshotRecordsFor(profileId)
         val now = System.currentTimeMillis()
         val entry = ProfileSnapshotRecord(
-            id = "${now}_${existing.size}",
+            id = "${now}_${System.nanoTime()}",
             timestampMillis = now,
             labelId = labelId,
             labelEn = labelEn,
@@ -3491,7 +3606,7 @@ class MainViewModel(
         }
         markSaving()
 
-        scope.launch {
+        launchProfileMutation {
             var completedOps = 0
             var failedOps = 0
             var lastErrorMsg: String? = null
@@ -3662,7 +3777,7 @@ class MainViewModel(
                     }
                 }
 
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
 
                 if (failedOps == 0) {
                     _uiState.update { it.copy(isApplyingGuidePreset = false, applyProgressLabel = null) }
@@ -3703,7 +3818,7 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 _uiState.update {
                     it.copy(
                         security = prevSec,
@@ -3813,6 +3928,7 @@ class MainViewModel(
     fun dispose() {
         debouncer.cancelAll()
         pendingBaselines.clear()
+        activeMutationJobs.clear()
         scope.cancel()
     }
 

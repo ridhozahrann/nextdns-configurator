@@ -3,6 +3,9 @@ package id.ridhozahrann.nextdns.core.util
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.Build
+import java.util.Locale
+
+private const val NEXTDNS_DOT_SUFFIX = ".dns.nextdns.io"
 
 /**
  * Snapshot of Android's system-level Private DNS (DNS-over-TLS) configuration
@@ -18,8 +21,8 @@ data class AndroidPrivateDnsStatus(
 
     val isNextDnsHostname: Boolean
         get() {
-            val host = normalizedHostname?.lowercase() ?: return false
-            return host.endsWith(".dns.nextdns.io") && host.length > ".dns.nextdns.io".length
+            val host = normalizedHostname?.lowercase(Locale.ROOT) ?: return false
+            return host.endsWith(NEXTDNS_DOT_SUFFIX) && host.length > NEXTDNS_DOT_SUFFIX.length
         }
 
     /**
@@ -30,7 +33,7 @@ data class AndroidPrivateDnsStatus(
         get() {
             if (!isNextDnsHostname) return null
             val host = normalizedHostname ?: return null
-            val prefix = host.substringBefore(".dns.nextdns.io")
+            val prefix = host.dropLast(NEXTDNS_DOT_SUFFIX.length)
             if (prefix.isBlank() || prefix.contains('.')) return null
             val candidate = if ('-' in prefix) {
                 prefix.substringAfterLast('-')
@@ -48,7 +51,7 @@ data class AndroidPrivateDnsStatus(
         get() {
             if (!isNextDnsHostname) return null
             val host = normalizedHostname ?: return null
-            val prefix = host.substringBefore(".dns.nextdns.io")
+            val prefix = host.dropLast(NEXTDNS_DOT_SUFFIX.length)
             val dashIdx = prefix.lastIndexOf('-')
             if (dashIdx <= 0) return null
             val rawLabel = prefix.substring(0, dashIdx).trim('-')

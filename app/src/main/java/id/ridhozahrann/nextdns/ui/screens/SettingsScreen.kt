@@ -71,6 +71,7 @@ import id.ridhozahrann.nextdns.core.util.buildPrivateDnsHostname
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
 import id.ridhozahrann.nextdns.data.model.RecreationWindow
+import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
@@ -488,7 +489,10 @@ fun SettingsScreen(
                     subtitle = strings.sectionProfileControlsSubtitle,
                 )
                 TonalGroup {
-                    val secActiveCount = state.security.boolToggles.values.count { it }
+                    val secActiveCount = state.security.boolToggles
+                        .filterKeys { it !in SecurityConfig.DEPRECATED_NOOP_KEYS }
+                        .values
+                        .count { it }
                     val tldCount = state.security.tlds.size
                     val secSummary = if (isEnglish) {
                         "$secActiveCount active · $tldCount TLDs blocked"

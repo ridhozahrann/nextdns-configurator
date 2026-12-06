@@ -1,0 +1,1 @@
+Native Android client for NextDNS profiles, guides, audits, and query logs.

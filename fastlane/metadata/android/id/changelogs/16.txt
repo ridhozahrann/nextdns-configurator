@@ -1,0 +1,5 @@
+• Penerapan panduan kini tahan gagal per langkah dengan progres live & tombol Coba Lagi
+• Batalkan mutasi profil yang masih berjalan saat pindah profil atau keluar akun
+• Perbarui status Android Private DNS otomatis saat kembali ke aplikasi & dukung hostname huruf besar
+• Perbaikan penjagaan nextdns.io, deduplikasi daftar domain, antrean Snackbar, dan pengurangan request Analitik
+• Tambah ikon monokrom Material You (Android 13+) & aturan dataExtractionRules (Android 12+)

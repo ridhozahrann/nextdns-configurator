@@ -195,4 +195,26 @@ class ProfileBackupManagerTest {
         assertEquals(1, summary.allowlistAdds)
         assertTrue(summary.totalChanges == 9)
     }
+
+    @Test
+    fun `parseBackupJson deduplicates duplicate domains in denylist and allowlist`() {
+        val raw = """
+            {
+              "version": 1,
+              "denylist": [
+                {"id": "ads.example.com", "active": true},
+                {"id": "Ads.Example.com", "active": false}
+              ],
+              "allowlist": [
+                {"id": "nextdns.io", "active": true},
+                {"id": "NEXTDNS.IO", "active": true}
+              ]
+            }
+        """.trimIndent()
+        val parsed = ProfileBackupManager.parseBackupJson(raw).getOrThrow()
+        assertEquals(1, parsed.config.denylist.size)
+        assertEquals("ads.example.com", parsed.config.denylist.first().id)
+        assertEquals(1, parsed.config.allowlist.size)
+        assertEquals("nextdns.io", parsed.config.allowlist.first().id)
+    }
 }

@@ -71,6 +71,7 @@ fun AuthScreen(
     appLanguage: AppLanguage = AppLanguage.SYSTEM,
     onSelectLanguage: (AppLanguage) -> Unit = {},
     onSubmitApiKey: (String) -> Unit,
+    onClearError: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -191,6 +192,7 @@ fun AuthScreen(
                             onValueChange = {
                                 apiKeyInput = it.filterNot { ch -> ch == '\n' || ch == '\r' }
                                 localValidationError = null
+                                onClearError()
                             },
                             label = { Text(strings.apiKeyLabel) },
                             placeholder = { Text(strings.apiKeyPlaceholder) },
@@ -211,6 +213,7 @@ fun AuthScreen(
                                             if (pasted.isNotEmpty()) {
                                                 apiKeyInput = pasted
                                                 localValidationError = null
+                                                onClearError()
                                             }
                                         },
                                     ) {

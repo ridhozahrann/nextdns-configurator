@@ -1,0 +1,5 @@
+• Make guide preset application resilient per step with live stage progress and partial-failure Retry
+• Cancel in-flight profile mutations when switching profiles or signing out
+• Auto-refresh Android Private DNS status on resume and support uppercase hostnames
+• Fix List cleanup keeping nextdns.io, JSON deduplication, Snackbar queue, and Analytics burst fetches
+• Add Android 13+ Material You monochrome icon & Android 12+ keystore transfer rules

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import java.time.ZoneId
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -316,8 +317,10 @@ data class ProfileFullConfig(
                 privacy = PrivacyConfig.fromJsonObject(privObj),
                 parentalControl = ParentalControlConfig.fromJsonObject(parObj),
                 settings = SettingsConfig.fromJsonObject(setObj),
-                denylist = denyArr.mapNotNull { (it as? JsonObject)?.let(DomainRule::fromJsonObject) },
-                allowlist = allowArr.mapNotNull { (it as? JsonObject)?.let(DomainRule::fromJsonObject) },
+                denylist = denyArr.mapNotNull { (it as? JsonObject)?.let(DomainRule::fromJsonObject) }
+                    .distinctBy { it.id.lowercase(Locale.ROOT) },
+                allowlist = allowArr.mapNotNull { (it as? JsonObject)?.let(DomainRule::fromJsonObject) }
+                    .distinctBy { it.id.lowercase(Locale.ROOT) },
             )
         }
     }

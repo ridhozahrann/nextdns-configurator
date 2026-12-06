@@ -259,5 +259,17 @@ class YokoffingGuideParserTest {
         assertNotNull(dynItem)
         assertTrue(dynItem!!.isNewFromGitHub)
         assertEquals("quantumShield", dynItem.resolveApiKey(setOf("quantumShield")))
+
+        // State words containing "ON" as a substring ("Optional", "None") must not misparse as ON
+        val wordBoundaryDoc = """
+            <h2>1. Security</h2>
+            | Feature | State | Why I chose this |
+            | :--- | :---: | :--- |
+            | **Some Future Optional Toggle** | Optional | User preference. |
+            | **Some Unset Future Toggle** | None | Not applicable. |
+        """.trimIndent()
+        val parsedBoundary = KhanhMarkdownParser.parse(wordBoundaryDoc)
+        assertTrue(parsedBoundary.toggles.none { it.heading.contains("Optional Toggle") })
+        assertTrue(parsedBoundary.toggles.none { it.heading.contains("Unset Future Toggle") })
     }
 }

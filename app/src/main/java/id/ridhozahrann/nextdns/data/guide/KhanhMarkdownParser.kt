@@ -315,6 +315,8 @@ object KhanhMarkdownParser {
     private val markdownSeparatorCellRegex = Regex("^:?-{2,}:?$")
     private val whitespaceRegex = Regex("\\s+")
     private val trailingNewBadgeRegex = Regex("\\b(?:NEW|EARLY ACCESS|BETA)\\b", RegexOption.IGNORE_CASE)
+    private val onWordRegex = Regex("\\bON\\b")
+    private val offWordRegex = Regex("\\bOFF\\b")
 
     fun parse(
         markdown: String,
@@ -756,8 +758,8 @@ object KhanhMarkdownParser {
         val upper = stateCell.uppercase(Locale.ROOT)
         return when {
             "SPLIT" in upper || "🟡" in stateCell -> null
-            upper.contains("ON") || "🟢" in stateCell -> true
-            upper.contains("OFF") || "⚪" in stateCell -> false
+            onWordRegex.containsMatchIn(upper) || "🟢" in stateCell -> true
+            offWordRegex.containsMatchIn(upper) || "⚪" in stateCell -> false
             else -> null
         }
     }

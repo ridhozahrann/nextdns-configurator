@@ -1,0 +1,11 @@
+NextDNS Configurator is a calm, safe-by-default native Android client for managing your NextDNS cloud profiles via the official NextDNS REST API — without background VPN overhead.
+
+Key Features:
+• Health & Live DNS Check (test.nextdns.io): Verify your phone is actively routing DNS through your selected profile, inspect Android system Private DNS mismatches, and copy your DoT/DoH hostname in one tap.
+• Profile Health Audit (0–100): Detects missing core security, daily-app breakage risks (WhatsApp, push notifications, banking), overlapping blocklists, and Denylist/Allowlist conflicts with 1-tap fixes.
+• Community Reference Presets: Switch between Yokoffing (NextDNS-Config) and khanh0209q (NextDNS-Config-Set-And-Forget) guides, preview item-by-item diffs, apply safely with per-step progress, and undo anytime.
+• Instant Troubleshooter: Inspect recently blocked domains and allow them in one tap.
+• Detailed Analytics & Query Logs: Track your 300K free-tier monthly quota, encrypted DNS %, DNSSEC %, protocols, top blocking reasons, and devices with fast filtering.
+• Anti-Overthinking Denylist & Allowlist: Real-time safety warnings before blocking daily essentials or allowing shared ad-network domains, plus non-destructive pause switches.
+• Multi-Profile & Backup/Restore: Full profile CRUD, Owner/Editor/Viewer role awareness, JSON export/import with diff preview, and automatic local rollback snapshots.
+• Privacy-First & Minimal Footprint: Encrypted X-Api-Key storage in hardware-backed Android Keystore (AES-256-GCM), HTTPS-only, bilingual (English & Bahasa Indonesia), Material You Dynamic Color & themed icon.

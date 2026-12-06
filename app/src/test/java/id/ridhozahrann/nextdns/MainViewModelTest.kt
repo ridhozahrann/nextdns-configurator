@@ -1379,6 +1379,199 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `switching profile cancels in-flight profile mutation jobs for previous profile`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(
+                NextDnsProfile(id = "prof1", name = "Rumah"),
+                NextDnsProfile(id = "prof2", name = "Kantor"),
+            )
+            tldDelayMs = 200L
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+
+        advanceUntilIdle()
+        vm.applyTldPack(listOf("autos", "best", "zip"), blockAll = true)
+        advanceTimeBy(100L) // before first 200ms TLD finishes
+        assertEquals(0, repo.tldUpdates.size)
+
+        vm.selectProfile(NextDnsProfile(id = "prof2", name = "Kantor"))
+        advanceUntilIdle()
+
+        assertEquals("prof2", vm.uiState.value.activeProfile?.id)
+        assertTrue(repo.tldUpdates.isEmpty())
+        vm.dispose()
+    }
+
+    @Test
+    fun `log filters do not trigger redundant detailed analytics fetches`() = runTest {
+        val repo = FakeRepository()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.toggleDetailedAnalyticsExpanded()
+        advanceUntilIdle()
+        assertEquals(1, repo.detailedAnalyticsCalls.size)
+
+        vm.updateLogSearchQuery("example.com")
+        advanceTimeBy(150L)
+        advanceUntilIdle()
+        vm.setLogStatusFilter(id.ridhozahrann.nextdns.data.model.LogStatusFilter.BLOCKED)
+        advanceUntilIdle()
+        assertEquals(1, repo.detailedAnalyticsCalls.size)
+
+        vm.setLogDeviceFilter("dev1", "Pixel 9")
+        advanceUntilIdle()
+        assertEquals(2, repo.detailedAnalyticsCalls.size)
+
+        vm.reloadLogs(refreshDetailedAnalytics = true)
+        advanceUntilIdle()
+        assertEquals(3, repo.detailedAnalyticsCalls.size)
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `applyFullYokoffingGuide list cleanup keeps essential nextdns io even if allowlist addition disabled`() = runTest {
+        val repo = FakeRepository().apply {
+            initialAllowlist = listOf(
+                DomainRule("nextdns.io", active = true),
+                DomainRule("custom-extra.example", active = true),
+            )
+            initialDenylist = listOf(
+                DomainRule("blocked-extra.example", active = true),
+            )
+        }
+        val guide = id.ridhozahrann.nextdns.data.guide.YokoffingMarkdownParser.parse(
+            """
+            # Allowlist
+            ### NextDNS
+            	nextdns.io
+            """.trimIndent(),
+        )
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            guideRepository = id.ridhozahrann.nextdns.data.guide.StaticYokoffingGuideRepository(guide),
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.applyFullYokoffingGuide(
+            tier = YokoffingTier.SET_AND_FORGET,
+            includeTlds = false,
+            includeEssentialAllowlist = false,
+            cleanExtraDomainLists = true,
+        )
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.allowlist.any { it.id == "nextdns.io" })
+        assertFalse(repo.deletedDomains.contains(DomainListType.ALLOWLIST to "nextdns.io"))
+        assertTrue(repo.deletedDomains.contains(DomainListType.ALLOWLIST to "custom-extra.example"))
+        assertTrue(repo.deletedDomains.contains(DomainListType.DENYLIST to "blocked-extra.example"))
+        vm.dispose()
+    }
+
+    @Test
+    fun `clearAuthError resets authError state`() = runTest {
+        val repo = object : FakeRepository() {
+            override suspend fun getProfiles(apiKey: String): List<NextDnsProfile> {
+                throw NextDnsException(statusCode = 401, userMessage = "Invalid API key")
+            }
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore(),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.loginWithApiKey("bad-key-1234567890")
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.authError != null)
+
+        vm.clearAuthError()
+        assertNull(vm.uiState.value.authError)
+        vm.dispose()
+    }
+
+    @Test
+    fun `applyFullYokoffingGuide handles partial step failure with retry snackbar and completes remaining items on retry`() = runTest {
+        var failSecondTld = true
+        val repo = object : FakeRepository() {
+            override suspend fun setTldBlocked(apiKey: String, profileId: String, tld: String, blocked: Boolean) {
+                if (tld == "best" && failSecondTld) {
+                    throw NextDnsException(statusCode = 500, userMessage = "Temporary server error")
+                }
+                super.setTldBlocked(apiKey, profileId, tld, blocked)
+                if (blocked) {
+                    // Simulate FakeRepository's server state having accepted "autos"
+                }
+            }
+        }
+        val guide = id.ridhozahrann.nextdns.data.guide.YokoffingMarkdownParser.parse(
+            """
+            # Security
+            ## Top-Level Domains (TLDs)
+            ```
+            .autos
+            .best
+            ```
+            """.trimIndent(),
+        )
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            guideRepository = id.ridhozahrann.nextdns.data.guide.StaticYokoffingGuideRepository(guide),
+            dispatcher = testDispatcher,
+        )
+        val events = mutableListOf<UiEvent>()
+        val job = launch { vm.events.collect { events.add(it) } }
+        advanceUntilIdle()
+
+        vm.applyFullYokoffingGuide(
+            tier = YokoffingTier.SET_AND_FORGET,
+            includeTlds = true,
+            includeEssentialAllowlist = false,
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf("autos" to true), repo.tldUpdates)
+        assertFalse(vm.uiState.value.isApplyingGuidePreset)
+        assertNull(vm.uiState.value.applyProgressLabel)
+        val retryEvent = events.filterIsInstance<UiEvent.ShowSnackbar>().lastOrNull { it.onAction != null }
+        assertTrue(retryEvent != null)
+
+        // Clear failure and retry — remaining TLD ("best") succeeds cleanly
+        failSecondTld = false
+        retryEvent!!.onAction!!.invoke()
+        advanceUntilIdle()
+        assertTrue(repo.tldUpdates.any { it == ("best" to true) })
+
+        job.cancel()
+        vm.dispose()
+    }
+
     private open class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var initialPrivacy = PrivacyConfig.EMPTY

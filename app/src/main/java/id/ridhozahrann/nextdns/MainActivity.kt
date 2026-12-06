@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
                                     appLanguage = state.appLanguage,
                                     onSelectLanguage = viewModel::setAppLanguage,
                                     onSubmitApiKey = viewModel::loginWithApiKey,
+                                    onClearError = viewModel::clearAuthError,
                                 )
                             }
 
@@ -122,5 +123,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshAndroidPrivateDns()
     }
 }

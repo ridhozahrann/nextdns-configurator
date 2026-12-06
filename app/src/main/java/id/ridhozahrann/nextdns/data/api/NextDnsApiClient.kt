@@ -427,7 +427,7 @@ class NextDnsApiClient(
         val data = root["data"] as? JsonArray ?: return emptyList()
         return data.mapNotNull { item ->
             (item as? JsonObject)?.let(DomainRule::fromJsonObject)
-        }
+        }.distinctBy { it.id.lowercase(Locale.ROOT) }
     }
 
     override suspend fun addDomain(

@@ -32,6 +32,16 @@ class AndroidPrivateDnsStatusTest {
         assertEquals("Pixel 9 Pro", withDevice.extractedDeviceLabel)
         assertTrue(withDevice.matchesProfile("abc123"))
         assertTrue(withDevice.isDifferentNextDnsProfile("xyz789"))
+
+        val uppercase = AndroidPrivateDnsStatus(
+            isSupported = true,
+            isPrivateDnsActive = true,
+            serverHostname = "Pixel--9-Abc123.DNS.NextDNS.io",
+        )
+        assertTrue(uppercase.isNextDnsHostname)
+        assertEquals("Abc123", uppercase.extractedProfileId)
+        assertEquals("Pixel 9", uppercase.extractedDeviceLabel)
+        assertTrue(uppercase.matchesProfile("abc123"))
     }
 
     @Test

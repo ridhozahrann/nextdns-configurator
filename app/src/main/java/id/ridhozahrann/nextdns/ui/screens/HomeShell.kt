@@ -63,6 +63,7 @@ import id.ridhozahrann.nextdns.ui.components.SyncStatusBanner
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.state.MainViewModel
 import id.ridhozahrann.nextdns.ui.state.UiEvent
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 private enum class HomeTab(val icon: ImageVector) {
@@ -87,7 +88,7 @@ fun HomeShell(
     var showProfileSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
-        viewModel.events.collect { event ->
+        viewModel.events.collectLatest { event ->
             when (event) {
                 is UiEvent.ShowSnackbar -> {
                     snackbarHostState.currentSnackbarData?.dismiss()
@@ -332,7 +333,7 @@ fun HomeShell(
                             state = state,
                             onSearchChange = viewModel::updateLogSearchQuery,
                             onSelectStatus = viewModel::setLogStatusFilter,
-                            onRefresh = viewModel::reloadLogs,
+                            onRefresh = { viewModel.reloadLogs(refreshDetailedAnalytics = true) },
                             onLoadMore = viewModel::loadMoreLogs,
                             onQuickAddDomain = { listType, domain ->
                                 if (listType == DomainListType.ALLOWLIST) {
