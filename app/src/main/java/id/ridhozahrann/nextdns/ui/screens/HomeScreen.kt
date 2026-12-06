@@ -2,7 +2,16 @@ package id.ridhozahrann.nextdns.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -50,6 +60,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,13 +83,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
@@ -314,9 +330,15 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     item {
+                        val expectsNrdOn = evaluation.evaluatedToggles
+                            .firstOrNull { it.resolvedKey == "nrd" || it.item.apiKey == "nrd" }
+                            ?.targetValue
+                            ?: (state.selectedGuideRepo == GuideReferenceRepo.YOKOFFING &&
+                                (selectedTier == YokoffingTier.RECOMMENDED || selectedTier == YokoffingTier.STRICT))
                         QuietStatusSection(
                             state = state,
                             selectedTier = selectedTier,
+                            expectsNrdOn = expectsNrdOn,
                             totalDiffCount = evaluation.totalDiffCount,
                             healthReport = healthReport,
                             strings = strings,
@@ -372,6 +394,7 @@ fun HomeScreen(
     if (showApplyDialog) {
         ApplyYokoffingDialog(
             repo = state.selectedGuideRepo,
+            guide = state.yokoffingGuide,
             tier = selectedTier,
             evaluation = evaluation,
             recommendedTldCount = state.yokoffingGuide.recommendedTlds.size,
@@ -510,6 +533,7 @@ private fun HomeErrorState(
 private fun QuietStatusSection(
     state: AppUiState,
     selectedTier: YokoffingTier,
+    expectsNrdOn: Boolean,
     totalDiffCount: Int,
     healthReport: ProfileHealthReport,
     strings: AppStrings,
@@ -530,8 +554,6 @@ private fun QuietStatusSection(
         MaterialTheme.colorScheme.tertiary
     }
 
-    val expectsNrdOn = state.selectedGuideRepo == GuideReferenceRepo.YOKOFFING &&
-        (selectedTier == YokoffingTier.RECOMMENDED || selectedTier == YokoffingTier.STRICT)
     val breakageWarnings = remember(
         state.security,
         state.privacy,
@@ -565,12 +587,20 @@ private fun QuietStatusSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = if (isAligned) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
-                contentDescription = if (isAligned) strings.statusProtected else strings.statusCustom,
-                tint = statusColor,
-                modifier = Modifier.size(20.dp),
-            )
+            Surface(
+                shape = CircleShape,
+                color = statusColor.copy(alpha = 0.14f),
+                modifier = Modifier.size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isAligned) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
+                        contentDescription = if (isAligned) strings.statusProtected else strings.statusCustom,
+                        tint = statusColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -587,24 +617,28 @@ private fun QuietStatusSection(
                 )
             }
 
-            Column(
-                horizontalAlignment = Alignment.End,
-                modifier = Modifier
-                    .clickable { onOpenLogs(state.analytics.blockedQueries > 0) }
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            Surface(
+                onClick = { onOpenLogs(state.analytics.blockedQueries > 0) },
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
             ) {
-                Text(
-                    text = "${numberFmt.format(state.analytics.totalQueries)} ${strings.queriesLabel}",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = "${numberFmt.format(state.analytics.blockedQueries)} ${strings.blockedLabel}",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = "${numberFmt.format(state.analytics.totalQueries)} ${strings.queriesLabel}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = "${numberFmt.format(state.analytics.blockedQueries)} ${strings.blockedLabel}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
@@ -615,7 +649,7 @@ private fun QuietStatusSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = !appsSafe, onClick = onOpenHealthCheck)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -632,6 +666,7 @@ private fun QuietStatusSection(
                     "${strings.dailyAppsCheckWarningPrefix}: ${breakageWarnings.joinToString(", ")}"
                 },
                 style = MaterialTheme.typography.bodySmall,
+                lineHeight = 18.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
@@ -651,7 +686,7 @@ private fun QuietStatusSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onOpenHealthCheck)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -714,6 +749,14 @@ private fun ProtectionLevelSection(
     val repos = GuideReferenceRepo.entries
     val tiers = YokoffingTier.entries
     var repoMenuExpanded by remember { mutableStateOf(false) }
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (repoMenuExpanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "repoArrowRotation",
+    )
+    val presetSummary = remember(state.yokoffingGuide, selectedTier, isEnglish) {
+        state.yokoffingGuide.presetSummaryFor(selectedTier, isEnglish)
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -735,12 +778,12 @@ private fun ProtectionLevelSection(
 
             Box {
                 Surface(
+                    onClick = { repoMenuExpanded = true },
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.clickable { repoMenuExpanded = true },
                 ) {
                     Row(
-                        modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
@@ -756,7 +799,9 @@ private fun ProtectionLevelSection(
                             imageVector = Icons.Rounded.ArrowDropDown,
                             contentDescription = strings.guideReferenceLabel,
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier
+                                .size(16.dp)
+                                .rotate(arrowRotation),
                         )
                     }
                 }
@@ -807,6 +852,7 @@ private fun ProtectionLevelSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -832,13 +878,33 @@ private fun ProtectionLevelSection(
                     }
                 }
 
-                Text(
-                    text = selectedTier.localizedSubtitle(isEnglish, selectedRepo),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                AnimatedContent(
+                    targetState = presetSummary,
+                    transitionSpec = {
+                        fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(120))
+                    },
+                    label = "presetSummaryTransition",
+                ) { summary ->
+                    Text(
+                        text = buildAnnotatedString {
+                            if (summary.techHighlights.isNotBlank()) {
+                                withStyle(
+                                    SpanStyle(
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                ) {
+                                    append(summary.techHighlights)
+                                }
+                                append(" · ")
+                            }
+                            append(summary.roleSummary)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
                 val syncWarning = state.guideSyncWarning
                 if (!syncWarning.isNullOrBlank()) {
@@ -962,7 +1028,7 @@ private fun ProtectionLevelSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onOpenDetails)
-                    .padding(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp),
+                    .padding(start = 16.dp, end = 12.dp, top = 13.dp, bottom = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -973,13 +1039,37 @@ private fun ProtectionLevelSection(
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = "${strings.reviewGuideDetails} (${evaluation.matchedToggleCount}/${evaluation.actionableToggleCount})",
+                    text = strings.reviewGuideDetails,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val allTogglesMatched = evaluation.actionableToggleCount > 0 &&
+                    evaluation.matchedToggleCount == evaluation.actionableToggleCount
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (allTogglesMatched) {
+                        semantic.success.copy(alpha = 0.12f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                ) {
+                    Text(
+                        text = "${evaluation.matchedToggleCount}/${evaluation.actionableToggleCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (allTogglesMatched) {
+                            semantic.success
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        maxLines = 1,
+                    )
+                }
                 if (state.profileSnapshots.isNotEmpty()) {
                     IconButton(
                         onClick = onOpenRollback,
@@ -1021,11 +1111,20 @@ private fun TroubleshooterEntryCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.HealthAndSafety,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.10f),
+                modifier = Modifier.size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.HealthAndSafety,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1039,6 +1138,7 @@ private fun TroubleshooterEntryCard(
                 Text(
                     text = strings.troubleshooterSubtitle,
                     style = MaterialTheme.typography.bodySmall,
+                    lineHeight = 18.sp,
                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
                 )
             }
@@ -1054,6 +1154,7 @@ private fun TroubleshooterEntryCard(
 @Composable
 private fun ApplyYokoffingDialog(
     repo: GuideReferenceRepo,
+    guide: YokoffingGuideData,
     tier: YokoffingTier,
     evaluation: GuideEvaluationSummary,
     recommendedTldCount: Int,
@@ -1228,9 +1329,26 @@ private fun ApplyYokoffingDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val presetSummary = remember(guide, tier, isEnglish) {
+                    guide.presetSummaryFor(tier, isEnglish)
+                }
                 Text(
-                    text = tier.localizedSubtitle(isEnglish, repo),
+                    text = buildAnnotatedString {
+                        if (presetSummary.techHighlights.isNotBlank()) {
+                            withStyle(
+                                SpanStyle(
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                ),
+                            ) {
+                                append(presetSummary.techHighlights)
+                            }
+                            append(" · ")
+                        }
+                        append(presetSummary.roleSummary)
+                    },
                     style = MaterialTheme.typography.bodySmall,
+                    lineHeight = 18.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
@@ -1812,7 +1930,7 @@ private fun GuideDetailsSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    IconButton(onClick = onSyncGuide, enabled = !state.isSyncingGuide) {
+                    FilledTonalIconButton(onClick = onSyncGuide, enabled = !state.isSyncingGuide) {
                         if (state.isSyncingGuide) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
@@ -1852,6 +1970,33 @@ private fun GuideDetailsSheet(
             }
 
             if (filter != GuideDetailsFilter.LISTS) {
+                if (filter == GuideDetailsFilter.DIFFERS && filteredToggles.isEmpty()) {
+                    item {
+                        val semantic = NextDnsThemeTokens.semantic
+                        TonalGroup {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = semantic.success,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    text = strings.profileAlreadyMatches,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
                 itemsIndexed(
                     items = filteredToggles,
                     key = { _, item -> item.item.id },
