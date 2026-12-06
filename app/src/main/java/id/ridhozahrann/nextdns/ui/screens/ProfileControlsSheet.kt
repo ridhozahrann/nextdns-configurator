@@ -65,6 +65,7 @@ import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
 import id.ridhozahrann.nextdns.core.util.validateDomain
+import id.ridhozahrann.nextdns.data.guide.RegionalBlocklistRegistry
 import id.ridhozahrann.nextdns.data.model.FeatureMetadata
 import id.ridhozahrann.nextdns.data.model.RecreationWindow
 import id.ridhozahrann.nextdns.ui.components.BetaBadge
@@ -73,6 +74,7 @@ import id.ridhozahrann.nextdns.ui.components.DynamicFallbackSection
 import id.ridhozahrann.nextdns.ui.components.FeatureToggleCard
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.GroupedListRow
+import id.ridhozahrann.nextdns.ui.components.RegionalBlocklistSection
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
@@ -155,6 +157,7 @@ fun ProfileControlsSheet(
     events: SharedFlow<UiEvent>? = null,
     onUpdateRecreationTimezone: (String) -> Unit = {},
     onApplyRecreationPresets: (Map<String, RecreationWindow>) -> Unit = {},
+    onSelectRegionalBlocklistCode: (String?) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
@@ -468,6 +471,90 @@ fun ProfileControlsSheet(
                             }
                             Spacer(modifier = Modifier.height(16.dp))
                         }
+                    }
+
+                    item {
+                        val resolvedRegional = RegionalBlocklistRegistry.resolve(
+                            overrideCode = state.regionalBlocklistCode,
+                            preferIndonesianFallback = !isEnglish,
+                        )
+                        val catalogBlocklistIds = remember(state.catalog.blocklists) {
+                            state.catalog.blocklists.map { it.id }.toSet()
+                        }
+                        val displayedRegionalIds = remember(resolvedRegional) {
+                            resolvedRegional.preset?.blocklists?.map { it.id }?.toSet().orEmpty()
+                        }
+                        val otherActiveRegional = remember(
+                            state.privacy.activeBlocklistIds,
+                            displayedRegionalIds,
+                            catalogBlocklistIds,
+                        ) {
+                            state.privacy.activeBlocklistIds
+                                .filter { id -> id !in displayedRegionalIds && id !in catalogBlocklistIds }
+                                .mapNotNull { id -> RegionalBlocklistRegistry.findEntryByBlocklistId(id) }
+                        }
+
+                        SectionHeader(
+                            title = strings.regionalSectionTitle,
+                            subtitle = strings.regionalSectionSubtitle,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TonalGroup {
+                            RegionalBlocklistSection(
+                                regionalOverrideCode = state.regionalBlocklistCode,
+                                activeBlocklistIds = state.privacy.activeBlocklistIds,
+                                guideNote = null,
+                                canEdit = canEdit,
+                                strings = strings,
+                                onSelectRegionCode = onSelectRegionalBlocklistCode,
+                                onToggleBlocklist = onToggleBlocklist,
+                                showHeaderLabel = false,
+                            )
+                            if (otherActiveRegional.isNotEmpty()) {
+                                GroupDivider()
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = strings.regionalOtherActiveHeader,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    otherActiveRegional.forEach { entry ->
+                                        val title = entry.localizedName(isEnglish)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = title,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                                Text(
+                                                    text = entry.localizedSubtitle(isEnglish),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            Switch(
+                                                checked = entry.id in state.privacy.activeBlocklistIds,
+                                                enabled = canEdit,
+                                                onCheckedChange = { next ->
+                                                    onToggleBlocklist(entry.id, next, title)
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
                     }
 
                     val natives = state.catalog.natives

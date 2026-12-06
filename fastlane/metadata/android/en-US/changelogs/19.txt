@@ -1,0 +1,5 @@
+v1.8.1:
+- 3s scrollbar hold with clean fade-out (no glow or accidental card ripples) and draggable Home scrollbar
+- Full Indonesian khanh0209q explanations; Cache Boost ON by default on Phone & Laptop
+- Privacy-first regional ad filters (20 regions) via device region/timezone or manual pick — zero GPS or IP tracking
+- Balanced feature catalog descriptions and revealed GA threat protections

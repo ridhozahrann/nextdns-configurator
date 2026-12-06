@@ -163,6 +163,7 @@ data class AppUiState(
     val isTestingDnsConnection: Boolean = false,
     val dnsConnectionError: String? = null,
     val updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
+    val regionalBlocklistCode: String? = null,
 )
 
 class MainViewModel(
@@ -209,6 +210,7 @@ class MainViewModel(
             selectedGuideRepo = initialGuideRepo,
             yokoffingGuide = guideRepository.loadInitialGuide(initialGuideRepo),
             selectedYokoffingTier = YokoffingTier.fromId(prefsStore.selectedYokoffingTierId),
+            regionalBlocklistCode = prefsStore.regionalBlocklistCode,
         ),
     )
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -683,6 +685,12 @@ class MainViewModel(
     fun setAppLanguage(language: AppLanguage) {
         prefsStore.appLanguage = language
         _uiState.update { it.copy(appLanguage = language) }
+    }
+
+    fun setRegionalBlocklistCode(code: String?) {
+        val cleaned = code?.trim()?.takeIf { it.isNotEmpty() }
+        prefsStore.regionalBlocklistCode = cleaned
+        _uiState.update { it.copy(regionalBlocklistCode = cleaned) }
     }
 
     fun checkForAppUpdates(currentVersion: String = BuildConfig.VERSION_NAME) {

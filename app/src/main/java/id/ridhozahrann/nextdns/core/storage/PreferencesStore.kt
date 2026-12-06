@@ -48,6 +48,9 @@ interface PreferencesStore {
     var yokoffingGuideSyncedAtMillis: Long?
     var khanhGuideEtag: String?
     var khanhGuideSyncedAtMillis: Long?
+    var regionalBlocklistCode: String?
+        get() = null
+        set(_) {}
     fun readProfileSnapshotsJson(profileId: String): String? = null
     fun writeProfileSnapshotsJson(profileId: String, json: String?) {}
 }
@@ -154,6 +157,16 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
             }
         }
 
+    override var regionalBlocklistCode: String?
+        get() = prefs.getString("regional_blocklist_code", null)
+        set(value) {
+            if (value.isNullOrBlank()) {
+                prefs.edit().remove("regional_blocklist_code").apply()
+            } else {
+                prefs.edit().putString("regional_blocklist_code", value.trim()).apply()
+            }
+        }
+
     override fun readProfileSnapshotsJson(profileId: String): String? =
         prefs.getString("profile_snapshots_$profileId", null)
 
@@ -180,6 +193,7 @@ class InMemoryPreferencesStore(
     override var yokoffingGuideSyncedAtMillis: Long? = null,
     override var khanhGuideEtag: String? = null,
     override var khanhGuideSyncedAtMillis: Long? = null,
+    override var regionalBlocklistCode: String? = null,
 ) : PreferencesStore {
     private val snapshotsByProfile = mutableMapOf<String, String>()
 

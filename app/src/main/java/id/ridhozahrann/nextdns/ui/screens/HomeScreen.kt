@@ -93,6 +93,7 @@ import id.ridhozahrann.nextdns.data.model.ProfileHealthReport
 import id.ridhozahrann.nextdns.ui.components.DomainPackRow
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.HealthCheckSheet
+import id.ridhozahrann.nextdns.ui.components.RegionalBlocklistSection
 import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
@@ -189,6 +190,7 @@ fun HomeScreen(
     onRestoreSnapshot: (snapshotId: String, onDone: () -> Unit) -> Unit = { _, _ -> },
     onDeleteSnapshot: (snapshotId: String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    onSelectRegionalBlocklistCode: (String?) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -302,7 +304,7 @@ fun HomeScreen(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalLazyScrollbar(listState),
+                        .verticalLazyScrollbar(listState, draggable = true),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
@@ -420,6 +422,7 @@ fun HomeScreen(
             onToggleSinglePackDomain = onToggleSinglePackDomain,
             onCopyDomain = onCopyDomain,
             onSyncGuide = onSyncGuide,
+            onSelectRegionalBlocklistCode = onSelectRegionalBlocklistCode,
             onDismiss = { showGuideDetailsSheet = false },
         )
     }
@@ -522,15 +525,18 @@ private fun QuietStatusSection(
         MaterialTheme.colorScheme.tertiary
     }
 
+    val expectsNrdOn = state.selectedGuideRepo == GuideReferenceRepo.YOKOFFING &&
+        (selectedTier == YokoffingTier.RECOMMENDED || selectedTier == YokoffingTier.STRICT)
     val breakageWarnings = remember(
         state.security,
         state.privacy,
         state.settings,
         state.parentalControl,
+        expectsNrdOn,
         strings,
     ) {
         buildList {
-            if (state.security.valueFor("nrd")) add(strings.warningNrdLabel)
+            if (state.security.valueFor("nrd") && !expectsNrdOn) add(strings.warningNrdLabel)
             if (state.privacy.valueFor("disguisedTrackers")) add(strings.warningDisguisedTrackersLabel)
             if (state.settings.valueFor("blockPage.enabled")) add(strings.warningBlockPageLabel)
             if (state.parentalControl.valueFor("blockBypass")) add(strings.warningBlockBypassLabel)
@@ -1717,6 +1723,7 @@ private fun GuideDetailsSheet(
     onToggleSinglePackDomain: (DomainListType, String, Boolean) -> Unit,
     onCopyDomain: (String) -> Unit,
     onSyncGuide: () -> Unit,
+    onSelectRegionalBlocklistCode: (String?) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
@@ -1953,77 +1960,16 @@ private fun GuideDetailsSheet(
                             }
                         }
 
-                        val isIdLocale = !isEnglish || Locale.getDefault().country.equals("ID", ignoreCase = true)
-                        val isAbpIndoActive = "abpindo" in state.privacy.activeBlocklistIds
-                        val suggestedRegionalId = evaluation.blocklistPlan.suggestedRegionalBlocklistId
-                            ?: if (state.selectedGuideRepo == GuideReferenceRepo.YOKOFFING && (isIdLocale || isAbpIndoActive)) {
-                                "abpindo"
-                            } else {
-                                null
-                            }
-                        val regionalNote = evaluation.blocklistPlan.localizedRegionalNote(isEnglish)
-                            ?: if (suggestedRegionalId == "abpindo") strings.regionalYokoffingNote else null
-                        if (!regionalNote.isNullOrBlank() || !suggestedRegionalId.isNullOrBlank()) {
-                            GroupDivider()
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                if (!regionalNote.isNullOrBlank()) {
-                                    Text(
-                                        text = strings.regionalBlocklistNoteHeader,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        text = regionalNote,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                if (suggestedRegionalId == "abpindo") {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = strings.regionalAbpindoTitle,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = FontWeight.Medium,
-                                                )
-                                                Text(
-                                                    text = strings.regionalAbpindoSubtitle,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                            Switch(
-                                                checked = isAbpIndoActive,
-                                                enabled = canEdit,
-                                                onCheckedChange = { next ->
-                                                    onToggleBlocklist(
-                                                        "abpindo",
-                                                        next,
-                                                        strings.regionalAbpindoTitle,
-                                                    )
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        GroupDivider()
+                        RegionalBlocklistSection(
+                            regionalOverrideCode = state.regionalBlocklistCode,
+                            activeBlocklistIds = state.privacy.activeBlocklistIds,
+                            guideNote = evaluation.blocklistPlan.localizedRegionalNote(isEnglish),
+                            canEdit = canEdit,
+                            strings = strings,
+                            onSelectRegionCode = onSelectRegionalBlocklistCode,
+                            onToggleBlocklist = onToggleBlocklist,
+                        )
                     }
                 }
 

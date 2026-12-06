@@ -348,6 +348,7 @@ fun HomeShell(
                             },
                             onDeleteSnapshot = viewModel::deleteSnapshot,
                             listState = homeListState,
+                            onSelectRegionalBlocklistCode = viewModel::setRegionalBlocklistCode,
                         )
 
                         HomeTab.LOGS -> LogsScreen(
@@ -445,6 +446,7 @@ fun HomeShell(
                             onUpdateRecreationTimezone = viewModel::updateRecreationTimezone,
                             onApplyRecreationPresets = viewModel::applyRecreationScheduleMap,
                             onCheckForUpdates = { viewModel.checkForAppUpdates() },
+                            onSelectRegionalBlocklistCode = viewModel::setRegionalBlocklistCode,
                         )
                     }
                 }

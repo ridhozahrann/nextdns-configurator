@@ -426,6 +426,18 @@ interface AppStrings {
     val updateAvailableTitleFormat: String // %s = version
     val downloadUpdateAction: String
     val updateSha256Label: String
+    val regionalSelectorAuto: String
+    val regionalSelectorGlobal: String
+    val regionalSelectorButtonPrefix: String
+    val regionalGlobalEnoughNote: String
+    val regionalYokoffingCountryFormat: String // %s = country/region name
+    val regionalPrivacyAutoLocaleFormat: String // %s = country code
+    val regionalPrivacyAutoTimezoneFormat: String // %s = timezone id
+    val regionalPrivacyAutoGlobal: String
+    val regionalPrivacyManual: String
+    val regionalSectionTitle: String
+    val regionalSectionSubtitle: String
+    val regionalOtherActiveHeader: String
 
     companion object {
         val En: AppStrings = object : AppStrings {
@@ -829,6 +841,18 @@ interface AppStrings {
             override val updateAvailableTitleFormat = "Update available: %s"
             override val downloadUpdateAction = "Download APK / Open Release"
             override val updateSha256Label = "Official APK SHA-256"
+            override val regionalSelectorAuto = "Auto (Device)"
+            override val regionalSelectorGlobal = "Global (None)"
+            override val regionalSelectorButtonPrefix = "Region"
+            override val regionalGlobalEnoughNote = "HaGeZi + OISD already covers international sites well. Pick a region above if you browse local non-English sites."
+            override val regionalYokoffingCountryFormat = "Optional regional supplement if local %s ads or pop-ups slip past HaGeZi + OISD."
+            override val regionalPrivacyAutoLocaleFormat = "Local only — read from device region setting (%s). No GPS, location permission, or IP tracking."
+            override val regionalPrivacyAutoTimezoneFormat = "Local only — read from device clock timezone (%s). No GPS, location permission, or IP tracking."
+            override val regionalPrivacyAutoGlobal = "Local only — read from device region/timezone setting. No GPS, location permission, or IP tracking."
+            override val regionalPrivacyManual = "Saved locally on your device — no GPS, location permission, or IP tracking."
+            override val regionalSectionTitle = "Regional Ad Filters"
+            override val regionalSectionSubtitle = "Optional local lists (no GPS or IP tracking)"
+            override val regionalOtherActiveHeader = "Other active regional lists"
         }
 
         val Id: AppStrings = object : AppStrings {
@@ -1232,6 +1256,18 @@ interface AppStrings {
             override val updateAvailableTitleFormat = "Pembaruan tersedia: %s"
             override val downloadUpdateAction = "Unduh APK / Buka Rilis"
             override val updateSha256Label = "SHA-256 APK resmi"
+            override val regionalSelectorAuto = "Otomatis (Perangkat)"
+            override val regionalSelectorGlobal = "Global (Tanpa regional)"
+            override val regionalSelectorButtonPrefix = "Wilayah"
+            override val regionalGlobalEnoughNote = "HaGeZi + OISD sudah mencukupi untuk situs global. Pilih wilayah di atas jika Anda sering mengakses situs lokal negara tertentu."
+            override val regionalYokoffingCountryFormat = "Pelengkap opsional bila iklan atau pop-up situs lokal %s masih lolos HaGeZi + OISD."
+            override val regionalPrivacyAutoLocaleFormat = "Hanya lokal — dibaca dari setelan wilayah perangkat (%s). Tanpa GPS, izin lokasi, atau pelacakan IP."
+            override val regionalPrivacyAutoTimezoneFormat = "Hanya lokal — dibaca dari zona waktu perangkat (%s). Tanpa GPS, izin lokasi, atau pelacakan IP."
+            override val regionalPrivacyAutoGlobal = "Hanya lokal — dibaca dari setelan wilayah/zona waktu perangkat. Tanpa GPS, izin lokasi, atau pelacakan IP."
+            override val regionalPrivacyManual = "Tersimpan lokal di perangkat Anda — tanpa GPS, izin lokasi, atau pelacakan IP."
+            override val regionalSectionTitle = "Filter Iklan Regional"
+            override val regionalSectionSubtitle = "Daftar lokal opsional (tanpa GPS atau pelacakan IP)"
+            override val regionalOtherActiveHeader = "Daftar regional aktif lainnya"
         }
     }
 }

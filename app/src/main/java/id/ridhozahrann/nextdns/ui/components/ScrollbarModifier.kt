@@ -1,12 +1,14 @@
 package id.ridhozahrann.nextdns.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,9 +22,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.max
 
@@ -48,21 +53,39 @@ fun Modifier.verticalLazyScrollbar(
     val isActive by remember(state) {
         derivedStateOf { state.isScrollInProgress || isDragging }
     }
-    val alpha by animateFloatAsState(
-        targetValue = if (isActive) {
-            if (isDragging) 0.9f else 0.58f
-        } else {
-            0f
-        },
-        animationSpec = tween(
-            durationMillis = if (isActive) 120 else 420,
-            delayMillis = if (isActive) 0 else 1400,
-        ),
-        label = "lazyScrollbarAlpha",
-    )
+    val alphaAnim = remember(state) { Animatable(0f) }
+    LaunchedEffect(isActive, isDragging) {
+        when {
+            isDragging -> {
+                alphaAnim.animateTo(
+                    targetValue = 0.72f,
+                    animationSpec = tween(durationMillis = 80, easing = LinearEasing),
+                )
+            }
+            isActive -> {
+                alphaAnim.animateTo(
+                    targetValue = 0.48f,
+                    animationSpec = tween(durationMillis = 90, easing = LinearEasing),
+                )
+            }
+            alphaAnim.value > 0.01f -> {
+                if (alphaAnim.value > 0.48f) {
+                    alphaAnim.animateTo(
+                        targetValue = 0.48f,
+                        animationSpec = tween(durationMillis = 100, easing = LinearEasing),
+                    )
+                }
+                delay(3000L)
+                alphaAnim.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 180, easing = LinearEasing),
+                )
+            }
+        }
+    }
     val animatedWidth by animateDpAsState(
-        targetValue = if (isDragging) width + 2.dp else width,
-        animationSpec = tween(durationMillis = 120),
+        targetValue = if (isDragging) width + 1.5.dp else width,
+        animationSpec = tween(durationMillis = 100, easing = LinearEasing),
         label = "lazyScrollbarWidth",
     )
 
@@ -135,15 +158,19 @@ fun Modifier.verticalLazyScrollbar(
 
     val dragModifier = if (draggable) {
         Modifier.pointerInput(state) {
-            val hitStripPx = 28.dp.toPx()
+            val hitStripPx = 24.dp.toPx()
             awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
+                val down = awaitFirstDown(
+                    requireUnconsumed = false,
+                    pass = PointerEventPass.Initial,
+                )
                 val canScroll = state.canScrollForward || state.canScrollBackward
-                if (!canScroll || down.position.x < (size.width - hitStripPx)) {
+                if (!canScroll || alphaAnim.value <= 0.05f || down.position.x < (size.width - hitStripPx)) {
                     return@awaitEachGesture
                 }
                 down.consume()
                 isDragging = true
+                var scrollJob: Job? = null
                 try {
                     fun scrollToPointerY(y: Float) {
                         val est = updateMetricsAndEstimate() ?: return
@@ -165,14 +192,15 @@ fun Modifier.verticalLazyScrollbar(
                             }
                             cursor = itemEnd
                         }
-                        coroutineScope.launch {
+                        scrollJob?.cancel()
+                        scrollJob = coroutineScope.launch {
                             state.scrollToItem(targetIndex, targetOffset)
                         }
                     }
 
                     scrollToPointerY(down.position.y)
                     while (true) {
-                        val event = awaitPointerEvent()
+                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) break
                         change.consume()
@@ -189,7 +217,8 @@ fun Modifier.verticalLazyScrollbar(
 
     then(dragModifier).drawWithContent {
         drawContent()
-        if (alpha <= 0.01f) return@drawWithContent
+        val currentAlpha = alphaAnim.value
+        if (currentAlpha <= 0.01f) return@drawWithContent
 
         val est = updateMetricsAndEstimate() ?: return@drawWithContent
         val vPadPx = verticalPadding.toPx()
@@ -202,7 +231,7 @@ fun Modifier.verticalLazyScrollbar(
         val x = size.width - widthPx - endPadding.toPx()
 
         drawRoundRect(
-            color = thumbColor.copy(alpha = alpha),
+            color = thumbColor.copy(alpha = currentAlpha),
             topLeft = Offset(x = x, y = thumbTop),
             size = Size(width = widthPx, height = thumbHeight),
             cornerRadius = CornerRadius(widthPx / 2f, widthPx / 2f),

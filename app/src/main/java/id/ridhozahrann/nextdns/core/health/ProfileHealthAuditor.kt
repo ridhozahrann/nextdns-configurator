@@ -252,7 +252,7 @@ object ProfileHealthAuditor {
                     scoreDelta = -15,
                 )
             }
-            activeHageziCount > 1 || activeBlocklists.size >= 4 -> {
+            activeHageziCount > 1 || activeBlocklists.size >= 5 -> {
                 score -= 10
                 items += HealthCheckItem(
                     id = "bl_overlap",
@@ -293,14 +293,87 @@ object ProfileHealthAuditor {
         val cacheBoostOn = settings.valueFor("performance.cacheBoost")
         val ecsOn = settings.valueFor("performance.ecs")
         if (guideRepo == GuideReferenceRepo.KHANH) {
-            items += HealthCheckItem(
-                id = "perf_ok",
-                severity = HealthSeverity.GOOD,
-                titleId = "Performa sesuai panduan khanh0209q",
-                titleEn = "Performance aligns with khanh0209q guide",
-                messageId = "khanh0209q menonaktifkan ECS & Cache Boost secara bawaan untuk akurasi TTL & geolokasi (Cache Boost opsional ON di HP/Laptop).",
-                messageEn = "khanh0209q defaults ECS & Cache Boost OFF for TTL accuracy and clean local resolver routing (Cache Boost optional ON on mobile).",
-            )
+            val expectsCacheBoostOn = guideTier == YokoffingTier.SET_AND_FORGET
+            if (expectsCacheBoostOn) {
+                if (!cacheBoostOn) {
+                    score -= 3
+                    items += HealthCheckItem(
+                        id = "perf_cacheboost",
+                        severity = HealthSeverity.INFO,
+                        titleId = "Cache Boost nonaktif (HP & Laptop)",
+                        titleEn = "Cache Boost is off (Phone & Laptop)",
+                        messageId = "Disarankan aktif di HP/Laptop untuk hemat baterai & kuota gratis 300.000 kueri/bulan (opsional OFF bila mengutamakan akurasi TTL).",
+                        messageEn = "Recommended ON for phones & laptops to save battery and your 300,000/month free query quota (optional OFF for strict TTL accuracy).",
+                        fixLabelId = "Aktifkan",
+                        fixLabelEn = "Enable",
+                        fixAction = HealthFixAction.EnableToggle("settings", "performance.cacheBoost", "Cache Boost"),
+                        scoreDelta = -3,
+                    )
+                }
+                if (ecsOn) {
+                    items += HealthCheckItem(
+                        id = "perf_ecs_khanh",
+                        severity = HealthSeverity.INFO,
+                        titleId = "Anonymized ECS aktif",
+                        titleEn = "Anonymized ECS is on",
+                        messageId = "khanh0209q menyarankan ECS OFF bila server NextDNS lokal sudah dekat (cek di test.nextdns.io) untuk mencegah salah geolokasi & fragmentasi cache.",
+                        messageEn = "khanh0209q suggests ECS OFF when a local NextDNS resolver is already nearby (check test.nextdns.io) to avoid wrong geolocation & cache fragmentation.",
+                        fixLabelId = "Matikan",
+                        fixLabelEn = "Disable",
+                        fixAction = HealthFixAction.DisableToggle("settings", "performance.ecs", "ECS"),
+                        scoreDelta = 0,
+                    )
+                }
+                if (cacheBoostOn && !ecsOn) {
+                    items += HealthCheckItem(
+                        id = "perf_ok",
+                        severity = HealthSeverity.GOOD,
+                        titleId = "Performa optimal untuk HP & Laptop (khanh0209q)",
+                        titleEn = "Optimal performance for Phone & Laptop (khanh0209q)",
+                        messageId = "Cache Boost aktif untuk hemat baterai & kuota, dan ECS nonaktif sesuai panduan khanh0209q.",
+                        messageEn = "Cache Boost is on for mobile battery & quota savings, and ECS is off per khanh0209q.",
+                    )
+                }
+            } else {
+                if (cacheBoostOn) {
+                    items += HealthCheckItem(
+                        id = "perf_cacheboost_khanh",
+                        severity = HealthSeverity.INFO,
+                        titleId = "Cache Boost aktif (Router/PC & Kantor)",
+                        titleEn = "Cache Boost is on (Router/PC & Office)",
+                        messageId = "Untuk Router, PC, & Kantor, khanh0209q menyarankan Cache Boost OFF agar pembaruan TTL DNS tetap akurat.",
+                        messageEn = "For Routers, PCs, & Office, khanh0209q recommends Cache Boost OFF to avoid delaying DNS TTL updates.",
+                        fixLabelId = "Matikan",
+                        fixLabelEn = "Disable",
+                        fixAction = HealthFixAction.DisableToggle("settings", "performance.cacheBoost", "Cache Boost"),
+                        scoreDelta = 0,
+                    )
+                }
+                if (ecsOn) {
+                    items += HealthCheckItem(
+                        id = "perf_ecs_khanh",
+                        severity = HealthSeverity.INFO,
+                        titleId = "Anonymized ECS aktif",
+                        titleEn = "Anonymized ECS is on",
+                        messageId = "khanh0209q menyarankan ECS OFF bila server NextDNS lokal sudah dekat (cek di test.nextdns.io) untuk mencegah salah geolokasi & fragmentasi cache.",
+                        messageEn = "khanh0209q suggests ECS OFF when a local NextDNS resolver is already nearby (check test.nextdns.io) to avoid wrong geolocation & cache fragmentation.",
+                        fixLabelId = "Matikan",
+                        fixLabelEn = "Disable",
+                        fixAction = HealthFixAction.DisableToggle("settings", "performance.ecs", "ECS"),
+                        scoreDelta = 0,
+                    )
+                }
+                if (!cacheBoostOn && !ecsOn) {
+                    items += HealthCheckItem(
+                        id = "perf_ok",
+                        severity = HealthSeverity.GOOD,
+                        titleId = "Performa sesuai panduan khanh0209q",
+                        titleEn = "Performance aligns with khanh0209q guide",
+                        messageId = "ECS & Cache Boost nonaktif untuk akurasi TTL & geolokasi resolver lokal.",
+                        messageEn = "ECS & Cache Boost are off for TTL accuracy and clean local resolver routing.",
+                    )
+                }
+            }
         } else {
             if (!cacheBoostOn) {
                 score -= 5

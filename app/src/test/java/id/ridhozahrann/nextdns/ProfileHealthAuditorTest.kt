@@ -192,8 +192,32 @@ class ProfileHealthAuditorTest {
     }
 
     @Test
-    fun `khanh0209q Phone and Laptop allows dnsRebinding OFF and cacheBoost ecs OFF with score 100`() {
-        val report = ProfileHealthAuditor.audit(
+    fun `khanh0209q Phone and Laptop expects cacheBoost ON, dnsRebinding OFF, and ecs OFF for score 100`() {
+        val optimalReport = ProfileHealthAuditor.audit(
+            security = SecurityConfig(
+                boolToggles = mapOf(
+                    "threatIntelligenceFeeds" to true,
+                    "csam" to true,
+                    "dnsRebinding" to false,
+                ),
+            ),
+            privacy = PrivacyConfig(activeBlocklistIds = setOf("hagezi-multi-normal", "oisd")),
+            parentalControl = ParentalControlConfig.EMPTY,
+            settings = SettingsConfig(
+                boolToggles = mapOf("performance.cacheBoost" to true, "performance.ecs" to false),
+            ),
+            denylist = emptyList(),
+            allowlist = listOf(DomainRule("nextdns.io", active = true)),
+            guideRepo = id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo.KHANH,
+            guideTier = id.ridhozahrann.nextdns.data.guide.YokoffingTier.SET_AND_FORGET,
+        )
+
+        assertEquals(100, optimalReport.score)
+        assertTrue(optimalReport.items.none { it.id == "sec_rebinding" })
+        assertTrue(optimalReport.items.any { it.id == "perf_ok" && it.severity == HealthSeverity.GOOD })
+        assertTrue(optimalReport.items.none { it.id == "kh_legacy_extras" })
+
+        val cacheOffReport = ProfileHealthAuditor.audit(
             security = SecurityConfig(
                 boolToggles = mapOf(
                     "threatIntelligenceFeeds" to true,
@@ -212,14 +236,18 @@ class ProfileHealthAuditorTest {
             guideTier = id.ridhozahrann.nextdns.data.guide.YokoffingTier.SET_AND_FORGET,
         )
 
-        assertEquals(100, report.score)
-        assertTrue(report.items.none { it.id == "sec_rebinding" })
-        assertTrue(report.items.none { it.id == "perf_cache" || it.id == "perf_ecs" })
-        assertTrue(report.items.none { it.id == "kh_legacy_extras" })
+        assertEquals(97, cacheOffReport.score)
+        assertTrue(
+            cacheOffReport.items.any {
+                it.id == "perf_cacheboost" &&
+                    it.severity == HealthSeverity.INFO &&
+                    it.fixAction is HealthFixAction.EnableToggle
+            },
+        )
     }
 
     @Test
-    fun `khanh0209q Home and PC still expects dnsRebinding ON and flags legacy extras as INFO`() {
+    fun `khanh0209q Home and PC expects dnsRebinding ON, flags legacy extras, and surfaces INFO when cacheBoost or ecs is ON`() {
         val report = ProfileHealthAuditor.audit(
             security = SecurityConfig(
                 boolToggles = mapOf(
@@ -234,7 +262,7 @@ class ProfileHealthAuditorTest {
             ),
             parentalControl = ParentalControlConfig(services = mapOf("tiktok" to true)),
             settings = SettingsConfig(
-                boolToggles = mapOf("performance.cacheBoost" to false, "performance.ecs" to false),
+                boolToggles = mapOf("performance.cacheBoost" to true, "performance.ecs" to true),
             ),
             denylist = emptyList(),
             allowlist = listOf(DomainRule("nextdns.io", active = true)),
@@ -251,6 +279,42 @@ class ProfileHealthAuditorTest {
             },
         )
         assertTrue(report.items.any { it.id == "kh_legacy_extras" && it.severity == HealthSeverity.INFO })
+        assertTrue(report.items.any { it.id == "perf_cacheboost_khanh" && it.severity == HealthSeverity.INFO && it.fixAction is HealthFixAction.DisableToggle })
+        assertTrue(report.items.any { it.id == "perf_ecs_khanh" && it.severity == HealthSeverity.INFO && it.fixAction is HealthFixAction.DisableToggle })
+        assertTrue(report.items.none { it.id == "perf_ok" })
+    }
+
+    @Test
+    fun `blocklist overlap allows 4 non-overlapping regional lists and warns at 5 lists`() {
+        val baseSecurity = SecurityConfig(
+            boolToggles = mapOf("threatIntelligenceFeeds" to true, "csam" to true, "dnsRebinding" to true),
+        )
+        val baseSettings = SettingsConfig(
+            boolToggles = mapOf("performance.cacheBoost" to false, "performance.ecs" to false),
+        )
+        val fourListReport = ProfileHealthAuditor.audit(
+            security = baseSecurity,
+            privacy = PrivacyConfig(activeBlocklistIds = setOf("hagezi-multi-normal", "oisd", "abpvn-list", "hostsvn")),
+            parentalControl = ParentalControlConfig.EMPTY,
+            settings = baseSettings,
+            denylist = emptyList(),
+            allowlist = listOf(DomainRule("nextdns.io", active = true)),
+            guideRepo = id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo.KHANH,
+            guideTier = id.ridhozahrann.nextdns.data.guide.YokoffingTier.RECOMMENDED,
+        )
+        assertTrue(fourListReport.items.none { it.id == "bl_overlap" })
+
+        val fiveListReport = ProfileHealthAuditor.audit(
+            security = baseSecurity,
+            privacy = PrivacyConfig(activeBlocklistIds = setOf("hagezi-multi-normal", "oisd", "abpvn-list", "hostsvn", "abpindo")),
+            parentalControl = ParentalControlConfig.EMPTY,
+            settings = baseSettings,
+            denylist = emptyList(),
+            allowlist = listOf(DomainRule("nextdns.io", active = true)),
+            guideRepo = id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo.KHANH,
+            guideTier = id.ridhozahrann.nextdns.data.guide.YokoffingTier.RECOMMENDED,
+        )
+        assertTrue(fiveListReport.items.any { it.id == "bl_overlap" && it.severity == HealthSeverity.WARNING })
     }
 
     @Test

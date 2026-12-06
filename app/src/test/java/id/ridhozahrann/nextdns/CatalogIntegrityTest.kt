@@ -50,6 +50,8 @@ class CatalogIntegrityTest {
         assertTrue(catalog.findFeature("security", "newlyActiveDomains") != null)
         assertTrue(catalog.findFeature("security", "algorithmicallyGeneratedDomains") != null)
         assertTrue(catalog.findFeature("security", "highRiskTlds") != null)
+        assertEquals(false, catalog.findFeature("security", "aiThreatDetection")?.isBeta)
+        assertEquals(false, catalog.findFeature("security", "dnsPayloadDelivery")?.isBeta)
 
         // Ensure English translations exist for every feature
         for (feature in catalog.features) {
