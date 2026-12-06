@@ -591,9 +591,11 @@ private fun AnalyticsSummaryGroup(
                                     shape = SegmentedButtonDefaults.itemShape(idx, ranges.size),
                                     selected = range == item,
                                     onClick = { onSelectRange(item) },
+                                    icon = {},
                                     label = {
                                         Text(
                                             text = item.localizedLabel(isEnglish),
+                                            style = MaterialTheme.typography.labelMedium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )

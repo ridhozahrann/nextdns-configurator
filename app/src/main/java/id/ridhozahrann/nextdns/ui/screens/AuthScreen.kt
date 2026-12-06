@@ -27,7 +27,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.storage.AppLanguage
@@ -117,7 +118,7 @@ fun AuthScreen(
                         modifier = Modifier.size(60.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Shield,
+                            imageVector = Icons.Rounded.VerifiedUser,
                             contentDescription = null,
                             modifier = Modifier.padding(14.dp),
                         )
@@ -194,8 +195,20 @@ fun AuthScreen(
                                 localValidationError = null
                                 onClearError()
                             },
-                            label = { Text(strings.apiKeyLabel) },
-                            placeholder = { Text(strings.apiKeyPlaceholder) },
+                            label = {
+                                Text(
+                                    text = strings.apiKeyLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            placeholder = {
+                                Text(
+                                    text = strings.apiKeyPlaceholder,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.Key,
@@ -203,9 +216,13 @@ fun AuthScreen(
                                 )
                             },
                             trailingIcon = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(end = 4.dp),
+                                ) {
                                     IconButton(
                                         enabled = !isLoading,
+                                        modifier = Modifier.size(40.dp),
                                         onClick = {
                                             val pasted = clipboard.getText()?.text
                                                 ?.filterNot { it.isWhitespace() }
@@ -222,7 +239,10 @@ fun AuthScreen(
                                             contentDescription = strings.pasteApiKeyDesc,
                                         )
                                     }
-                                    IconButton(onClick = { showKey = !showKey }) {
+                                    IconButton(
+                                        onClick = { showKey = !showKey },
+                                        modifier = Modifier.size(40.dp),
+                                    ) {
                                         Icon(
                                             imageVector = if (showKey) {
                                                 Icons.Rounded.VisibilityOff

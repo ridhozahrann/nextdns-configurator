@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FamilyRestroom
@@ -214,9 +215,11 @@ fun SettingsScreen(
                                     shape = SegmentedButtonDefaults.itemShape(idx, langs.size),
                                     selected = state.appLanguage == lang,
                                     onClick = { onSelectLanguage(lang) },
+                                    icon = {},
                                     label = {
                                         Text(
                                             text = lang.label(isEnglish),
+                                            style = MaterialTheme.typography.labelMedium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -246,9 +249,11 @@ fun SettingsScreen(
                                     shape = SegmentedButtonDefaults.itemShape(idx, modes.size),
                                     selected = state.themeMode == mode,
                                     onClick = { onSetThemeMode(mode) },
+                                    icon = {},
                                     label = {
                                         Text(
                                             text = mode.label(isEnglish),
+                                            style = MaterialTheme.typography.labelMedium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -558,6 +563,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Upload,
                         title = strings.exportBackupTitle,
                         subtitle = strings.exportBackupSubtitle,
+                        enabled = profileId != null,
                         onClick = {
                             if (profileId != null) {
                                 val fileName = "nextdns-${profileId}.json"
@@ -567,45 +573,24 @@ fun SettingsScreen(
                     )
                     GroupDivider()
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = canEdit && !state.isApplyingGuidePreset) {
-                                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                            }
-                            .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = strings.importBackupTitle,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = if (canEdit) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                            Text(
-                                text = strings.importBackupSubtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        TextButton(
-                            onClick = { showPasteJsonDialog = true },
-                            enabled = canEdit && !state.isApplyingGuidePreset,
-                        ) {
-                            Text(strings.pasteJsonFallbackAction)
-                        }
-                    }
+                    ProfileControlRow(
+                        icon = Icons.Rounded.Download,
+                        title = strings.importBackupTitle,
+                        subtitle = strings.importBackupSubtitle,
+                        enabled = canEdit && !state.isApplyingGuidePreset,
+                        onClick = {
+                            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                    )
+                    GroupDivider()
+
+                    ProfileControlRow(
+                        icon = Icons.Rounded.ContentPaste,
+                        title = strings.pasteJsonDialogTitle,
+                        subtitle = strings.pasteJsonSubtitle,
+                        enabled = canEdit && !state.isApplyingGuidePreset,
+                        onClick = { showPasteJsonDialog = true },
+                    )
                     GroupDivider()
 
                     val snapSubtitle = if (state.profileSnapshots.isEmpty()) {
@@ -659,7 +644,7 @@ fun SettingsScreen(
         }
 
         item {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(20.dp))
         }
     }
 
@@ -938,12 +923,13 @@ private fun ProfileControlRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -951,24 +937,35 @@ private fun ProfileControlRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                alpha = if (enabled) 1f else 0.5f,
+            ),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                    alpha = if (enabled) 1f else 0.7f,
+                ),
             )
         }
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                alpha = if (enabled) 1f else 0.5f,
+            ),
         )
     }
 }

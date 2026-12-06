@@ -356,7 +356,10 @@ interface AppStrings {
     val backupExportFailed: String
     val pasteJsonFallbackAction: String
     val pasteJsonDialogTitle: String
+    val pasteJsonSubtitle: String
     val pasteJsonHint: String
+    val guideNotesExpandHint: String
+    val guideNotesCollapseHint: String
     val clearSearchAction: String
     val scorePointsSuffix: String
     val backupImportReadFailed: String
@@ -414,7 +417,7 @@ interface AppStrings {
             override val authSubtitle = "Manage your NextDNS security, privacy, and query logs with clear, safe-by-default controls."
             override val authCardTitle = "Sign in with X-Api-Key"
             override val authCardHint = "Open my.nextdns.io/account in a browser, scroll to the API section, and copy your key."
-            override val apiKeyLabel = "NextDNS X-Api-Key"
+            override val apiKeyLabel = "API Key"
             override val pasteApiKeyDesc = "Paste API key from clipboard"
             override val apiKeyPlaceholder = "e.g. a8f4e42e896ff37f..."
             override val showKeyDesc = "Show key"
@@ -614,7 +617,7 @@ interface AppStrings {
             override val blocklistSampleDomainsLabel = "Example blocked domains"
             override val blocklistOpenSource = "View full upstream list"
             override val blocklistTapToInspectHint = "Tap any blocklist to inspect coverage, consequences & sample domains"
-            override val healthCheckEntryTitle = "Health & connection check"
+            override val healthCheckEntryTitle = "Health check"
             override val healthCheckSheetTitle = "Configuration health check"
             override val healthCheckSheetSubtitle = "Verify this phone is actively using this profile and review daily-app safety."
             override val healthScoreGoodLabel = "Great & safe"
@@ -697,7 +700,7 @@ interface AppStrings {
             override val sectionBackupAndHistory = "Backup & History"
             override val exportBackupTitle = "Export profile backup (.json)"
             override val exportBackupSubtitle = "Save all toggles, blocklists, parental rules, and Denylist/Allowlist to a JSON file."
-            override val importBackupTitle = "Import & restore backup (.json)"
+            override val importBackupTitle = "Import backup file (.json)"
             override val importBackupSubtitle = "Apply a saved JSON backup onto the active profile (a rollback snapshot is saved first)."
             override val rollbackHistoryTitle = "Change history & rollback"
             override val rollbackHistorySubtitleEmpty = "Snapshots are saved automatically before applying a guide or restoring a backup."
@@ -714,7 +717,10 @@ interface AppStrings {
             override val backupExportFailed = "Failed to export profile backup."
             override val pasteJsonFallbackAction = "Paste JSON"
             override val pasteJsonDialogTitle = "Restore from JSON text"
+            override val pasteJsonSubtitle = "Paste exported JSON text directly without choosing a file."
             override val pasteJsonHint = "Paste an exported NextDNS Configurator JSON backup here"
+            override val guideNotesExpandHint = "Show notes"
+            override val guideNotesCollapseHint = "Hide notes"
             override val clearSearchAction = "Clear search"
             override val scorePointsSuffix = "pts"
             override val backupImportReadFailed = "Failed to read the selected backup file."
@@ -773,7 +779,7 @@ interface AppStrings {
             override val authSubtitle = "Kelola keamanan, privasi, dan log DNS profil NextDNS Anda dengan penjelasan yang jelas dan aman."
             override val authCardTitle = "Masuk dengan X-Api-Key"
             override val authCardHint = "Buka my.nextdns.io/account di browser, gulir ke bagian API, lalu salin kunci akun Anda."
-            override val apiKeyLabel = "X-Api-Key NextDNS"
+            override val apiKeyLabel = "API Key"
             override val pasteApiKeyDesc = "Tempel API key dari clipboard"
             override val apiKeyPlaceholder = "Contoh: a8f4e42e896ff37f..."
             override val showKeyDesc = "Tampilkan kunci"
@@ -973,7 +979,7 @@ interface AppStrings {
             override val blocklistSampleDomainsLabel = "Contoh domain yang diblokir"
             override val blocklistOpenSource = "Lihat daftar resmi lengkap"
             override val blocklistTapToInspectHint = "Ketuk blocklist untuk lihat cakupan, konsekuensi & contoh domain"
-            override val healthCheckEntryTitle = "Cek koneksi & kesehatan profil"
+            override val healthCheckEntryTitle = "Kesehatan profil"
             override val healthCheckSheetTitle = "Cek kesehatan konfigurasi"
             override val healthCheckSheetSubtitle = "Pastikan HP ini benar-benar memakai profil aktif dan aman untuk aplikasi harian."
             override val healthScoreGoodLabel = "Bagus & aman"
@@ -1056,7 +1062,7 @@ interface AppStrings {
             override val sectionBackupAndHistory = "Backup & Riwayat"
             override val exportBackupTitle = "Ekspor backup profil (.json)"
             override val exportBackupSubtitle = "Simpan seluruh toggle, blocklist, aturan parental, dan Denylist/Allowlist ke file JSON."
-            override val importBackupTitle = "Impor & pulihkan backup (.json)"
+            override val importBackupTitle = "Impor file backup (.json)"
             override val importBackupSubtitle = "Terapkan file backup JSON ke profil aktif (snapshot rollback disimpan otomatis)."
             override val rollbackHistoryTitle = "Riwayat perubahan & rollback"
             override val rollbackHistorySubtitleEmpty = "Snapshot otomatis disimpan sebelum menerapkan panduan atau memulihkan backup."
@@ -1073,7 +1079,10 @@ interface AppStrings {
             override val backupExportFailed = "Gagal mengekspor backup profil."
             override val pasteJsonFallbackAction = "Tempel JSON"
             override val pasteJsonDialogTitle = "Pulihkan dari teks JSON"
+            override val pasteJsonSubtitle = "Tempel teks JSON hasil ekspor langsung tanpa memilih file."
             override val pasteJsonHint = "Tempel JSON hasil ekspor NextDNS Configurator di sini"
+            override val guideNotesExpandHint = "Lihat catatan"
+            override val guideNotesCollapseHint = "Tutup catatan"
             override val clearSearchAction = "Hapus pencarian"
             override val scorePointsSuffix = "poin"
             override val backupImportReadFailed = "Gagal membaca file backup yang dipilih."

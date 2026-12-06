@@ -1,0 +1,4 @@
+• Poles tipografi dan tata letak agar label tidak terpotong di layar Masuk, Beranda, Setelan, dan Log
+• Desain ulang kartu Rincian Panduan dengan badge status rapi serta catatan lintas panduan yang bisa diperluas
+• Rapikan baris Backup & Riwayat agar Impor File dan Tempel JSON tampil simetris dan konsisten
+• Samakan ikon lencana Masuk dengan ikon peluncur serta standarisasi tinggi tombol aksi utama

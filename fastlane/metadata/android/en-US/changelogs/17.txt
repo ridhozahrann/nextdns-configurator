@@ -1,0 +1,4 @@
+• Polish UI typography and spacing to eliminate truncated labels on Auth, Home, Settings, and Logs
+• Redesign Guide Diff toggle cards with clean status pills and expandable rationale/cross-guide notes
+• Unify Backup & History rows with dedicated symmetrical File Import and Paste JSON actions
+• Match Auth brand shield-check icon with launcher icon and standardize primary CTA button height

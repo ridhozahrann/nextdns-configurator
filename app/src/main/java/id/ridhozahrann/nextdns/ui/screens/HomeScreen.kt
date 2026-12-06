@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -93,7 +94,6 @@ import id.ridhozahrann.nextdns.ui.components.HealthCheckSheet
 import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
-import id.ridhozahrann.nextdns.ui.components.StatusDot
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
@@ -353,7 +353,7 @@ fun HomeScreen(
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(20.dp))
                     }
                 }
             }
@@ -750,9 +750,11 @@ private fun ProtectionLevelSection(
                             ),
                             selected = tier == selectedTier,
                             onClick = { onSelectTier(tier) },
+                            icon = {},
                             label = {
                                 Text(
                                     text = tier.localizedShortLabel(isEnglish, selectedRepo),
+                                    style = MaterialTheme.typography.labelMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -828,7 +830,9 @@ private fun ProtectionLevelSection(
                         Button(
                             onClick = {},
                             enabled = false,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             CircularProgressIndicator(
@@ -890,7 +894,9 @@ private fun ProtectionLevelSection(
                         Button(
                             onClick = onApplyClick,
                             enabled = canEdit,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Text(
@@ -1765,7 +1771,10 @@ private fun GuideDetailsSheet(
             }
 
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     FilterChip(
                         selected = filter == GuideDetailsFilter.ALL,
                         onClick = { filter = GuideDetailsFilter.ALL },
@@ -1789,80 +1798,13 @@ private fun GuideDetailsSheet(
                     items = filteredToggles,
                     key = { _, item -> item.item.id },
                 ) { _, eval ->
-                    TonalGroup {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            val semantic = NextDnsThemeTokens.semantic
-                            StatusDot(
-                                color = when {
-                                    !eval.isSupportedByApi -> MaterialTheme.colorScheme.outlineVariant
-                                    eval.isMatched -> semantic.success
-                                    else -> semantic.warning
-                                },
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = eval.item.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
-                                    text = eval.item.localizedRationale(isEnglish),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                val crossNote = eval.item.localizedCrossGuideNote(isEnglish)
-                                if (!crossNote.isNullOrBlank()) {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier.padding(top = 4.dp),
-                                    ) {
-                                        Text(
-                                            text = crossNote,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                        )
-                                    }
-                                }
-                                val statusText = when {
-                                    !eval.isSupportedByApi -> strings.manualOnWebStatus
-                                    eval.isMatched -> strings.matchedStatus
-                                    else -> "${strings.differsStatus} · ${strings.suggestionPrefix} ${
-                                        if (eval.targetValue) strings.enable else strings.disable
-                                    }"
-                                }
-                                Text(
-                                    text = statusText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            if (eval.resolvedKey != null && eval.currentValue != null) {
-                                Switch(
-                                    checked = eval.currentValue,
-                                    enabled = canEdit,
-                                    onCheckedChange = { next ->
-                                        onToggleSectionBoolean(
-                                            eval.item.section,
-                                            eval.resolvedKey,
-                                            next,
-                                            eval.item.title,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
+                    GuideToggleCard(
+                        eval = eval,
+                        isEnglish = isEnglish,
+                        canEdit = canEdit,
+                        strings = strings,
+                        onToggleSectionBoolean = onToggleSectionBoolean,
+                    )
                 }
             }
 
@@ -2411,4 +2353,128 @@ private fun evaluateGuideProfile(
         matchedToggleCount = matched,
         actionableToggleCount = actionable.size,
     )
+}
+
+@Composable
+private fun GuideToggleCard(
+    eval: EvaluatedToggle,
+    isEnglish: Boolean,
+    canEdit: Boolean,
+    strings: AppStrings,
+    onToggleSectionBoolean: (String, String, Boolean, String?) -> Unit,
+) {
+    val semantic = NextDnsThemeTokens.semantic
+    var expanded by remember(eval.item.id) { mutableStateOf(false) }
+    var isRationaleTruncated by remember(eval.item.id) { mutableStateOf(false) }
+    val crossNote = eval.item.localizedCrossGuideNote(isEnglish)
+    val canExpand = !crossNote.isNullOrBlank() || isRationaleTruncated
+
+    val (badgeColor, statusText) = when {
+        !eval.isSupportedByApi -> MaterialTheme.colorScheme.onSurfaceVariant to strings.manualOnWebStatus
+        eval.isMatched -> semantic.success to strings.matchedStatus
+        else -> semantic.warning to "${strings.suggestionPrefix}: ${
+            if (eval.targetValue) strings.enable else strings.disable
+        }"
+    }
+    val badgeBg = when {
+        !eval.isSupportedByApi -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> badgeColor.copy(alpha = 0.14f)
+    }
+
+    TonalGroup {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = canExpand) { expanded = !expanded }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = eval.item.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = badgeBg,
+                ) {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = badgeColor,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+                Text(
+                    text = eval.item.localizedRationale(isEnglish),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { result ->
+                        if (!expanded) {
+                            isRationaleTruncated = result.hasVisualOverflow
+                        }
+                    },
+                )
+                AnimatedVisibility(visible = expanded && !crossNote.isNullOrBlank()) {
+                    if (!crossNote.isNullOrBlank()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                        ) {
+                            Text(
+                                text = crossNote,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+                if (canExpand) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = if (expanded) strings.guideNotesCollapseHint else strings.guideNotesExpandHint,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Icon(
+                            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+            if (eval.resolvedKey != null && eval.currentValue != null) {
+                Switch(
+                    checked = eval.currentValue,
+                    enabled = canEdit,
+                    onCheckedChange = { next ->
+                        onToggleSectionBoolean(
+                            eval.item.section,
+                            eval.resolvedKey,
+                            next,
+                            eval.item.title,
+                        )
+                    },
+                )
+            }
+        }
+    }
 }

@@ -91,7 +91,11 @@ enum class YokoffingTier(
 
     fun localizedShortLabel(isEnglish: Boolean, repo: GuideReferenceRepo): String = when (repo) {
         GuideReferenceRepo.YOKOFFING -> if (isEnglish) shortLabelEn else shortLabel
-        GuideReferenceRepo.KHANH -> localizedLabel(isEnglish, GuideReferenceRepo.KHANH)
+        GuideReferenceRepo.KHANH -> when (this) {
+            SET_AND_FORGET -> if (isEnglish) "Phone" else "HP"
+            RECOMMENDED -> if (isEnglish) "Home & PC" else "Rumah"
+            STRICT -> if (isEnglish) "Office" else "Kantor"
+        }
     }
 
     fun localizedSubtitle(isEnglish: Boolean): String =
