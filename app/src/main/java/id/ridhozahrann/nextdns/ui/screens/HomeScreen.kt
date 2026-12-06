@@ -302,7 +302,7 @@ fun HomeScreen(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalLazyScrollbar(listState),
+                        .verticalLazyScrollbar(listState, draggable = true),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
@@ -522,15 +522,18 @@ private fun QuietStatusSection(
         MaterialTheme.colorScheme.tertiary
     }
 
+    val expectsNrdOn = state.selectedGuideRepo == GuideReferenceRepo.YOKOFFING &&
+        (selectedTier == YokoffingTier.RECOMMENDED || selectedTier == YokoffingTier.STRICT)
     val breakageWarnings = remember(
         state.security,
         state.privacy,
         state.settings,
         state.parentalControl,
+        expectsNrdOn,
         strings,
     ) {
         buildList {
-            if (state.security.valueFor("nrd")) add(strings.warningNrdLabel)
+            if (state.security.valueFor("nrd") && !expectsNrdOn) add(strings.warningNrdLabel)
             if (state.privacy.valueFor("disguisedTrackers")) add(strings.warningDisguisedTrackersLabel)
             if (state.settings.valueFor("blockPage.enabled")) add(strings.warningBlockPageLabel)
             if (state.parentalControl.valueFor("blockBypass")) add(strings.warningBlockBypassLabel)

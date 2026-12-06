@@ -24,6 +24,7 @@ object KhanhMarkdownParser {
         val recommendedOverride: Boolean? = null,
         val strictOverride: Boolean? = null,
         val isOptional: Boolean = false,
+        val rationaleId: String? = null,
         val crossGuideNote: String? = null,
         val crossGuideNoteEn: String? = null,
     )
@@ -36,6 +37,7 @@ object KhanhMarkdownParser {
             apiKey = "threatIntelligenceFeeds",
             aliases = setOf("threat intelligence feeds"),
             title = "Threat Intelligence Feeds",
+            rationaleId = "Feed real-time domain malware, phishing, dan server C2 dari sumber tepercaya. Karena hanya menyasar ancaman yang sudah terkonfirmasi, risiko salah blokir sangat jarang — lapisan keamanan dasar untuk setiap profil.",
         ),
         KnownRowSpec(
             id = "kh_sec_ai",
@@ -47,6 +49,7 @@ object KhanhMarkdownParser {
             recommendedOverride = false,
             strictOverride = true,
             isOptional = true,
+            rationaleId = "Rumah & HP/Laptop: OFF — terlalu agresif untuk set-and-forget; kerap keliru memblokir CDN, situs streaming, atau unduhan game. Kantor: ON — melindungi akun kerja dari phishing, peniruan merek, & pencurian kredensial. Catatan saat OFF: proteksi homograph IDN, typosquatting, & DGA bawaan AI ikut nonaktif (sebagian ditutup Threat Intelligence Feeds, DGA mandiri, & blocklist).",
             crossGuideNote = "Berbeda per skenario: OFF di HP/Rumah (minim false positive CDN/game), ON di Kantor. Yokoffing menyarankan OFF.",
             crossGuideNoteEn = "Split by scenario: OFF for Home/Mobile (fewer CDN/game false positives), ON for Office. Yokoffing sets OFF.",
         ),
@@ -56,6 +59,7 @@ object KhanhMarkdownParser {
             apiKey = "googleSafeBrowsing",
             aliases = setOf("google safe browsing"),
             title = "Google Safe Browsing",
+            rationaleId = "Sejalan dengan Yokoffing, GSB tidak dirancang untuk pemblokiran tingkat DNS dan dapat keliru menandai domain CNAME sah sebagai penipuan (butuh berbulan-bulan di NextDNS untuk dicabut). Threat Intelligence Feeds + HaGeZi + OISD sudah mencukupi.",
         ),
         KnownRowSpec(
             id = "kh_sec_nrd",
@@ -63,6 +67,7 @@ object KhanhMarkdownParser {
             apiKey = "nrd",
             aliases = setOf("newly registered domains"),
             title = "Newly Registered Domains (NRD)",
+            rationaleId = "Sesuai saran Yokoffing untuk set-and-forget, fitur ini dimatikan karena sesekali memblokir situs sah baru, link acara, atau domain startup yang baru dibuat (<30 hari).",
             crossGuideNote = "Yokoffing mengaktifkan NRD pada mode Balanced/Strict, sementara khanh0209q mematikannya untuk set-and-forget.",
             crossGuideNoteEn = "Yokoffing enables NRD on Balanced/Strict, while khanh0209q keeps it OFF for set-and-forget.",
         ),
@@ -72,6 +77,7 @@ object KhanhMarkdownParser {
             apiKey = "newlyActiveDomains",
             aliases = setOf("newly active domains"),
             title = "Newly Active Domains",
+            rationaleId = "Menurut Yokoffing, opsi ini cenderung memblokir situs web sah yang trafiknya rendah.",
         ),
         KnownRowSpec(
             id = "kh_sec_dga",
@@ -79,6 +85,7 @@ object KhanhMarkdownParser {
             apiKey = "algorithmicallyGeneratedDomains",
             aliases = setOf("algorithmically generated domains"),
             title = "Algorithmically Generated Domains",
+            rationaleId = "Memblokir domain berpola string acak atau urutan angka yang dipakai penyerang untuk merotasi infrastruktur malware secara otomatis.",
         ),
         KnownRowSpec(
             id = "kh_sec_free_hosting",
@@ -86,6 +93,7 @@ object KhanhMarkdownParser {
             apiKey = "freeHostingDomains",
             aliases = setOf("free hosting domains"),
             title = "Free Hosting Domains",
+            rationaleId = "Dimatikan agar subdomain bawaan platform hosting gratis (*.vercel.app, *.pages.dev, *.netlify.app) milik proyek open-source, demo dev, dan aplikasi web independen tidak ikut terblokir.",
         ),
         KnownRowSpec(
             id = "kh_sec_ddns",
@@ -93,6 +101,7 @@ object KhanhMarkdownParser {
             apiKey = "ddns",
             aliases = setOf("dynamic dns hostnames", "dynamic dns"),
             title = "Dynamic DNS Hostnames",
+            rationaleId = "Memblokir subdomain DDNS gratis yang disalahgunakan phishing namun tetap meloloskan situs & API update resmi DDNS. Kamera pintar modern memakai Cloud P2P; jika punya server No-IP/DuckDNS pribadi, masukkan hostname Anda ke Allowlist (Allowlist selalu mengalahkan Security) atau matikan fitur ini.",
         ),
         KnownRowSpec(
             id = "kh_sec_tunneling",
@@ -100,6 +109,7 @@ object KhanhMarkdownParser {
             apiKey = "tunnelingEndpoints",
             aliases = setOf("tunneling endpoints"),
             title = "Tunneling Endpoints",
+            rationaleId = "Mencegah terputusnya alur kerja developer maupun akses jarak jauh seperti Cloudflare Tunnel dan ngrok.",
             crossGuideNote = "khanh0209q mematikan ini agar alat developer (Cloudflare Tunnel, ngrok) & remote access aman. Yokoffing menyarankan ON.",
             crossGuideNoteEn = "khanh0209q keeps OFF so developer tools (Cloudflare Tunnel, ngrok) & remote access keep working. Yokoffing sets ON.",
         ),
@@ -109,6 +119,7 @@ object KhanhMarkdownParser {
             apiKey = "untrustedCertificates",
             aliases = setOf("untrusted certificates"),
             title = "Untrusted Certificates",
+            rationaleId = "Situs sah hampir selalu memakai sertifikat SSL/TLS tepercaya, sedangkan NextDNS mencatat hampir 60% server C2 malware memakai sertifikat self-signed/tidak tepercaya. Akses via IP lokal seperti 192.168.1.1 tidak terpengaruh karena tidak melewati DNS.",
             crossGuideNote = "ON di khanh0209q untuk memblokir C2 bersertifikat palsu. Yokoffing menonaktifkan karena browser modern sudah memeriksa sertifikat.",
             crossGuideNoteEn = "ON in khanh0209q to block untrusted-cert C2 servers. Yokoffing leaves OFF, relying on browser checks.",
         ),
@@ -118,6 +129,7 @@ object KhanhMarkdownParser {
             apiKey = "residentialHosting",
             aliases = setOf("residential hosting"),
             title = "Residential Hosting",
+            rationaleId = "Mencegah terblokirnya layanan self-hosted maupun server rumahan pribadi yang sah.",
         ),
         KnownRowSpec(
             id = "kh_sec_data_drop",
@@ -125,6 +137,7 @@ object KhanhMarkdownParser {
             apiKey = "dataDropServices",
             aliases = setOf("data drop services"),
             title = "Data Drop Services",
+            rationaleId = "NextDNS mencatat layanan ini juga banyak dipakai secara sah; mengaktifkannya dapat mematahkan webhook, Pastebin, dan alur kerja forum/developer.",
         ),
         KnownRowSpec(
             id = "kh_sec_dns_payload",
@@ -132,6 +145,7 @@ object KhanhMarkdownParser {
             apiKey = "dnsPayloadDelivery",
             aliases = setOf("dns payload delivery"),
             title = "DNS Payload Delivery",
+            rationaleId = "Fitur baru yang mekanisme pembatasannya belum dirinci penuh oleh NextDNS. Dimatikan sebagai langkah hati-hati agar record TXT berukuran besar (SPF/DKIM/verifikasi domain) maupun record HTTPS milik CDN & reverse proxy tidak terdampak.",
             crossGuideNote = "khanh0209q mematikan ini sebagai langkah hati-hati agar TXT/HTTPS record besar (SPF/DKIM/CDN) tidak terdampak. Yokoffing menyarankan ON.",
             crossGuideNoteEn = "khanh0209q keeps OFF cautiously to avoid impacting large TXT/HTTPS records. Yokoffing sets ON.",
         ),
@@ -145,6 +159,7 @@ object KhanhMarkdownParser {
             recommendedOverride = true,
             strictOverride = true,
             isOptional = true,
+            rationaleId = "Router & PC (Rumah/Kantor): ON untuk mencegah serangan DNS rebinding terhadap perangkat LAN. HP & Laptop: OFF agar halaman login Wi-Fi publik (captive portal) di kafe atau bandara terbuka lancar.",
             crossGuideNote = "OFF di HP & Laptop agar halaman login Wi-Fi publik (captive portal) lancar; ON di Rumah/PC, Kantor, & Yokoffing.",
             crossGuideNoteEn = "OFF on Phone & Laptop so café/airport Wi-Fi captive portals load; ON for Home/PC, Office, & Yokoffing.",
         ),
@@ -154,6 +169,7 @@ object KhanhMarkdownParser {
             apiKey = "cryptojacking",
             aliases = setOf("cryptocurrency mining", "cryptojacking"),
             title = "Cryptocurrency Mining",
+            rationaleId = "Perlindungan latar belakang otomatis (tanpa perlu perawatan) terhadap penambangan kripto lewat browser.",
             crossGuideNote = "ON di khanh0209q sebagai lapisan ganda. Yokoffing mematikannya karena HaGeZi sudah memblokir cryptojacking.",
             crossGuideNoteEn = "ON in khanh0209q for zero-maintenance defense. Yokoffing sets OFF because HaGeZi already covers it.",
         ),
@@ -163,6 +179,7 @@ object KhanhMarkdownParser {
             apiKey = "decentralizedWebGateways",
             aliases = setOf("decentralized web gateways"),
             title = "Decentralized Web Gateways",
+            rationaleId = "Memblokir gateway IPFS publik yang kerap disalahgunakan untuk menampung halaman phishing yang sulit dihapus, tanpa mengganggu browsing normal.",
         ),
         KnownRowSpec(
             id = "kh_sec_high_risk_tlds",
@@ -170,6 +187,7 @@ object KhanhMarkdownParser {
             apiKey = "highRiskTlds",
             aliases = setOf("high-risk tlds"),
             title = "High-Risk TLDs",
+            rationaleId = "Memblokir seluruh ekstensi domain tertentu (seperti .icu dan .cfd). Walau NextDNS membuat pengecualian untuk situs terkenal, blokir per TLD tetap berisiko mengenai domain niche yang sah, jadi dilewati untuk profil set-and-forget.",
         ),
         KnownRowSpec(
             id = "kh_sec_parking",
@@ -177,6 +195,7 @@ object KhanhMarkdownParser {
             apiKey = "parking",
             aliases = setOf("parked domains"),
             title = "Parked Domains",
+            rationaleId = "Memblokir domain kosong atau kadaluarsa yang dipenuhi iklan penipuan dan redirect berbahaya.",
         ),
 
         // Privacy
@@ -186,6 +205,7 @@ object KhanhMarkdownParser {
             apiKey = "rotatingAdDomains",
             aliases = setOf("block rotating ad domains", "rotating ad domains"),
             title = "Block Rotating Ad Domains",
+            rationaleId = "Menangkap infrastruktur iklan pop-up dan redirect yang terus berganti domain sebelum sempat masuk daftar blocklist.",
         ),
         KnownRowSpec(
             id = "kh_priv_disguised",
@@ -193,6 +213,7 @@ object KhanhMarkdownParser {
             apiKey = "disguisedTrackers",
             aliases = setOf("block disguised third-party trackers", "disguised third-party trackers"),
             title = "Disguised Third-Party Trackers",
+            rationaleId = "Menurut Yokoffing, NextDNS sudah membuka samaran CNAME secara bawaan, sementara opsi ekstra ini dapat memblokir sebagian link referral yang tidak bisa dilewati Allow Tracking Links.",
         ),
         KnownRowSpec(
             id = "kh_priv_affiliate",
@@ -200,6 +221,7 @@ object KhanhMarkdownParser {
             apiKey = "allowAffiliate",
             aliases = setOf("allow tracking links", "allow affiliate & tracking links"),
             title = "Allow Tracking Links",
+            rationaleId = "Menjaga tautan e-commerce, iklan pencarian, dan email marketing tetap berfungsi mulus, sementara NextDNS otomatis menyembunyikan alamat IP Anda dari pelacak.",
         ),
 
         // Parental Control
@@ -209,6 +231,7 @@ object KhanhMarkdownParser {
             apiKey = "safeSearch",
             aliases = setOf("safesearch", "enforce safesearch"),
             title = "SafeSearch",
+            rationaleId = "Dimatikan agar hasil pencarian tidak dibatasi berlebihan dan tidak memblokir mesin pencari yang tidak mendukung SafeSearch.",
         ),
         KnownRowSpec(
             id = "kh_par_yt",
@@ -216,6 +239,7 @@ object KhanhMarkdownParser {
             apiKey = "youtubeRestrictedMode",
             aliases = setOf("youtube restricted mode"),
             title = "YouTube Restricted Mode",
+            rationaleId = "Dimatikan agar video edukasi/umum tidak tersaring tanpa perlu serta kolom komentar YouTube tidak ikut tersembunyi.",
         ),
         KnownRowSpec(
             id = "kh_par_bypass",
@@ -223,6 +247,7 @@ object KhanhMarkdownParser {
             apiKey = "blockBypass",
             aliases = setOf("block bypass methods"),
             title = "Block Bypass Methods",
+            rationaleId = "Sejalan dengan catatan Yokoffing, menyalakan opsi ini memblokir VPN, proxy, Tor, dan DNS terenkripsi yang sering dipakai juga oleh aplikasi sah.",
         ),
 
         // Settings
@@ -232,6 +257,7 @@ object KhanhMarkdownParser {
             apiKey = "logs.enabled",
             aliases = setOf("enable logs", "query logs"),
             title = "Enable Logs",
+            rationaleId = "Log IP klien: ON · Log domain: ON · Retensi: 1 minggu. Menyimpan log domain & klien selama 7 hari mempermudah pelacakan dan pembukaan blokir jika terjadi salah blokir di perangkat rumah atau kantor.",
         ),
         KnownRowSpec(
             id = "kh_set_blockpage",
@@ -239,6 +265,7 @@ object KhanhMarkdownParser {
             apiKey = "blockPage.enabled",
             aliases = setOf("enable block page", "block page"),
             title = "Enable Block Page",
+            rationaleId = "Per Yokoffing, opsi ini dapat mengganggu navigasi tanpa Root CA NextDNS serta mematahkan PayPal 2FA, Microsoft Teams, iCloud Private Relay, dan aplikasi perbankan dengan SSL pinning. Saat OFF, domain terblokir langsung mengembalikan 0.0.0.0 dan gagal cepat tanpa sertifikat ekstra.",
         ),
         KnownRowSpec(
             id = "kh_set_ecs",
@@ -246,6 +273,7 @@ object KhanhMarkdownParser {
             apiKey = "performance.ecs",
             aliases = setOf("anonymized edns client subnet"),
             title = "Anonymized EDNS Client Subnet (ECS)",
+            rationaleId = "Dimatikan agar saat sudah memakai resolver NextDNS terdekat, CDN tetap memilih server terdekat berdasarkan IP resolver dan terhindar dari salah geolokasi subnet serta fragmentasi cache. Cek server NextDNS yang Anda pakai di test.nextdns.io.",
             crossGuideNote = "OFF di khanh0209q untuk mencegah salah geolokasi & fragmentasi cache bila server NextDNS lokal sudah dekat (cek test.nextdns.io). Yokoffing memilih ON.",
             crossGuideNoteEn = "OFF in khanh0209q to avoid wrong-country CDN geolocation & cache fragmentation when local NextDNS POPs exist. Yokoffing sets ON.",
         ),
@@ -255,12 +283,13 @@ object KhanhMarkdownParser {
             apiKey = "performance.cacheBoost",
             aliases = setOf("cache boost"),
             title = "Cache Boost",
-            setAndForgetOverride = false,
+            setAndForgetOverride = true,
             recommendedOverride = false,
             strictOverride = false,
             isOptional = true,
-            crossGuideNote = "Router & PC: OFF. HP & Laptop: opsional ON untuk hemat baterai, atau tetap OFF demi akurasi TTL (default khanh0209q OFF; Yokoffing ON).",
-            crossGuideNoteEn = "Routers & PCs: OFF. Phones & Laptops: optionally ON to save battery, or OFF for TTL accuracy (khanh0209q default OFF; Yokoffing ON).",
+            rationaleId = "Menerapkan TTL minimum pada respons DNS. HP & Laptop: default ON di preset ini untuk mengurangi wakeup DNS latar belakang, menghemat baterai & kuota gratis 300rb/bln (di panduan asli khanh0209q bersifat opsional ON/OFF demi akurasi TTL). Router & PC/Kantor: OFF karena cache sistem sudah optimal.",
+            crossGuideNote = "HP & Laptop: ON (hemat baterai & kuota gratis 300rb/bln; di README khanh0209q opsional ON atau OFF demi akurasi TTL). Rumah/PC & Kantor: OFF. Yokoffing: ON.",
+            crossGuideNoteEn = "Phones & Laptops: ON (saves battery & 300k free-tier quota; khanh0209q marks ON as optional, or OFF for TTL accuracy). Home/PC & Office: OFF. Yokoffing: ON.",
         ),
         KnownRowSpec(
             id = "kh_set_cname_flattening",
@@ -268,6 +297,7 @@ object KhanhMarkdownParser {
             apiKey = "performance.cnameFlattening",
             aliases = setOf("cname flattening"),
             title = "CNAME Flattening",
+            rationaleId = "Menurut Yokoffing, mengaktifkan ini berisiko merusak kompatibilitas Yahoo! Mail serta menimbulkan konflik dengan sebagian blocklist.",
         ),
         KnownRowSpec(
             id = "kh_set_bav",
@@ -275,6 +305,7 @@ object KhanhMarkdownParser {
             apiKey = "bav",
             aliases = setOf("bypass age verification"),
             title = "Bypass Age Verification",
+            rationaleId = "Melewati pemeriksaan usia pada situs dewasa; tidak diperlukan dan tidak cocok untuk profil bersama, keluarga, maupun kantor.",
             crossGuideNote = "OFF di khanh0209q agar cocok untuk profil keluarga & kantor. Yokoffing menyarankan ON.",
             crossGuideNoteEn = "OFF in khanh0209q for shared, family, or office safety. Yokoffing sets ON.",
         ),
@@ -284,6 +315,7 @@ object KhanhMarkdownParser {
             apiKey = "web3",
             aliases = setOf("web3"),
             title = "Web3",
+            rationaleId = "Bertindak sebagai gateway tak tersaring ke domain blockchain dan IPFS; dimatikan agar konsisten dengan pemblokiran Decentralized Web Gateways.",
         ),
         KnownRowSpec(
             id = "kh_set_csam",
@@ -291,6 +323,7 @@ object KhanhMarkdownParser {
             apiKey = "csam",
             aliases = setOf("child sexual abuse material", "block child sexual abuse material", "csam"),
             title = "Child Sexual Abuse Material (CSAM)",
+            rationaleId = "Lapisan perlindungan latar belakang penting tanpa dampak sedikit pun pada browsing normal. Memblokir domain CSAM bersama Project Arachnid tanpa mengirim balik informasi apa pun saat pemblokiran terjadi.",
         ),
     )
 
@@ -314,6 +347,7 @@ object KhanhMarkdownParser {
     private val markdownLinkRegex = Regex("\\[([^\\]]+)]\\([^)]+\\)")
     private val markdownSeparatorCellRegex = Regex("^:?-{2,}:?$")
     private val whitespaceRegex = Regex("\\s+")
+    private val italicAsteriskRegex = Regex("\\*([^*]+)\\*")
     private val trailingNewBadgeRegex = Regex("\\b(?:NEW|EARLY ACCESS|BETA)\\b", RegexOption.IGNORE_CASE)
     private val onWordRegex = Regex("\\bON\\b")
     private val offWordRegex = Regex("\\bOFF\\b")
@@ -460,7 +494,7 @@ object KhanhMarkdownParser {
                     setAndForgetOverride = spec.setAndForgetOverride,
                     recommendedOverride = spec.recommendedOverride,
                     strictOverride = spec.strictOverride,
-                    rationale = buildShortRationale(col2, col1),
+                    rationale = spec.rationaleId ?: buildShortRationale(col2, col1),
                     rationaleEn = buildShortRationale(col2, col1),
                     crossGuideNote = spec.crossGuideNote,
                     crossGuideNoteEn = spec.crossGuideNoteEn,
@@ -750,6 +784,7 @@ object KhanhMarkdownParser {
             .replace(htmlTagRegex, " ")
             .replace("&nbsp;", " ")
             .replace("**", "")
+            .replace(italicAsteriskRegex, "$1")
             .replace("`", "")
             .replace(whitespaceRegex, " ")
             .trim()
@@ -787,7 +822,6 @@ object KhanhMarkdownParser {
             .replace("↳", " ")
             .replace(whitespaceRegex, " ")
             .trim()
-        if (clean.isBlank()) return rawState
-        return if (clean.length > 260) clean.take(257).trimEnd() + "..." else clean
+        return clean.ifBlank { rawState }
     }
 }

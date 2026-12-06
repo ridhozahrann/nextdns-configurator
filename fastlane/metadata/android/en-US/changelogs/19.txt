@@ -1,0 +1,5 @@
+v1.8.1:
+- Longer 3-second scrollbar visibility with crisp fade-out (zero afterglow or accidental card ripples) and draggable scrollbar on Home
+- Fixed khanh0209q guide miscommunications: full untruncated & localized rationales across all items
+- Set Cache Boost ON by default for khanh0209q Phone & Laptop (saving battery & 300k free quota), OFF on Home/PC & Office
+- Balanced feature catalog descriptions and revealed GA threat protections

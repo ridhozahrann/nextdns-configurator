@@ -105,9 +105,9 @@ enum class YokoffingTier(
         GuideReferenceRepo.YOKOFFING -> if (isEnglish) subtitleEn else subtitle
         GuideReferenceRepo.KHANH -> when (this) {
             SET_AND_FORGET -> if (isEnglish) {
-                "HaGeZi Multi NORMAL + OISD. Local Network off for Wi-Fi captive portals; Untrusted Certs on; ECS, BAV & Cache Boost off (Cache Boost optional)."
+                "HaGeZi Multi NORMAL + OISD. Local Network off for Wi-Fi captive portals; Cache Boost on for mobile battery & quota; Untrusted Certs on; ECS & BAV off."
             } else {
-                "HaGeZi Multi NORMAL + OISD. Local Network nonaktif agar captive portal Wi-Fi lancar; Untrusted Certs aktif; ECS, BAV & Cache Boost nonaktif (Cache Boost opsional)."
+                "HaGeZi Multi NORMAL + OISD. Local Network nonaktif agar captive portal Wi-Fi lancar; Cache Boost aktif untuk hemat baterai & kuota HP; Untrusted Certs aktif; ECS & BAV nonaktif."
             }
             RECOMMENDED -> if (isEnglish) {
                 "HaGeZi Multi NORMAL + OISD with DNS Rebinding (Local Network) on for home routers and PCs; AI Threat off."
