@@ -189,7 +189,7 @@ data class AnalyticsStatusSummary(
 
             for (item in statusArray) {
                 val obj = item as? JsonObject ?: continue
-                val status = (obj["status"] as? JsonPrimitive)?.content?.lowercase() ?: ""
+                val status = (obj["status"] as? JsonPrimitive)?.content?.lowercase(java.util.Locale.ROOT) ?: ""
                 val count = extractQueriesLong(obj)
                 total += count
                 when (status) {
@@ -279,7 +279,7 @@ data class DetailedAnalytics(
             var maxLen = 0
             for (item in seriesArray) {
                 val obj = item as? JsonObject ?: continue
-                val status = (obj["status"] as? JsonPrimitive)?.content?.lowercase() ?: continue
+                val status = (obj["status"] as? JsonPrimitive)?.content?.lowercase(java.util.Locale.ROOT) ?: continue
                 val queriesArr = obj["queries"] as? JsonArray ?: continue
                 val values = queriesArr.map { elem ->
                     val prim = elem as? JsonPrimitive

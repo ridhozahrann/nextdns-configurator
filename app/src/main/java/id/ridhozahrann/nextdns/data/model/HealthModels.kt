@@ -19,11 +19,26 @@ data class DnsConnectionTestResult(
     val isUsingNextDns: Boolean
         get() = status.equals("ok", ignoreCase = true)
 
-    fun matchesProfile(expectedProfileId: String?): Boolean =
-        isUsingNextDns &&
-            !profileId.isNullOrBlank() &&
-            !expectedProfileId.isNullOrBlank() &&
-            profileId.equals(expectedProfileId, ignoreCase = true)
+    /**
+     * `test.nextdns.io` returns an opaque profile fingerprint hash (typically `fp...` >= 10 chars)
+     * rather than the human 6-character profile ID shown in URLs/setup pages.
+     */
+    val isFingerprintToken: Boolean
+        get() = profileId?.let { it.startsWith("fp", ignoreCase = true) && it.length >= 10 } == true
+
+    fun matchesProfile(
+        expectedProfileId: String?,
+        expectedFingerprint: String? = null,
+    ): Boolean {
+        if (!isUsingNextDns || profileId.isNullOrBlank()) return false
+        if (!expectedFingerprint.isNullOrBlank() && profileId.equals(expectedFingerprint, ignoreCase = true)) {
+            return true
+        }
+        return !expectedProfileId.isNullOrBlank() && profileId.equals(expectedProfileId, ignoreCase = true)
+    }
+
+    fun matchesProfile(profile: NextDnsProfile?): Boolean =
+        matchesProfile(expectedProfileId = profile?.id, expectedFingerprint = profile?.fingerprint)
 
     companion object {
         fun fromJsonObject(obj: JsonObject): DnsConnectionTestResult {

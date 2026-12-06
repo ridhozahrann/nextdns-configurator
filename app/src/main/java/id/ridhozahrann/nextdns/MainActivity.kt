@@ -106,6 +106,9 @@ class MainActivity : ComponentActivity() {
                                 NoProfilesScreen(
                                     statusMessage = state.authError,
                                     isBusy = state.isMutatingProfile || state.isAuthenticating,
+                                    appLanguage = state.appLanguage,
+                                    onSelectLanguage = viewModel::setAppLanguage,
+                                    events = viewModel.events,
                                     onCreateProfile = viewModel::createProfile,
                                     onReload = viewModel::restoreSession,
                                     onLogout = viewModel::logout,

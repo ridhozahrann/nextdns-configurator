@@ -33,18 +33,28 @@ jobs:
       - name: Run unit tests
         run: bash gradlew testDebugUnitTest --stacktrace
 
-      - name: Extract versionName from app/build.gradle.kts
+      - name: Extract versionName and verify monotonic versionCode
         id: version
         if: github.event_name != 'pull_request'
         run: |
           VERSION=$(grep -E 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-          if [ -z "$VERSION" ]; then
-            echo "Failed to extract versionName from app/build.gradle.kts"
+          VERSION_CODE=$(grep -E 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n 1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          if [ -z "$VERSION" ] || [ -z "$VERSION_CODE" ]; then
+            echo "Failed to extract versionName or versionCode from app/build.gradle.kts"
             exit 1
           fi
           TAG="v${VERSION}"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          PREV_TAG=$(git tag -l 'v*' --sort=-v:refname | grep -Fxv "$TAG" | head -n 1 || true)
+          if [ -n "$PREV_TAG" ]; then
+            PREV_CODE=$(git show "${PREV_TAG}:app/build.gradle.kts" | grep -E 'versionCode\s*=\s*[0-9]+' | head -n 1 | sed -E 's/[^0-9]*([0-9]+).*/\1/' || true)
+            if [ -n "$PREV_CODE" ] && [ "$VERSION_CODE" -le "$PREV_CODE" ]; then
+              echo "::error::versionCode ($VERSION_CODE) must be strictly greater than prior release $PREV_TAG ($PREV_CODE) to permit seamless in-place updates."
+              exit 1
+            fi
+          fi
           if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
@@ -78,6 +88,10 @@ jobs:
             echo "path=${KEYSTORE_FILE}" >> "$GITHUB_OUTPUT"
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
+            if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+              echo "::error::Release signing secrets are required for tagged releases (${GITHUB_REF}). Refusing to publish a debug-signed APK."
+              exit 1
+            fi
             echo "::warning::Release signing secrets are not set; APK will be signed with an ephemeral debug key (requires uninstall before updating). Set RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, and RELEASE_KEY_PASSWORD in repository secrets to enable in-place updates."
             echo "configured=false" >> "$GITHUB_OUTPUT"
           fi

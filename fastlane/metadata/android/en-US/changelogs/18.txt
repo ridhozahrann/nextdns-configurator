@@ -1,0 +1,4 @@
+• Fix NextDNS profile fingerprint matching on test.nextdns.io, distinguish 3 Android Private DNS modes, and detect reversed DoT hostnames
+• Fix scrollbar visibility/cache and promote Profile Controls to a full-screen dialog while preventing accidental sheet dismissals
+• Add Live log auto-refresh, Logs-disabled banner, TLD input, Recreation timezone/presets, and live Backup diff preview
+• Add in-app GitHub Release update checker with SHA-256 verification

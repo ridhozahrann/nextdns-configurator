@@ -3,6 +3,7 @@ package id.ridhozahrann.nextdns.ui.state
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import id.ridhozahrann.nextdns.BuildConfig
 import id.ridhozahrann.nextdns.core.backup.ProfileBackupManager
 import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
 import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotRecord
@@ -19,9 +20,13 @@ import id.ridhozahrann.nextdns.core.storage.PreferencesStore
 import id.ridhozahrann.nextdns.core.storage.SharedPreferencesStore
 import id.ridhozahrann.nextdns.core.util.AndroidConnectivityPrivateDnsInspector
 import id.ridhozahrann.nextdns.core.util.AndroidPrivateDnsStatus
+import id.ridhozahrann.nextdns.core.util.AppUpdateChecker
+import id.ridhozahrann.nextdns.core.util.GitHubAppUpdateChecker
 import id.ridhozahrann.nextdns.core.util.KeyedDebouncer
 import id.ridhozahrann.nextdns.core.util.NoopPrivateDnsInspector
 import id.ridhozahrann.nextdns.core.util.PrivateDnsInspector
+import id.ridhozahrann.nextdns.core.util.UpdateCheckResult
+import id.ridhozahrann.nextdns.core.util.UpdateCheckState
 import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
 import id.ridhozahrann.nextdns.core.util.validateDomain
 import id.ridhozahrann.nextdns.data.api.NextDnsApiClient
@@ -141,6 +146,7 @@ data class AppUiState(
     val detailedAnalytics: DetailedAnalytics = DetailedAnalytics.EMPTY,
     val isLoadingDetailedAnalytics: Boolean = false,
     val hasLoadedDetailedAnalytics: Boolean = false,
+    val detailedAnalyticsError: String? = null,
     val recentBlockedLogs: List<DnsLogEntry> = emptyList(),
     val isLoadingRecentBlocked: Boolean = false,
     val catalog: FeatureCatalog = FeatureCatalog.EMPTY,
@@ -156,6 +162,7 @@ data class AppUiState(
     val androidPrivateDns: AndroidPrivateDnsStatus? = null,
     val isTestingDnsConnection: Boolean = false,
     val dnsConnectionError: String? = null,
+    val updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
 )
 
 class MainViewModel(
@@ -165,6 +172,7 @@ class MainViewModel(
     catalog: FeatureCatalog,
     private val guideRepository: YokoffingGuideRepository = StaticYokoffingGuideRepository(),
     private val privateDnsInspector: PrivateDnsInspector = NoopPrivateDnsInspector,
+    private val updateChecker: AppUpdateChecker = GitHubAppUpdateChecker(),
     debounceMillis: Long = 350L,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : ViewModel() {
@@ -185,6 +193,7 @@ class MainViewModel(
     private var dnsTestJob: Job? = null
     private var troubleshooterLoadJob: Job? = null
     private var guideSyncJob: Job? = null
+    private var updateCheckJob: Job? = null
     private val activeMutationJobs = mutableSetOf<Job>()
 
     private val initialGuideRepo = GuideReferenceRepo.fromId(prefsStore.selectedGuideRepoId)
@@ -407,6 +416,7 @@ class MainViewModel(
                 detailedAnalytics = DetailedAnalytics.EMPTY,
                 isLoadingDetailedAnalytics = false,
                 hasLoadedDetailedAnalytics = false,
+                detailedAnalyticsError = null,
                 recentBlockedLogs = emptyList(),
                 isLoadingRecentBlocked = false,
                 profileSnapshots = nextSnapshots,
@@ -673,6 +683,48 @@ class MainViewModel(
     fun setAppLanguage(language: AppLanguage) {
         prefsStore.appLanguage = language
         _uiState.update { it.copy(appLanguage = language) }
+    }
+
+    fun checkForAppUpdates(currentVersion: String = BuildConfig.VERSION_NAME) {
+        updateCheckJob?.cancel()
+        updateCheckJob = scope.launch {
+            _uiState.update { it.copy(updateCheckState = UpdateCheckState.Checking) }
+            try {
+                when (val res = updateChecker.checkLatestRelease(currentVersion)) {
+                    is UpdateCheckResult.UpToDate -> {
+                        _uiState.update {
+                            it.copy(updateCheckState = UpdateCheckState.UpToDate(res.currentVersion))
+                        }
+                    }
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        _uiState.update {
+                            it.copy(updateCheckState = UpdateCheckState.UpdateAvailable(res.release))
+                        }
+                    }
+                    is UpdateCheckResult.Failed -> {
+                        _uiState.update {
+                            it.copy(
+                                updateCheckState = UpdateCheckState.Error(
+                                    messageId = res.messageId,
+                                    messageEn = res.messageEn,
+                                ),
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        updateCheckState = UpdateCheckState.Error(
+                            messageId = "Gagal memeriksa pembaruan.",
+                            messageEn = "Failed to check for updates.",
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     fun setActiveListType(type: DomainListType) {
@@ -1176,6 +1228,79 @@ class MainViewModel(
         }
     }
 
+    fun updateRecreationTimezone(timezone: String) {
+        val trimmed = timezone.trim()
+        if (trimmed.isEmpty()) return
+        val apiKey = currentApiKey ?: return
+        val profileId = requireEditableProfile()?.id ?: return
+        val sessionId = profileSessionId
+        val prevPar = _uiState.value.parentalControl
+        val prevRec = prevPar.recreation
+        if (prevRec.timezone == trimmed) return
+        val nextRec = prevRec.copy(timezone = trimmed)
+        _uiState.update { it.copy(parentalControl = prevPar.copy(recreation = nextRec)) }
+        markSaving()
+
+        launchProfileMutation {
+            try {
+                repository.patchRecreation(apiKey, profileId, nextRec)
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                markSaved()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                _uiState.update { it.copy(parentalControl = prevPar) }
+                markError()
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to save schedule timezone" else "Gagal menyimpan zona waktu jadwal",
+                    ),
+                )
+            }
+        }
+    }
+
+    fun applyRecreationScheduleMap(times: Map<String, RecreationWindow>) {
+        val apiKey = currentApiKey ?: return
+        val profileId = requireEditableProfile()?.id ?: return
+        val sessionId = profileSessionId
+        val prevPar = _uiState.value.parentalControl
+        val prevRec = prevPar.recreation
+        val normalizedTimes = times.mapValues { (_, w) -> w.normalizedForApi() }
+        val nextRec = prevRec.copy(times = normalizedTimes)
+        val nextPar = if (normalizedTimes.isEmpty()) {
+            prevPar.copy(
+                recreation = nextRec,
+                serviceRecreation = prevPar.serviceRecreation.mapValues { false },
+                categoryRecreation = prevPar.categoryRecreation.mapValues { false },
+            )
+        } else {
+            prevPar.copy(recreation = nextRec)
+        }
+        _uiState.update { it.copy(parentalControl = nextPar) }
+        markSaving()
+
+        launchProfileMutation {
+            try {
+                repository.patchRecreation(apiKey, profileId, nextRec)
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                markSaved()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                _uiState.update { it.copy(parentalControl = prevPar) }
+                markError()
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to update recreation schedule" else "Gagal memperbarui jadwal rekreasi",
+                    ),
+                )
+            }
+        }
+    }
+
     fun updateLogRetention(retentionSeconds: Int) {
         val apiKey = currentApiKey ?: return
         val profileId = requireEditableProfile()?.id ?: return
@@ -1334,12 +1459,12 @@ class MainViewModel(
         val apiKey = currentApiKey ?: return
         val profileId = requireEditableProfile()?.id ?: return
         val sessionId = profileSessionId
-        val targetLower = domains.map { it.lowercase() }.toSet()
+        val targetLower = domains.map { it.lowercase(Locale.ROOT) }.toSet()
         val prevList = domainListFor(type)
-        val removed = prevList.filter { it.id.lowercase() in targetLower }
+        val removed = prevList.filter { it.id.lowercase(Locale.ROOT) in targetLower }
         if (removed.isEmpty()) return
 
-        setDomainListFor(type, prevList.filterNot { it.id.lowercase() in targetLower })
+        setDomainListFor(type, prevList.filterNot { it.id.lowercase(Locale.ROOT) in targetLower })
         markSaving()
 
         launchProfileMutation {
@@ -1379,14 +1504,14 @@ class MainViewModel(
         val apiKey = currentApiKey ?: return
         val profileId = requireEditableProfile()?.id ?: return
         val sessionId = profileSessionId
-        val targetLower = domains.map { it.lowercase() }.toSet()
+        val targetLower = domains.map { it.lowercase(Locale.ROOT) }.toSet()
         val prevList = domainListFor(type)
-        val toPause = prevList.filter { it.active && it.id.lowercase() in targetLower }
+        val toPause = prevList.filter { it.active && it.id.lowercase(Locale.ROOT) in targetLower }
         if (toPause.isEmpty()) return
 
         setDomainListFor(
             type,
-            prevList.map { if (it.id.lowercase() in targetLower) it.copy(active = false) else it },
+            prevList.map { if (it.id.lowercase(Locale.ROOT) in targetLower) it.copy(active = false) else it },
         )
         markSaving()
 
@@ -1437,7 +1562,7 @@ class MainViewModel(
                 if (!isCurrentSession(profileId, sessionId)) return@launch
                 val unique = page.entries
                     .filter { it.domain.isNotBlank() && it.domain != "-" }
-                    .distinctBy { it.domain.lowercase() }
+                    .distinctBy { it.domain.lowercase(Locale.ROOT) }
                     .take(12)
                 _uiState.update {
                     it.copy(
@@ -1558,11 +1683,7 @@ class MainViewModel(
                     }
                     is GuideSyncResult.Failed -> {
                         if (_uiState.value.selectedGuideRepo != targetRepo) return@launch
-                        val warningMsg = if (isEn()) {
-                            "Could not sync $repoLabel guide from GitHub."
-                        } else {
-                            result.message
-                        }
+                        val warningMsg = result.localizedMessage(isEn())
                         _uiState.update {
                             it.copy(
                                 isSyncingGuide = false,
@@ -1572,13 +1693,7 @@ class MainViewModel(
                         }
                         if (force) {
                             _events.tryEmit(
-                                UiEvent.ShowSnackbar(
-                                    if (isEn()) {
-                                        "Could not sync $repoLabel guide from GitHub. Showing saved guide."
-                                    } else {
-                                        result.message
-                                    },
-                                ),
+                                UiEvent.ShowSnackbar(warningMsg),
                             )
                         }
                     }
@@ -1610,7 +1725,7 @@ class MainViewModel(
         val apiKey = currentApiKey ?: return
         val profileId = requireEditableProfile()?.id ?: return
         val sessionId = profileSessionId
-        val normalized = tld.trim().lowercase().removePrefix(".")
+        val normalized = tld.trim().lowercase(Locale.ROOT).removePrefix(".")
         if (normalized.isEmpty()) return
 
         val debounceKey = "$profileId:tld:$normalized"
@@ -1674,7 +1789,7 @@ class MainViewModel(
         val sessionId = profileSessionId
         val repoName = _uiState.value.selectedGuideRepo.displayName
         val normalizedTargets = tlds.mapNotNull {
-            it.trim().lowercase().removePrefix(".").takeIf(String::isNotBlank)
+            it.trim().lowercase(Locale.ROOT).removePrefix(".").takeIf(String::isNotBlank)
         }.distinct()
         if (normalizedTargets.isEmpty()) return
 
@@ -1765,14 +1880,14 @@ class MainViewModel(
         val profileId = requireEditableProfile()?.id ?: return
         val sessionId = profileSessionId
         val prevList = domainListFor(pack.listType)
-        val existingByLower = prevList.associateBy { it.id.lowercase() }
+        val existingByLower = prevList.associateBy { it.id.lowercase(Locale.ROOT) }
 
         val toAdd = mutableListOf<String>()
         val toPatch = mutableListOf<Pair<String, Boolean>>()
 
         for (rawDomain in pack.domains) {
             val domain = normalizeDomainInput(rawDomain)
-            val existing = existingByLower[domain.lowercase()]
+            val existing = existingByLower[domain.lowercase(Locale.ROOT)]
             if (enable) {
                 when {
                     existing == null -> toAdd += domain
@@ -2118,13 +2233,13 @@ class MainViewModel(
             .filter { it.isEssential }
             .flatMap { it.domains }
             .distinct()
-        val guideEssentialAllowLower = guideEssentialAllowDomains.map { it.lowercase() }.toSet()
+        val guideEssentialAllowLower = guideEssentialAllowDomains.map { it.lowercase(Locale.ROOT) }.toSet()
         val essentialAllowDomains = if (includeEssentialAllowlist) guideEssentialAllowDomains else emptyList()
-        val existingAllowByLower = prevAllow.associateBy { it.id.lowercase() }
+        val existingAllowByLower = prevAllow.associateBy { it.id.lowercase(Locale.ROOT) }
         val allowToAdd = mutableListOf<String>()
         val allowToActivate = mutableListOf<String>()
         for (d in essentialAllowDomains) {
-            val existing = existingAllowByLower[d.lowercase()]
+            val existing = existingAllowByLower[d.lowercase(Locale.ROOT)]
             when {
                 existing == null -> allowToAdd += d
                 !existing.active -> allowToActivate += existing.id
@@ -2133,7 +2248,7 @@ class MainViewModel(
 
         val denyToDelete = if (cleanExtraDomainLists) prevDeny else emptyList()
         val allowToDelete = if (cleanExtraDomainLists) {
-            prevAllow.filter { it.id.lowercase() !in guideEssentialAllowLower }
+            prevAllow.filter { it.id.lowercase(Locale.ROOT) !in guideEssentialAllowLower }
         } else {
             emptyList()
         }
@@ -2201,11 +2316,11 @@ class MainViewModel(
             logRetention = targetLogRetention ?: prevSet.logRetention,
         )
         val activateSet = allowToActivate.toSet()
-        val deletedAllowIds = allowToDelete.map { it.id.lowercase() }.toSet()
+        val deletedAllowIds = allowToDelete.map { it.id.lowercase(Locale.ROOT) }.toSet()
         val nextDeny = if (cleanExtraDomainLists) emptyList() else prevDeny
         val nextAllow = allowToAdd.map { DomainRule(id = it, active = true) } +
             prevAllow
-                .filterNot { it.id.lowercase() in deletedAllowIds }
+                .filterNot { it.id.lowercase(Locale.ROOT) in deletedAllowIds }
                 .map { if (it.id in activateSet) it.copy(active = true) else it }
 
         val tierLabelEn = tier.localizedLabel(true, selectedRepo)
@@ -2397,7 +2512,22 @@ class MainViewModel(
                         ),
                     )
                 } else {
-                    _uiState.update { it.copy(isApplyingGuidePreset = false, applyProgressLabel = null) }
+                    _uiState.update {
+                        if (completedOps == 0) {
+                            it.copy(
+                                security = prevSec,
+                                privacy = prevPriv,
+                                parentalControl = prevPar,
+                                settings = prevSet,
+                                denylist = prevDeny,
+                                allowlist = prevAllow,
+                                isApplyingGuidePreset = false,
+                                applyProgressLabel = null,
+                            )
+                        } else {
+                            it.copy(isApplyingGuidePreset = false, applyProgressLabel = null)
+                        }
+                    }
                     markError()
                     val summaryMsg = if (completedOps > 0) {
                         if (isEn()) {
@@ -2612,8 +2742,16 @@ class MainViewModel(
         }
     }
 
-    fun addDomain(type: DomainListType, rawDomain: String, onValidationError: (String) -> Unit = {}) {
-        if (requireEditableProfile() == null) return
+    fun addDomain(
+        type: DomainListType,
+        rawDomain: String,
+        onValidationError: (String) -> Unit = {},
+        onSuccess: () -> Unit = {},
+    ) {
+        if (requireEditableProfile() == null) {
+            onValidationError(s().viewerReadOnlyActionBlocked)
+            return
+        }
         val error = validateDomain(
             input = rawDomain,
             isEnglish = isEn(),
@@ -2624,7 +2762,13 @@ class MainViewModel(
             return
         }
         val domain = normalizeDomainInput(rawDomain)
-        addDomainInternal(type = type, domain = domain, active = true, onDuplicateError = onValidationError)
+        addDomainInternal(
+            type = type,
+            domain = domain,
+            active = true,
+            onDuplicateError = onValidationError,
+            onSuccess = onSuccess,
+        )
     }
 
     private fun addDomainInternal(
@@ -2632,9 +2776,18 @@ class MainViewModel(
         domain: String,
         active: Boolean,
         onDuplicateError: (String) -> Unit = {},
+        onSuccess: () -> Unit = {},
     ) {
-        val apiKey = currentApiKey ?: return
-        val profileId = requireEditableProfile()?.id ?: return
+        val apiKey = currentApiKey
+        if (apiKey == null) {
+            onDuplicateError(if (isEn()) "Session expired" else "Sesi berakhir")
+            return
+        }
+        val profileId = requireEditableProfile()?.id
+        if (profileId == null) {
+            onDuplicateError(s().viewerReadOnlyActionBlocked)
+            return
+        }
         val sessionId = profileSessionId
 
         val existing = domainListFor(type)
@@ -2648,6 +2801,7 @@ class MainViewModel(
                         if (isEn()) "Reactivated ${existingRule.id} in $label" else "${existingRule.id} diaktifkan kembali di $label",
                     ),
                 )
+                onSuccess()
                 return
             }
             val label = type.localizedLabel(isEn())
@@ -2669,6 +2823,7 @@ class MainViewModel(
                 }
                 if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markSaved()
+                onSuccess()
                 val label = type.localizedLabel(isEn())
                 _events.tryEmit(
                     UiEvent.ShowSnackbar(
@@ -2681,19 +2836,20 @@ class MainViewModel(
                 if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 setDomainListFor(type, domainListFor(type).filterNot { it.id.equals(domain, ignoreCase = true) })
                 markError()
-                _events.tryEmit(
-                    UiEvent.ShowSnackbar(
-                        if (isEn()) "Failed to add domain: ${e.localizedMessage(true)}"
-                        else "Gagal menambah domain: ${e.userMessage}",
-                    ),
-                )
+                val msg = if (isEn()) {
+                    "Failed to add domain: ${e.localizedMessage(true)}"
+                } else {
+                    "Gagal menambah domain: ${e.userMessage}"
+                }
+                onDuplicateError(msg)
+                _events.tryEmit(UiEvent.ShowSnackbar(msg))
             } catch (_: Exception) {
                 if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 setDomainListFor(type, domainListFor(type).filterNot { it.id.equals(domain, ignoreCase = true) })
                 markError()
-                _events.tryEmit(
-                    UiEvent.ShowSnackbar(if (isEn()) "Failed to add domain" else "Gagal menambah domain"),
-                )
+                val msg = if (isEn()) "Failed to add domain" else "Gagal menambah domain"
+                onDuplicateError(msg)
+                _events.tryEmit(UiEvent.ShowSnackbar(msg))
             }
         }
     }
@@ -2896,7 +3052,12 @@ class MainViewModel(
         val device = _uiState.value.logDeviceFilterId
         detailedAnalyticsJob?.cancel()
         detailedAnalyticsJob = scope.launch {
-            _uiState.update { it.copy(isLoadingDetailedAnalytics = true) }
+            _uiState.update {
+                it.copy(
+                    isLoadingDetailedAnalytics = true,
+                    detailedAnalyticsError = null,
+                )
+            }
             try {
                 val detailed = repository.getDetailedAnalytics(
                     apiKey = apiKey,
@@ -2911,13 +3072,27 @@ class MainViewModel(
                         isLoadingDetailedAnalytics = false,
                         hasLoadedDetailedAnalytics = true,
                         detailedAnalytics = detailed,
+                        detailedAnalyticsError = null,
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: NextDnsException) {
+                if (!isCurrentSession(profileId, sessionId)) return@launch
+                _uiState.update {
+                    it.copy(
+                        isLoadingDetailedAnalytics = false,
+                        detailedAnalyticsError = e.localizedMessage(isEn()),
+                    )
+                }
             } catch (_: Exception) {
                 if (!isCurrentSession(profileId, sessionId)) return@launch
-                _uiState.update { it.copy(isLoadingDetailedAnalytics = false) }
+                _uiState.update {
+                    it.copy(
+                        isLoadingDetailedAnalytics = false,
+                        detailedAnalyticsError = s().analyticsLoadError,
+                    )
+                }
             }
         }
     }
@@ -2997,6 +3172,7 @@ class MainViewModel(
                         analytics = AnalyticsStatusSummary.EMPTY,
                         detailedAnalytics = DetailedAnalytics.EMPTY,
                         hasLoadedDetailedAnalytics = false,
+                        detailedAnalyticsError = null,
                         topDomainsByReason = emptyList(),
                     )
                 }
@@ -3024,7 +3200,10 @@ class MainViewModel(
         }
     }
 
-    fun reloadLogs(refreshDetailedAnalytics: Boolean = false) {
+    fun reloadLogs(
+        refreshDetailedAnalytics: Boolean = false,
+        silent: Boolean = false,
+    ) {
         val apiKey = currentApiKey ?: return
         val profileId = _uiState.value.activeProfile?.id ?: return
         val sessionId = profileSessionId
@@ -3033,13 +3212,15 @@ class MainViewModel(
         logsLoadJob?.cancel()
         loadMoreLogsJob?.cancel()
         logsLoadJob = scope.launch {
-            _uiState.update {
-                it.copy(
-                    isLoadingLogs = true,
-                    isLoadingMoreLogs = false,
-                    logsLoadMoreError = null,
-                    logsCapReached = false,
-                )
+            if (!silent) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingLogs = true,
+                        isLoadingMoreLogs = false,
+                        logsLoadMoreError = null,
+                        logsCapReached = false,
+                    )
+                }
             }
             try {
                 val state = _uiState.value
@@ -3082,19 +3263,23 @@ class MainViewModel(
             } catch (e: NextDnsException) {
                 if (!isCurrentSession(profileId, sessionId) || logsQueryVersion != queryVersion) return@launch
                 _uiState.update { it.copy(isLoadingLogs = false) }
-                _events.tryEmit(
-                    UiEvent.ShowSnackbar(
-                        if (isEn()) "Failed to load logs: ${e.localizedMessage(true)}" else "Gagal memuat log: ${e.userMessage}",
-                    ),
-                )
+                if (!silent) {
+                    _events.tryEmit(
+                        UiEvent.ShowSnackbar(
+                            if (isEn()) "Failed to load logs: ${e.localizedMessage(true)}" else "Gagal memuat log: ${e.userMessage}",
+                        ),
+                    )
+                }
             } catch (_: Exception) {
                 if (!isCurrentSession(profileId, sessionId) || logsQueryVersion != queryVersion) return@launch
                 _uiState.update { it.copy(isLoadingLogs = false) }
-                _events.tryEmit(
-                    UiEvent.ShowSnackbar(
-                        if (isEn()) "Failed to load DNS query logs" else "Gagal memuat log kueri DNS",
-                    ),
-                )
+                if (!silent) {
+                    _events.tryEmit(
+                        UiEvent.ShowSnackbar(
+                            if (isEn()) "Failed to load DNS query logs" else "Gagal memuat log kueri DNS",
+                        ),
+                    )
+                }
             }
         }
     }
@@ -3378,17 +3563,8 @@ class MainViewModel(
     }
 
     private suspend fun executeResilientMutation(block: suspend () -> Unit) {
-        try {
-            block()
-        } catch (e: NextDnsException) {
-            val waitSec = e.retryAfterSeconds
-            if (e.isRateLimited && waitSec != null && waitSec in 1L..10L) {
-                delay(waitSec * 1000L)
-                block()
-            } else {
-                throw e
-            }
-        }
+        // HTTP-layer retry and Retry-After handling live in NextDnsApiClient.executeUrl
+        block()
     }
 
     private fun applyFullTargetConfig(
@@ -3493,26 +3669,26 @@ class MainViewModel(
             null
         }
 
-        val prevDenyByLower = prevDeny.associateBy { it.id.lowercase() }
-        val targetDenyByLower = target.denylist.associateBy { it.id.lowercase() }
-        val denyToAdd = if (hasDeny) target.denylist.filter { it.id.lowercase() !in prevDenyByLower } else emptyList()
-        val denyToDelete = if (hasDeny) prevDeny.filter { it.id.lowercase() !in targetDenyByLower } else emptyList()
+        val prevDenyByLower = prevDeny.associateBy { it.id.lowercase(Locale.ROOT) }
+        val targetDenyByLower = target.denylist.associateBy { it.id.lowercase(Locale.ROOT) }
+        val denyToAdd = if (hasDeny) target.denylist.filter { it.id.lowercase(Locale.ROOT) !in prevDenyByLower } else emptyList()
+        val denyToDelete = if (hasDeny) prevDeny.filter { it.id.lowercase(Locale.ROOT) !in targetDenyByLower } else emptyList()
         val denyToPatch = if (hasDeny) {
             target.denylist.mapNotNull { t ->
-                val p = prevDenyByLower[t.id.lowercase()]
+                val p = prevDenyByLower[t.id.lowercase(Locale.ROOT)]
                 if (p != null && p.active != t.active) p.id to t.active else null
             }
         } else {
             emptyList()
         }
 
-        val prevAllowByLower = prevAllow.associateBy { it.id.lowercase() }
-        val targetAllowByLower = target.allowlist.associateBy { it.id.lowercase() }
-        val allowToAdd = if (hasAllow) target.allowlist.filter { it.id.lowercase() !in prevAllowByLower } else emptyList()
-        val allowToDelete = if (hasAllow) prevAllow.filter { it.id.lowercase() !in targetAllowByLower } else emptyList()
+        val prevAllowByLower = prevAllow.associateBy { it.id.lowercase(Locale.ROOT) }
+        val targetAllowByLower = target.allowlist.associateBy { it.id.lowercase(Locale.ROOT) }
+        val allowToAdd = if (hasAllow) target.allowlist.filter { it.id.lowercase(Locale.ROOT) !in prevAllowByLower } else emptyList()
+        val allowToDelete = if (hasAllow) prevAllow.filter { it.id.lowercase(Locale.ROOT) !in targetAllowByLower } else emptyList()
         val allowToPatch = if (hasAllow) {
             target.allowlist.mapNotNull { t ->
-                val p = prevAllowByLower[t.id.lowercase()]
+                val p = prevAllowByLower[t.id.lowercase(Locale.ROOT)]
                 if (p != null && p.active != t.active) p.id to t.active else null
             }
         } else {
@@ -3785,7 +3961,22 @@ class MainViewModel(
                     onSuccess()
                     _events.tryEmit(UiEvent.ShowSnackbar(successMessage))
                 } else {
-                    _uiState.update { it.copy(isApplyingGuidePreset = false, applyProgressLabel = null) }
+                    _uiState.update {
+                        if (completedOps == 0) {
+                            it.copy(
+                                security = prevSec,
+                                privacy = prevPriv,
+                                parentalControl = prevPar,
+                                settings = prevSet,
+                                denylist = prevDeny,
+                                allowlist = prevAllow,
+                                isApplyingGuidePreset = false,
+                                applyProgressLabel = null,
+                            )
+                        } else {
+                            it.copy(isApplyingGuidePreset = false, applyProgressLabel = null)
+                        }
+                    }
                     markError()
                     val summaryMsg = if (completedOps > 0) {
                         if (isEn()) {
@@ -3954,6 +4145,7 @@ class MainViewModel(
                 catalog = catalog,
                 guideRepository = guideRepository,
                 privateDnsInspector = AndroidConnectivityPrivateDnsInspector(appContext),
+                updateChecker = GitHubAppUpdateChecker(client = guideClient),
             ) as T
         }
     }

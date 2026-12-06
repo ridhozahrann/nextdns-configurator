@@ -217,4 +217,21 @@ class ProfileBackupManagerTest {
         assertEquals(1, parsed.config.allowlist.size)
         assertEquals("nextdns.io", parsed.config.allowlist.first().id)
     }
+
+    @Test
+    fun `computeToggleDiff with empty target returns empty map unless explicitly reverted`() {
+        val current = mapOf(
+            "threatIntelligenceFeeds" to true,
+            "dnsRebinding" to true,
+        )
+        assertEquals(emptyMap<String, Boolean>(), ProfileBackupManager.computeToggleDiff(current, emptyMap()))
+        assertEquals(
+            mapOf("threatIntelligenceFeeds" to false, "dnsRebinding" to false),
+            ProfileBackupManager.computeToggleDiff(
+                current = current,
+                target = emptyMap(),
+                revertMissingWhenTargetEmpty = true,
+            ),
+        )
+    }
 }

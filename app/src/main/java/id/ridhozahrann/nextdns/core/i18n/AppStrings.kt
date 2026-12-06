@@ -385,6 +385,48 @@ interface AppStrings {
     val logsCapReachedNotice: String
     val wildcardStrippedHintFormat: String // %s = normalized domain
     val normalizedPreviewPrefix: String
+    val androidPrivateDnsAutoMode: String
+    val androidPrivateDnsOffMode: String
+    val androidPrivateDnsReversedFormat: String // %s = expected profile id
+    val healthConnectionDifferentProfileGeneric: String
+    val noServiceMatch: String
+    val addTldLabel: String
+    val addTldPlaceholder: String
+    val addTldAction: String
+    val emptyTldsHint: String
+    val recreationTimezoneLabel: String
+    val recreationPresetWeekdays: String
+    val recreationPresetWeekend: String
+    val recreationClearAll: String
+    val recreationCopyWeekdays: String
+    val recreationMidnightLabel: String
+    val liveLogToggle: String
+    val logsDisabledTitle: String
+    val logsDisabledSubtitle: String
+    val enableLogsAction: String
+    val reasonFilterLoadedHintFormat: String // %d = loaded log entries count
+    val deviceQuotaNote: String
+    val analyticsLoadError: String
+    val logDetailProtocol: String
+    val logDetailEncrypted: String
+    val logDetailPlain: String
+    val logDetailType: String
+    val logDetailMatched: String
+    val logDetailTracker: String
+    val logDetailRoot: String
+    val logDetailIp: String
+    val importDiffPreviewTitle: String
+    val importNoChangesHint: String
+    val sectionAboutAndUpdates: String
+    val appVersionLabel: String
+    val checkForUpdatesTitle: String
+    val checkForUpdatesSubtitle: String
+    val checkingUpdates: String
+    val appUpToDateMessage: String
+    val updateAvailableTitleFormat: String // %s = version
+    val downloadUpdateAction: String
+    val updateSha256Label: String
+
     companion object {
         val En: AppStrings = object : AppStrings {
             override val isEnglish = true
@@ -746,6 +788,47 @@ interface AppStrings {
             override val logsCapReachedNotice = "Showing up to 2,000 log entries. Use search or filters to narrow results."
             override val wildcardStrippedHintFormat = "Wildcard \"*.\" is stripped automatically — NextDNS already matches all subdomains of %s."
             override val normalizedPreviewPrefix = "Will be saved as:"
+            override val androidPrivateDnsAutoMode = "Automatic (opportunistic DoT, no custom hostname)"
+            override val androidPrivateDnsOffMode = "Off"
+            override val androidPrivateDnsReversedFormat = "Hostname format looks reversed. Put device name first, then profile ID (e.g. Phone-%s.dns.nextdns.io)."
+            override val healthConnectionDifferentProfileGeneric = "Connected to NextDNS, but routing through a different NextDNS profile."
+            override val noServiceMatch = "No matching apps or services found."
+            override val addTldLabel = "Add TLD (e.g. zip, mov)"
+            override val addTldPlaceholder = "zip"
+            override val addTldAction = "Block TLD"
+            override val emptyTldsHint = "No custom TLDs blocked yet."
+            override val recreationTimezoneLabel = "Schedule timezone"
+            override val recreationPresetWeekdays = "Weekdays 16:00–19:00"
+            override val recreationPresetWeekend = "Weekend 09:00–21:00"
+            override val recreationClearAll = "Clear schedule"
+            override val recreationCopyWeekdays = "Copy to Mon–Fri"
+            override val recreationMidnightLabel = "24:00 (midnight)"
+            override val liveLogToggle = "Live"
+            override val logsDisabledTitle = "DNS logging is disabled"
+            override val logsDisabledSubtitle = "Enable query logs on this profile to inspect blocked domains and analytics."
+            override val enableLogsAction = "Enable Logs"
+            override val reasonFilterLoadedHintFormat = "Filtering across %d loaded log entries"
+            override val deviceQuotaNote = "Filtered device only (not account total)"
+            override val analyticsLoadError = "Could not load detailed analytics."
+            override val logDetailProtocol = "Protocol"
+            override val logDetailEncrypted = "Encrypted"
+            override val logDetailPlain = "Plain"
+            override val logDetailType = "Type"
+            override val logDetailMatched = "Matched"
+            override val logDetailTracker = "Tracker"
+            override val logDetailRoot = "Root"
+            override val logDetailIp = "IP"
+            override val importDiffPreviewTitle = "Estimated changes for selected sections"
+            override val importNoChangesHint = "Active profile already matches selected backup sections."
+            override val sectionAboutAndUpdates = "About & Updates"
+            override val appVersionLabel = "Installed version"
+            override val checkForUpdatesTitle = "Check for app updates"
+            override val checkForUpdatesSubtitle = "Check latest GitHub Release & verify official SHA-256"
+            override val checkingUpdates = "Checking GitHub Releases..."
+            override val appUpToDateMessage = "You are on the latest release."
+            override val updateAvailableTitleFormat = "Update available: %s"
+            override val downloadUpdateAction = "Download APK / Open Release"
+            override val updateSha256Label = "Official APK SHA-256"
         }
 
         val Id: AppStrings = object : AppStrings {
@@ -1108,6 +1191,47 @@ interface AppStrings {
             override val logsCapReachedNotice = "Menampilkan hingga 2.000 entri log. Gunakan pencarian atau filter untuk mempersempit hasil."
             override val wildcardStrippedHintFormat = "Wildcard \"*.\" dihapus otomatis — NextDNS sudah mencakup semua subdomain dari %s."
             override val normalizedPreviewPrefix = "Akan disimpan sebagai:"
+            override val androidPrivateDnsAutoMode = "Otomatis (DoT oportunistik, tanpa hostname NextDNS)"
+            override val androidPrivateDnsOffMode = "Nonaktif"
+            override val androidPrivateDnsReversedFormat = "Format hostname terbalik. Taruh nama perangkat di depan, lalu ID profil (mis. HP-%s.dns.nextdns.io)."
+            override val healthConnectionDifferentProfileGeneric = "Terhubung ke NextDNS, tapi memakai profil NextDNS yang berbeda."
+            override val noServiceMatch = "Tidak ada aplikasi atau layanan yang cocok."
+            override val addTldLabel = "Tambah TLD (mis. zip, mov)"
+            override val addTldPlaceholder = "zip"
+            override val addTldAction = "Blokir TLD"
+            override val emptyTldsHint = "Belum ada TLD kustom yang diblokir."
+            override val recreationTimezoneLabel = "Zona waktu jadwal"
+            override val recreationPresetWeekdays = "Hari kerja 16:00–19:00"
+            override val recreationPresetWeekend = "Akhir pekan 09:00–21:00"
+            override val recreationClearAll = "Hapus semua jadwal"
+            override val recreationCopyWeekdays = "Salin ke Sen–Jum"
+            override val recreationMidnightLabel = "24:00 (tengah malam)"
+            override val liveLogToggle = "Live"
+            override val logsDisabledTitle = "Pencatatan log DNS sedang nonaktif"
+            override val logsDisabledSubtitle = "Aktifkan log kueri di profil ini untuk memantau domain yang diblokir dan analitik."
+            override val enableLogsAction = "Aktifkan Log"
+            override val reasonFilterLoadedHintFormat = "Menyaring %d entri log yang termuat"
+            override val deviceQuotaNote = "Khusus perangkat ini (bukan total kuota akun)"
+            override val analyticsLoadError = "Gagal memuat analitik terperinci."
+            override val logDetailProtocol = "Protokol"
+            override val logDetailEncrypted = "Terenkripsi"
+            override val logDetailPlain = "Polos"
+            override val logDetailType = "Tipe"
+            override val logDetailMatched = "Cocok"
+            override val logDetailTracker = "Pelacak"
+            override val logDetailRoot = "Akar"
+            override val logDetailIp = "IP"
+            override val importDiffPreviewTitle = "Perkiraan perubahan untuk bagian terpilih"
+            override val importNoChangesHint = "Profil aktif sudah sesuai dengan bagian backup terpilih."
+            override val sectionAboutAndUpdates = "Tentang & Pembaruan"
+            override val appVersionLabel = "Versi terpasang"
+            override val checkForUpdatesTitle = "Cek pembaruan aplikasi"
+            override val checkForUpdatesSubtitle = "Periksa rilis terbaru GitHub & cek SHA-256 resmi"
+            override val checkingUpdates = "Memeriksa rilis GitHub..."
+            override val appUpToDateMessage = "Anda sudah memakai versi terbaru."
+            override val updateAvailableTitleFormat = "Pembaruan tersedia: %s"
+            override val downloadUpdateAction = "Unduh APK / Buka Rilis"
+            override val updateSha256Label = "SHA-256 APK resmi"
         }
     }
 }

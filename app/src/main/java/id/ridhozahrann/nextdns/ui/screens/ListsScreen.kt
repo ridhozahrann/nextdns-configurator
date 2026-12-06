@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
@@ -74,6 +76,7 @@ import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,16 +85,16 @@ fun ListsScreen(
     onSelectListType: (DomainListType) -> Unit,
     onSearchChange: (String) -> Unit,
     onRefresh: () -> Unit,
-    onAddDomain: (DomainListType, String, (String) -> Unit) -> Unit,
+    onAddDomain: (DomainListType, String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit,
     onToggleDomain: (DomainListType, String, Boolean) -> Unit,
     onDeleteDomain: (DomainListType, String) -> Unit,
     onApplyDomainPack: (YokoffingDomainPack, Boolean) -> Unit,
     onCopyDomain: (String) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
     val canEdit = state.activeProfile?.canEditSettings != false
-    val listState = rememberLazyListState()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var packsExpanded by remember { mutableStateOf(false) }
@@ -100,7 +103,7 @@ fun ListsScreen(
     val allRules = if (activeType == DomainListType.DENYLIST) state.denylist else state.allowlist
     val oppositeRules = if (activeType == DomainListType.DENYLIST) state.allowlist else state.denylist
     val oppositeActiveLower = remember(oppositeRules) {
-        oppositeRules.filter { it.active }.map { it.id.lowercase() }.toSet()
+        oppositeRules.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
     }
     val filteredRules = remember(allRules, state.listSearchQuery) {
         val q = state.listSearchQuery.trim()
@@ -114,10 +117,10 @@ fun ListsScreen(
         }
     }
     val activeDomainSet = remember(allRules) {
-        allRules.filter { it.active }.map { it.id.lowercase() }.toSet()
+        allRules.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
     }
     val rulesByLower = remember(allRules) {
-        allRules.associateBy { it.id.lowercase() }
+        allRules.associateBy { it.id.lowercase(Locale.ROOT) }
     }
 
     LaunchedEffect(activeType) {
@@ -151,7 +154,7 @@ fun ListsScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalLazyScrollbar(listState),
+                    .verticalLazyScrollbar(listState, draggable = true),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.Top,
             ) {
@@ -271,12 +274,12 @@ fun ListsScreen(
                                             activeDomainSet = activeDomainSet,
                                             onTogglePack = { onApplyDomainPack(pack, it) },
                                             onToggleSingleDomain = { domain, enable ->
-                                                val existing = rulesByLower[domain.lowercase()]
+                                                val existing = rulesByLower[domain.lowercase(Locale.ROOT)]
                                                 if (enable) {
                                                     if (existing != null) {
                                                         onToggleDomain(activeType, existing.id, true)
                                                     } else {
-                                                        onAddDomain(activeType, domain) {}
+                                                        onAddDomain(activeType, domain, {}, {})
                                                     }
                                                 } else if (existing != null) {
                                                     onToggleDomain(activeType, existing.id, false)
@@ -343,7 +346,7 @@ fun ListsScreen(
                         ) { idx, rule ->
                             val hasConflict = activeType == DomainListType.DENYLIST &&
                                 rule.active &&
-                                rule.id.lowercase() in oppositeActiveLower
+                                rule.id.lowercase(Locale.ROOT) in oppositeActiveLower
                             GroupedListRow(index = idx, count = filteredRules.size) {
                                 DomainRuleRow(
                                     rule = rule,
@@ -372,10 +375,8 @@ fun ListsScreen(
             oppositeActiveDomainsLower = oppositeActiveLower,
             strings = strings,
             onDismiss = { showAddDialog = false },
-            onAdd = { rawDomain, onError ->
-                onAddDomain(activeType, rawDomain) { err ->
-                    onError(err)
-                }
+            onAdd = { rawDomain, onError, onSuccess ->
+                onAddDomain(activeType, rawDomain, onError, onSuccess)
             },
             onCloseAfterSuccess = { showAddDialog = false },
         )
@@ -458,19 +459,20 @@ private fun AddDomainDialog(
     oppositeActiveDomainsLower: Set<String>,
     strings: AppStrings,
     onDismiss: () -> Unit,
-    onAdd: (rawDomain: String, onError: (String) -> Unit) -> Unit,
+    onAdd: (rawDomain: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit,
     onCloseAfterSuccess: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
     var rawInput by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isSubmitting by remember { mutableStateOf(false) }
 
     val safetyHint = remember(rawInput, listType, oppositeActiveDomainsLower) {
         ProfileHealthAuditor.analyzeDomainInput(rawInput, listType, oppositeActiveDomainsLower)
     }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
         title = { Text("${strings.addToTitlePrefix} ${listType.localizedLabel(isEnglish)}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -489,6 +491,7 @@ private fun AddDomainDialog(
                         rawInput = it
                         errorMessage = null
                     },
+                    enabled = !isSubmitting,
                     label = { Text(strings.domainFieldLabel) },
                     placeholder = { Text(strings.domainFieldPlaceholder) },
                     isError = errorMessage != null,
@@ -518,7 +521,7 @@ private fun AddDomainDialog(
                             )
                             Text(
                                 text = String.format(
-                                    java.util.Locale.ROOT,
+                                    Locale.ROOT,
                                     strings.wildcardStrippedHintFormat,
                                     normalizedPreview,
                                 ),
@@ -528,7 +531,7 @@ private fun AddDomainDialog(
                         }
                     }
                 } else if (normalizedPreview.isNotEmpty() &&
-                    rawInput.trim().lowercase(java.util.Locale.ROOT) != normalizedPreview
+                    rawInput.trim().lowercase(Locale.ROOT) != normalizedPreview
                 ) {
                     Text(
                         text = "${strings.normalizedPreviewPrefix} $normalizedPreview",
@@ -571,6 +574,7 @@ private fun AddDomainDialog(
         },
         confirmButton = {
             Button(
+                enabled = !isSubmitting,
                 onClick = {
                     val clientError = validateDomain(
                         input = rawInput,
@@ -580,22 +584,36 @@ private fun AddDomainDialog(
                     if (clientError != null) {
                         errorMessage = clientError
                     } else {
-                        var rejected = false
-                        onAdd(rawInput) { serverOrDupError ->
-                            rejected = true
-                            errorMessage = serverOrDupError
-                        }
-                        if (!rejected) {
-                            onCloseAfterSuccess()
-                        }
+                        isSubmitting = true
+                        onAdd(
+                            rawInput,
+                            { serverOrDupError ->
+                                isSubmitting = false
+                                errorMessage = serverOrDupError
+                            },
+                            {
+                                isSubmitting = false
+                                onCloseAfterSuccess()
+                            },
+                        )
                     }
                 },
             ) {
-                Text(strings.addAction)
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Text(strings.addAction)
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                enabled = !isSubmitting,
+                onClick = onDismiss,
+            ) {
                 Text(strings.cancel)
             }
         },

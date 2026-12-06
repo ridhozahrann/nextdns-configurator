@@ -3,6 +3,7 @@ package id.ridhozahrann.nextdns.data.model
 import android.content.Context
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.util.Locale
 
 enum class RiskLevel(val label: String, val labelEn: String) {
     SAFE("Aman", "Safe"),
@@ -12,7 +13,7 @@ enum class RiskLevel(val label: String, val labelEn: String) {
     fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else label
 
     companion object {
-        fun fromString(raw: String?): RiskLevel = when (raw?.lowercase()) {
+        fun fromString(raw: String?): RiskLevel = when (raw?.lowercase(Locale.ROOT)) {
             "caution" -> CAUTION
             "strict" -> STRICT
             else -> SAFE

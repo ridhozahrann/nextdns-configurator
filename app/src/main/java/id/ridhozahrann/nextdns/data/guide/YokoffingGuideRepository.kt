@@ -186,6 +186,7 @@ class GitHubYokoffingGuideRepository(
                         if (parsed.toggles.size < 5) {
                             return@withContext GuideSyncResult.Failed(
                                 message = "Format panduan GitHub tidak dikenali. Tetap memakai data tersimpan.",
+                                messageEn = "Unrecognized GitHub guide format. Keeping saved guide.",
                                 fallbackGuide = fallback,
                             )
                         }
@@ -197,6 +198,7 @@ class GitHubYokoffingGuideRepository(
                     else -> {
                         return@withContext GuideSyncResult.Failed(
                             message = "Gagal mengambil pembaruan dari GitHub (HTTP ${response.code}).",
+                            messageEn = "Failed to fetch guide update from GitHub (HTTP ${response.code}).",
                             fallbackGuide = fallback,
                         )
                     }
@@ -207,11 +209,13 @@ class GitHubYokoffingGuideRepository(
         } catch (_: IOException) {
             return@withContext GuideSyncResult.Failed(
                 message = "Tidak dapat menghubungi GitHub. Menampilkan panduan tersimpan.",
+                messageEn = "Could not reach GitHub. Showing saved guide.",
                 fallbackGuide = fallback,
             )
         } catch (_: Exception) {
             return@withContext GuideSyncResult.Failed(
                 message = "Gagal memperbarui panduan dari GitHub.",
+                messageEn = "Failed to update guide from GitHub.",
                 fallbackGuide = fallback,
             )
         }

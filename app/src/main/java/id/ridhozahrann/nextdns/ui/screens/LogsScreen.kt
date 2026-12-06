@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +33,8 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -57,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,6 +98,7 @@ import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
+import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -112,14 +117,19 @@ fun LogsScreen(
     onSelectDeviceFilter: (deviceId: String?, deviceLabel: String?) -> Unit = { _, _ -> },
     onSelectReasonFilter: (LogReason?) -> Unit = {},
     onClearFilters: () -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+    onSilentRefresh: () -> Unit = {},
+    onEnableLogs: () -> Unit = {},
+    onRetryDetailedAnalytics: () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
+    val semantic = NextDnsThemeTokens.semantic
     val canEdit = state.activeProfile?.canEditSettings != false
-    val listState = rememberLazyListState()
+    var liveMode by rememberSaveable { mutableStateOf(false) }
 
     val activeAllowDomains = remember(state.allowlist) {
-        state.allowlist.filter { it.active }.map { it.id.lowercase() }.toSet()
+        state.allowlist.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
     }
 
     val displayedLogs = remember(state.logs, state.logReasonFilter) {
@@ -129,6 +139,23 @@ fun LogsScreen(
                 detail.id.equals(reason.id, ignoreCase = true) ||
                     detail.name.equals(reason.name, ignoreCase = true)
             }
+        }
+    }
+
+    val displayedLogEntriesWithKeys = remember(displayedLogs) {
+        val seenCounts = HashMap<String, Int>(displayedLogs.size)
+        displayedLogs.map { entry ->
+            val baseKey = "${entry.timestamp.orEmpty()}|${entry.domain}|${entry.status}|${entry.clientIp.orEmpty()}"
+            val occ = (seenCounts[baseKey] ?: 0) + 1
+            seenCounts[baseKey] = occ
+            entry to "$baseKey#$occ"
+        }
+    }
+
+    LaunchedEffect(liveMode, state.activeProfile?.id) {
+        while (liveMode) {
+            delay(5_000L)
+            onSilentRefresh()
         }
     }
 
@@ -147,7 +174,7 @@ fun LogsScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .verticalLazyScrollbar(listState),
+                .verticalLazyScrollbar(listState, draggable = true),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.Top,
         ) {
@@ -178,11 +205,12 @@ fun LogsScreen(
             }
 
             item(key = "logs_status_chips") {
-                Row(
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     LogStatusFilter.entries.forEach { filter ->
                         FilterChip(
@@ -196,6 +224,67 @@ fun LogsScreen(
                                 )
                             },
                         )
+                    }
+                    FilterChip(
+                        selected = liveMode,
+                        onClick = { liveMode = !liveMode },
+                        leadingIcon = {
+                            StatusDot(
+                                color = if (liveMode) {
+                                    semantic.success
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = strings.liveLogToggle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                }
+            }
+
+            if (state.hasLoadedProfileData && !state.settings.valueFor("logs.enabled", fallback = true)) {
+                item(key = "logs_disabled_banner") {
+                    TonalGroup(modifier = Modifier.padding(bottom = 12.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = semantic.warning,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = strings.logsDisabledTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = strings.logsDisabledSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = onEnableLogs,
+                                enabled = canEdit,
+                            ) {
+                                Text(strings.enableLogsAction)
+                            }
+                        }
                     }
                 }
             }
@@ -280,6 +369,7 @@ fun LogsScreen(
                             detailed = state.detailedAnalytics,
                             isLoadingDetailed = state.isLoadingDetailedAnalytics,
                             hasLoadedDetailed = state.hasLoadedDetailedAnalytics,
+                            detailedError = state.detailedAnalyticsError,
                             activeDeviceId = state.logDeviceFilterId,
                             activeReasonId = state.logReasonFilter?.id,
                             strings = strings,
@@ -287,6 +377,7 @@ fun LogsScreen(
                             onSelectRange = onSelectAnalyticsRange,
                             onSelectReason = onSelectReasonFilter,
                             onSelectDevice = onSelectDeviceFilter,
+                            onRetryDetailed = onRetryDetailedAnalytics,
                         )
                     }
                 }
@@ -308,6 +399,21 @@ fun LogsScreen(
                             onCopyDomain = onCopyDomain,
                         )
                     }
+                }
+            }
+
+            if (state.logReasonFilter != null && displayedLogs.isNotEmpty()) {
+                item(key = "reason_filter_loaded_hint") {
+                    Text(
+                        text = String.format(
+                            Locale.ROOT,
+                            strings.reasonFilterLoadedHintFormat,
+                            state.logs.size,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
                 }
             }
 
@@ -340,13 +446,37 @@ fun LogsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                if (state.logReasonFilter != null) {
+                                    Text(
+                                        text = String.format(
+                                            Locale.ROOT,
+                                            strings.reasonFilterLoadedHintFormat,
+                                            state.logs.size,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                                 val hasAnyFilter = state.logStatusFilter != LogStatusFilter.ALL ||
                                     state.logSearchQuery.isNotBlank() ||
                                     state.logDeviceFilterId != null ||
                                     state.logReasonFilter != null
                                 if (hasAnyFilter) {
-                                    FilledTonalButton(onClick = onClearFilters) {
-                                        Text(strings.clearFiltersAction)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        if (state.logReasonFilter != null && state.nextCursor != null) {
+                                            Button(
+                                                onClick = onLoadMore,
+                                                enabled = !state.isLoadingMoreLogs,
+                                            ) {
+                                                Text(strings.loadMore)
+                                            }
+                                        }
+                                        FilledTonalButton(onClick = onClearFilters) {
+                                            Text(strings.clearFiltersAction)
+                                        }
                                     }
                                 } else {
                                     FilledTonalButton(onClick = onRefresh) {
@@ -362,20 +492,20 @@ fun LogsScreen(
                     // Render each log row as an individual LazyColumn item with grouped tonal corners
                     // so recycling and scrollbar geometry stay silky smooth even with hundreds of logs.
                     itemsIndexed(
-                        items = displayedLogs,
-                        key = { idx, entry -> "${entry.timestamp ?: ""}_${entry.domain}_$idx" },
+                        items = displayedLogEntriesWithKeys,
+                        key = { _, (_, stableKey) -> stableKey },
                         contentType = { _, _ -> "log_entry" },
-                    ) { idx, entry ->
-                        val isLast = idx == displayedLogs.lastIndex
+                    ) { idx, (entry, _) ->
+                        val isLast = idx == displayedLogEntriesWithKeys.lastIndex
                         GroupedListRow(
                             index = idx,
-                            count = displayedLogs.size,
+                            count = displayedLogEntriesWithKeys.size,
                             modifier = Modifier.padding(bottom = if (isLast) 12.dp else 0.dp),
                         ) {
                             LogEntryRow(
                                 entry = entry,
                                 strings = strings,
-                                isAlreadyAllowed = entry.domain.lowercase() in activeAllowDomains,
+                                isAlreadyAllowed = entry.domain.lowercase(Locale.ROOT) in activeAllowDomains,
                                 canEdit = canEdit,
                                 onQuickAllow = { onQuickAddDomain(DomainListType.ALLOWLIST, entry.domain) },
                                 onQuickBlock = { onQuickAddDomain(DomainListType.DENYLIST, entry.domain) },
@@ -470,6 +600,7 @@ private fun AnalyticsSummaryGroup(
     detailed: DetailedAnalytics,
     isLoadingDetailed: Boolean,
     hasLoadedDetailed: Boolean,
+    detailedError: String?,
     activeDeviceId: String?,
     activeReasonId: String?,
     strings: AppStrings,
@@ -477,6 +608,7 @@ private fun AnalyticsSummaryGroup(
     onSelectRange: (AnalyticsRange) -> Unit,
     onSelectReason: (LogReason) -> Unit,
     onSelectDevice: (deviceId: String?, deviceLabel: String?) -> Unit,
+    onRetryDetailed: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
     val fmt = remember(isEnglish) {
@@ -612,13 +744,39 @@ private fun AnalyticsSummaryGroup(
                             )
                         }
 
+                        if (detailedError != null && !isLoadingDetailed) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = detailedError,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = onRetryDetailed) {
+                                        Text(strings.retryAction)
+                                    }
+                                }
+                            }
+                        }
+
                         if (!isLoadingDetailed && hasLoadedDetailed && !detailed.hasAnyData) {
                             Text(
                                 text = strings.analyticsNoData,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        } else {
+                        } else if (detailed.hasAnyData) {
                             // 1. Stacked time-series chart
                             if (detailed.series.isNotEmpty()) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -690,6 +848,13 @@ private fun AnalyticsSummaryGroup(
                                             .height(6.dp)
                                             .clip(RoundedCornerShape(3.dp)),
                                     )
+                                    if (activeDeviceId != null) {
+                                        Text(
+                                            text = strings.deviceQuotaNote,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
 
@@ -1035,7 +1200,7 @@ private fun TopDomainsByReasonGroup(
 
                 else -> {
                     domains.forEachIndexed { idx, stat ->
-                        val isAllowed = stat.domain.lowercase() in activeAllowDomains
+                        val isAllowed = stat.domain.lowercase(Locale.ROOT) in activeAllowDomains
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1133,26 +1298,26 @@ private fun LogEntryRow(
     }
 
     val reasonDetails = remember(entry) { entry.effectiveReasonDetails() }
-    val detailParts = remember(entry) {
+    val detailParts = remember(entry, strings) {
         buildList {
             entry.protocol?.takeIf { it.isNotBlank() }?.let { proto ->
                 val enc = when (entry.encrypted) {
-                    true -> " (Encrypted)"
-                    false -> " (Plain)"
+                    true -> " (${strings.logDetailEncrypted})"
+                    false -> " (${strings.logDetailPlain})"
                     null -> ""
                 }
-                add("Protocol: $proto$enc")
+                add("${strings.logDetailProtocol}: $proto$enc")
             }
-            entry.queryType?.takeIf { it.isNotBlank() }?.let { add("Type: $it") }
+            entry.queryType?.takeIf { it.isNotBlank() }?.let { add("${strings.logDetailType}: $it") }
             if (entry.dnssec == true) add("DNSSEC")
             entry.matched?.takeIf { it.isNotBlank() && !it.equals(entry.domain, ignoreCase = true) }?.let {
-                add("Matched: $it")
+                add("${strings.logDetailMatched}: $it")
             }
-            entry.tracker?.takeIf { it.isNotBlank() }?.let { add("Tracker: $it") }
+            entry.tracker?.takeIf { it.isNotBlank() }?.let { add("${strings.logDetailTracker}: $it") }
             entry.root?.takeIf { it.isNotBlank() && !it.equals(entry.domain, ignoreCase = true) }?.let {
-                add("Root: $it")
+                add("${strings.logDetailRoot}: $it")
             }
-            entry.clientIp?.takeIf { it.isNotBlank() }?.let { add("IP: $it") }
+            entry.clientIp?.takeIf { it.isNotBlank() }?.let { add("${strings.logDetailIp}: $it") }
         }
     }
 

@@ -40,18 +40,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -62,6 +68,10 @@ import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
+import id.ridhozahrann.nextdns.ui.state.UiEvent
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 private const val MIN_API_KEY_LENGTH = 16
 
@@ -76,7 +86,8 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
     var apiKeyInput by rememberSaveable { mutableStateOf("") }
     var showKey by rememberSaveable { mutableStateOf(false) }
     var localValidationError by remember { mutableStateOf<String?>(null) }
@@ -222,26 +233,32 @@ fun AuthScreen(
                                 ) {
                                     IconButton(
                                         enabled = !isLoading,
-                                        modifier = Modifier.size(40.dp),
                                         onClick = {
-                                            val pasted = clipboard.getText()?.text
-                                                ?.filterNot { it.isWhitespace() }
-                                                .orEmpty()
-                                            if (pasted.isNotEmpty()) {
-                                                apiKeyInput = pasted
-                                                localValidationError = null
-                                                onClearError()
+                                            coroutineScope.launch {
+                                                val clipEntry = clipboard.getClipEntry()
+                                                val pasted = clipEntry?.clipData
+                                                    ?.takeIf { it.itemCount > 0 }
+                                                    ?.getItemAt(0)
+                                                    ?.coerceToText(context)
+                                                    ?.toString()
+                                                    ?.filterNot { it.isWhitespace() }
+                                                    .orEmpty()
+                                                if (pasted.isNotEmpty()) {
+                                                    apiKeyInput = pasted
+                                                    localValidationError = null
+                                                    onClearError()
+                                                }
                                             }
                                         },
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.ContentPaste,
                                             contentDescription = strings.pasteApiKeyDesc,
+                                            modifier = Modifier.size(20.dp),
                                         )
                                     }
                                     IconButton(
                                         onClick = { showKey = !showKey },
-                                        modifier = Modifier.size(40.dp),
                                     ) {
                                         Icon(
                                             imageVector = if (showKey) {
@@ -254,6 +271,7 @@ fun AuthScreen(
                                             } else {
                                                 strings.showKeyDesc
                                             },
+                                            modifier = Modifier.size(20.dp),
                                         )
                                     }
                                 }
@@ -342,14 +360,43 @@ fun AuthScreen(
 fun NoProfilesScreen(
     statusMessage: String?,
     isBusy: Boolean,
+    appLanguage: AppLanguage = AppLanguage.SYSTEM,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
+    events: SharedFlow<UiEvent>? = null,
     onCreateProfile: (name: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit,
     onReload: () -> Unit,
     onLogout: () -> Unit,
 ) {
     val strings = LocalStrings.current
+    val snackbarHostState = remember { SnackbarHostState() }
     var showCreateDialog by remember { mutableStateOf(false) }
 
-    Scaffold { innerPadding ->
+    LaunchedEffect(events) {
+        events?.collectLatest { event ->
+            when (event) {
+                is UiEvent.ShowSnackbar -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val result = snackbarHostState.showSnackbar(
+                        message = event.message,
+                        actionLabel = event.actionLabel,
+                        withDismissAction = event.actionLabel != null,
+                        duration = if (event.actionLabel != null) {
+                            SnackbarDuration.Long
+                        } else {
+                            SnackbarDuration.Short
+                        },
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        event.onAction?.invoke()
+                    }
+                }
+            }
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -363,17 +410,36 @@ fun NoProfilesScreen(
                 modifier = Modifier.widthIn(max = 440.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(60.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Dns,
-                        contentDescription = null,
-                        modifier = Modifier.padding(14.dp),
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(60.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Dns,
+                            contentDescription = null,
+                            modifier = Modifier.padding(14.dp),
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = strings.isEnglish && appLanguage != AppLanguage.ID,
+                            onClick = { onSelectLanguage(AppLanguage.EN) },
+                            label = { Text("EN") },
+                        )
+                        FilterChip(
+                            selected = !strings.isEnglish,
+                            onClick = { onSelectLanguage(AppLanguage.ID) },
+                            label = { Text("ID") },
+                        )
+                    }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

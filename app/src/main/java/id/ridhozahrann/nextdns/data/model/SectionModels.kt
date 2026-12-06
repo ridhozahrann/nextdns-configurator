@@ -59,10 +59,10 @@ data class SecurityConfig(
         copy(boolToggles = boolToggles + (key to value))
 
     fun normalizedTldSet(): Set<String> =
-        tlds.mapNotNull { it.trim().lowercase().removePrefix(".").takeIf(String::isNotBlank) }.toSet()
+        tlds.mapNotNull { it.trim().lowercase(Locale.ROOT).removePrefix(".").takeIf(String::isNotBlank) }.toSet()
 
     fun copyWithTld(tld: String, blocked: Boolean): SecurityConfig {
-        val normalized = tld.trim().lowercase().removePrefix(".")
+        val normalized = tld.trim().lowercase(Locale.ROOT).removePrefix(".")
         if (normalized.isEmpty()) return this
         val current = normalizedTldSet()
         val next = if (blocked) current + normalized else current - normalized
@@ -82,7 +82,7 @@ data class SecurityConfig(
                     is JsonObject -> (item["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                     else -> null
                 }
-                raw?.trim()?.lowercase()?.removePrefix(".")
+                raw?.trim()?.lowercase(Locale.ROOT)?.removePrefix(".")
                     ?.takeIf { it.isNotBlank() }
                     ?.let { tlds.add(it) }
             }
@@ -151,7 +151,13 @@ data class RecreationWindow(
         end = normalizeRecreationTime(end),
     )
 
-    fun displayShort(): String = "${start.take(5)} – ${end.take(5)}"
+    fun displayShort(): String {
+        val s = start.take(5)
+        val e = end.take(5)
+        val displayEnd = if (e == "00:00" && s != "00:00") "24:00" else e
+        val suffix = if (e != "00:00" && s > e) " (+1)" else ""
+        return "$s – $displayEnd$suffix"
+    }
 
     companion object {
         fun normalizeRecreationTime(raw: String): String {

@@ -1,5 +1,7 @@
 package id.ridhozahrann.nextdns.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -12,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -31,14 +36,17 @@ import androidx.compose.material.icons.rounded.Http
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -62,15 +70,18 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.BuildConfig
 import id.ridhozahrann.nextdns.core.backup.ProfileBackupManager
 import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
+import id.ridhozahrann.nextdns.core.util.UpdateCheckState
 import id.ridhozahrann.nextdns.core.util.buildDohUrl
 import id.ridhozahrann.nextdns.core.util.buildPrivateDnsHostname
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
+import id.ridhozahrann.nextdns.data.model.ProfileFullConfig
 import id.ridhozahrann.nextdns.data.model.RecreationWindow
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
@@ -80,8 +91,10 @@ import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.openNetworkSettings
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
+import id.ridhozahrann.nextdns.ui.state.UiEvent
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -113,13 +126,17 @@ fun SettingsScreen(
     onRestoreSnapshot: (snapshotId: String, onDone: () -> Unit) -> Unit = { _, _ -> },
     onDeleteSnapshot: (snapshotId: String) -> Unit = {},
     onLogout: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
+    events: SharedFlow<UiEvent>? = null,
+    onUpdateRecreationTimezone: (String) -> Unit = {},
+    onApplyRecreationPresets: (Map<String, RecreationWindow>) -> Unit = {},
+    onCheckForUpdates: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
     val semantic = NextDnsThemeTokens.semantic
     val coroutineScope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
     val canEdit = state.activeProfile?.canEditSettings != false
 
     var activeCategory by remember { mutableStateOf<ProfileControlCategory?>(null) }
@@ -188,7 +205,7 @@ fun SettingsScreen(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .verticalLazyScrollbar(listState),
+            .verticalLazyScrollbar(listState, draggable = true),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
@@ -334,6 +351,7 @@ fun SettingsScreen(
                     val androidDns = state.androidPrivateDns
                     if (androidDns != null && androidDns.isSupported) {
                         val androidMismatch = androidDns.isDifferentNextDnsProfile(profileId) && !profileId.isNullOrBlank()
+                        val androidReversed = androidDns.isLikelyReversedFormat(profileId)
                         GroupDivider()
                         Column(
                             modifier = Modifier
@@ -347,17 +365,32 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = androidDns.normalizedHostname ?: strings.androidPrivateDnsAutoOrOff,
+                                text = when {
+                                    androidDns.normalizedHostname != null -> androidDns.normalizedHostname!!
+                                    androidDns.isOpportunisticMode -> strings.androidPrivateDnsAutoMode
+                                    androidDns.isOff -> strings.androidPrivateDnsOffMode
+                                    else -> strings.androidPrivateDnsAutoOrOff
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = if (androidDns.normalizedHostname != null) FontFamily.Monospace else FontFamily.Default,
                                 fontWeight = FontWeight.Medium,
                                 color = when {
                                     androidDns.matchesProfile(profileId) -> semantic.success
-                                    androidMismatch -> semantic.warning
+                                    androidMismatch || androidReversed -> semantic.warning
                                     else -> MaterialTheme.colorScheme.onSurface
                                 },
                             )
-                            if (androidMismatch && !androidDns.extractedProfileId.isNullOrBlank() && !profileId.isNullOrBlank()) {
+                            if (androidReversed && !profileId.isNullOrBlank()) {
+                                Text(
+                                    text = String.format(
+                                        Locale.ROOT,
+                                        strings.androidPrivateDnsReversedFormat,
+                                        profileId,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = semantic.warning,
+                                )
+                            } else if (androidMismatch && !androidDns.extractedProfileId.isNullOrBlank() && !profileId.isNullOrBlank()) {
                                 Text(
                                     text = String.format(
                                         Locale.ROOT,
@@ -643,6 +676,213 @@ fun SettingsScreen(
             }
         }
 
+        // 6. About & Updates
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader(title = strings.sectionAboutAndUpdates)
+                TonalGroup {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = strings.appVersionLabel,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    GroupDivider()
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.checkForUpdatesTitle,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = strings.checkForUpdatesSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = onCheckForUpdates,
+                                enabled = state.updateCheckState !is UpdateCheckState.Checking,
+                            ) {
+                                Text(strings.reload)
+                            }
+                        }
+
+                        when (val updateState = state.updateCheckState) {
+                            UpdateCheckState.Idle -> Unit
+
+                            UpdateCheckState.Checking -> {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                    Text(
+                                        text = strings.checkingUpdates,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+
+                            is UpdateCheckState.UpToDate -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = semantic.success,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = strings.appUpToDateMessage,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = semantic.success,
+                                    )
+                                }
+                            }
+
+                            is UpdateCheckState.Error -> {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = updateState.localizedMessage(isEnglish),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.padding(12.dp),
+                                    )
+                                }
+                            }
+
+                            is UpdateCheckState.UpdateAvailable -> {
+                                val release = updateState.release
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = String.format(
+                                                Locale.ROOT,
+                                                strings.updateAvailableTitleFormat,
+                                                release.tagName,
+                                            ),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        release.notesPreview?.takeIf { it.isNotBlank() }?.let { notes ->
+                                            Text(
+                                                text = notes,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        release.expectedSha256?.let { sha ->
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = strings.updateSha256Label,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        )
+                                                        Text(
+                                                            text = sha,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontFamily = FontFamily.Monospace,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                    IconButton(onClick = { onCopyHostname(sha) }) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.ContentCopy,
+                                                            contentDescription = strings.copy,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        val targetUrl = (release.apkDownloadUrl ?: release.htmlUrl)
+                                            .takeIf { it.startsWith("https://", ignoreCase = true) }
+                                        if (targetUrl != null) {
+                                            Button(
+                                                onClick = {
+                                                    runCatching {
+                                                        context.startActivity(
+                                                            Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)),
+                                                        )
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                                Spacer(modifier = Modifier.size(8.dp))
+                                                Text(strings.downloadUpdateAction)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Spacer(modifier = Modifier.height(20.dp))
         }
@@ -662,6 +902,9 @@ fun SettingsScreen(
             onUpdateLogRetention = onUpdateLogRetention,
             onUpdateLogLocation = onUpdateLogLocation,
             onClearLogs = onClearLogs,
+            events = events,
+            onUpdateRecreationTimezone = onUpdateRecreationTimezone,
+            onApplyRecreationPresets = onApplyRecreationPresets,
             onDismiss = { activeCategory = null },
         )
     }
@@ -683,6 +926,28 @@ fun SettingsScreen(
         val parsed = parsedResult.getOrNull()
         var selectedSections by remember(rawJson) {
             mutableStateOf(parsed?.includedSections ?: emptySet())
+        }
+        val currentConfig = remember(
+            state.security,
+            state.privacy,
+            state.parentalControl,
+            state.settings,
+            state.denylist,
+            state.allowlist,
+        ) {
+            ProfileFullConfig(
+                security = state.security,
+                privacy = state.privacy,
+                parentalControl = state.parentalControl,
+                settings = state.settings,
+                denylist = state.denylist,
+                allowlist = state.allowlist,
+            )
+        }
+        val diffSummary = remember(parsed, currentConfig, selectedSections) {
+            parsed?.let {
+                ProfileBackupManager.computeDiffSummary(currentConfig, it.config, selectedSections)
+            }
         }
         AlertDialog(
             onDismissRequest = { pendingImportJson = null },
@@ -793,6 +1058,88 @@ fun SettingsScreen(
                                 }
                             }
                         }
+
+                        if (diffSummary != null && selectedSections.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = strings.importDiffPreviewTitle,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    if (diffSummary.totalChanges == 0) {
+                                        Text(
+                                            text = strings.importNoChangesHint,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    } else {
+                                        val diffLines = buildList {
+                                            if (diffSummary.securityToggleChanges + diffSummary.tldAdds + diffSummary.tldRemoves > 0) {
+                                                add(
+                                                    if (isEnglish) {
+                                                        "Security: ${diffSummary.securityToggleChanges} toggles, +${diffSummary.tldAdds}/-${diffSummary.tldRemoves} TLDs"
+                                                    } else {
+                                                        "Keamanan: ${diffSummary.securityToggleChanges} toggle, +${diffSummary.tldAdds}/-${diffSummary.tldRemoves} TLD"
+                                                    },
+                                                )
+                                            }
+                                            if (diffSummary.privacyToggleChanges + diffSummary.blocklistAdds + diffSummary.blocklistRemoves + diffSummary.nativeAdds + diffSummary.nativeRemoves > 0) {
+                                                add(
+                                                    if (isEnglish) {
+                                                        "Privacy: ${diffSummary.privacyToggleChanges} toggles, +${diffSummary.blocklistAdds}/-${diffSummary.blocklistRemoves} blocklists, +${diffSummary.nativeAdds}/-${diffSummary.nativeRemoves} native"
+                                                    } else {
+                                                        "Privasi: ${diffSummary.privacyToggleChanges} toggle, +${diffSummary.blocklistAdds}/-${diffSummary.blocklistRemoves} blocklist, +${diffSummary.nativeAdds}/-${diffSummary.nativeRemoves} pelacak"
+                                                    },
+                                                )
+                                            }
+                                            if (diffSummary.parentalChanges > 0) {
+                                                add(
+                                                    if (isEnglish) {
+                                                        "Parental Control: ${diffSummary.parentalChanges} changes"
+                                                    } else {
+                                                        "Kontrol Orang Tua: ${diffSummary.parentalChanges} perubahan"
+                                                    },
+                                                )
+                                            }
+                                            if (diffSummary.settingsChanges > 0) {
+                                                add(
+                                                    if (isEnglish) {
+                                                        "Settings: ${diffSummary.settingsChanges} changes"
+                                                    } else {
+                                                        "Setelan: ${diffSummary.settingsChanges} perubahan"
+                                                    },
+                                                )
+                                            }
+                                            if (diffSummary.denylistAdds + diffSummary.denylistRemoves + diffSummary.denylistToggles > 0) {
+                                                add(
+                                                    "Denylist: +${diffSummary.denylistAdds} / -${diffSummary.denylistRemoves} / ~${diffSummary.denylistToggles}",
+                                                )
+                                            }
+                                            if (diffSummary.allowlistAdds + diffSummary.allowlistRemoves + diffSummary.allowlistToggles > 0) {
+                                                add(
+                                                    "Allowlist: +${diffSummary.allowlistAdds} / -${diffSummary.allowlistRemoves} / ~${diffSummary.allowlistToggles}",
+                                                )
+                                            }
+                                        }
+                                        diffLines.forEach { line ->
+                                            Text(
+                                                text = "• $line",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             },
@@ -840,6 +1187,10 @@ fun SettingsScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        if (jsonInput.toByteArray(Charsets.UTF_8).size > ProfileBackupManager.MAX_BACKUP_BYTES) {
+                            jsonError = strings.backupImportTooLarge
+                            return@Button
+                        }
                         val parsed = ProfileBackupManager.parseBackupJson(jsonInput)
                         if (parsed.isFailure) {
                             jsonError = strings.importInvalidJsonError
