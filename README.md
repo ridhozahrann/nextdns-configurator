@@ -51,21 +51,25 @@ Managing NextDNS on mobile often means juggling dense web dashboards, wondering 
 
 <table>
   <tr>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/01-auth.png" alt="Sign In with X-Api-Key" width="210" /><br />
-      <sub><b>Sign In &amp; Keystore</b></sub>
+    <td align="center" width="20%">
+      <img src="docs/screenshots/01-home.jpg" alt="Home & Reference Guides" width="175" /><br />
+      <sub><b>Home &amp; Presets</b></sub>
     </td>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/02-home.jpg" alt="Home & Reference Guides" width="210" /><br />
-      <sub><b>Home &amp; Reference Guides</b></sub>
+    <td align="center" width="20%">
+      <img src="docs/screenshots/02-logs.jpg" alt="DNS Logs & Analytics" width="175" /><br />
+      <sub><b>Logs &amp; Analytics</b></sub>
     </td>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/03-guide-diff.png" alt="Guide Diff Details" width="210" /><br />
-      <sub><b>Guide Diff Details</b></sub>
+    <td align="center" width="20%">
+      <img src="docs/screenshots/03-troubleshooter.jpg" alt="Instant Troubleshooter" width="175" /><br />
+      <sub><b>Troubleshooter</b></sub>
     </td>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/04-settings-backup.jpg" alt="Controls & JSON Backup" width="210" /><br />
-      <sub><b>Controls &amp; JSON Backup</b></sub>
+    <td align="center" width="20%">
+      <img src="docs/screenshots/05-lists.jpg" alt="Denylist & Allowlist" width="175" /><br />
+      <sub><b>Lists &amp; Packs</b></sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/screenshots/04-settings-backup.jpg" alt="Controls & JSON Backup" width="175" /><br />
+      <sub><b>Controls &amp; Backup</b></sub>
     </td>
   </tr>
 </table>
