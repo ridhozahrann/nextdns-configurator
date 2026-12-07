@@ -79,15 +79,16 @@ Managing NextDNS on mobile often means juggling dense web dashboards, wondering 
 ## Key Features
 
 ### 1. Home — Calm Protection & Instant Health Check
-- **Live DNS Connection Check (`test.nextdns.io`):** Verifies whether *this phone* is actively routing DNS through the currently selected profile (showing Protocol, Server, and Device Name), with one-tap **Copy Private DNS Hostname** and **Open Android Network Settings**.
+- **Live DNS Connection Check (`test.nextdns.io`):** Verifies profile fingerprint matching via `test.nextdns.io`, distinguishes 3 Android Private DNS modes (including reversed DoT hostnames), and provides one-tap **Copy Private DNS Hostname** and **Open Android Network Settings**.
 - **Profile Health Audit (`0–100`):** Audits core security, daily-app safety (WhatsApp, push notifications, banking), blocklist overlap, performance/quota efficiency, and Denylist/Allowlist conflicts — complete with **1-tap Fix** buttons.
-- **Selectable Community Presets:** Switch between curated GitHub guides, inspect per-item diffs, apply with optional Allowlist/Denylist cleanup, and revert anytime via **Undo** or **Reset to Set & Forget**.
+- **Selectable Community Presets:** Switch between curated GitHub guides with a compact preset switcher and expandable guide notes, apply resiliently per step with partial-failure retry and optional Allowlist/Denylist cleanup, or revert anytime via **Undo** or **Reset to Set & Forget**.
+- **Privacy-First Regional Ad Filters (20 Regions):** Suggests optional regional blocklists using local device locale/timezone or manual selection — zero GPS or IP tracking.
 - **Instant Troubleshooter:** When an app or link fails to load, inspect recently blocked domains and allow them in one tap, or apply curated app troubleshooting packs.
 
 ### 2. Logs & Analytics — Visibility & Quota Tracking
 - **Query Summary & Free-Tier 300K Quota Meter:** Track total, blocked, and allowed queries alongside your monthly free-tier quota usage.
 - **Detailed Analytics (Lazy-Loaded):** Query activity timeline (`1h`, `24h`, `7d`, `30d`), encrypted DNS & DNSSEC percentages, DNS protocol breakdown, top blocking reasons, active devices, and GAFAM traffic share.
-- **Powerful Log Filtering:** Filter by status (`All`, `Blocked`, `Allowed`, `Error`, `Rewritten`, `Relayed`), search domains, filter by specific **Device** or **Blocking Reason**, inspect top blocked domains per reason, and allow/block any domain straight from a log row.
+- **Powerful Log Filtering & Live Mode:** Toggle **Live** auto-refresh mode, spot when query logging is disabled via the status banner, filter by status (`All`, `Blocked`, `Allowed`, `Error`, `Rewritten`, `Relayed`), search domains, filter by **Device** or **Blocking Reason**, inspect top blocked domains per reason, and allow/block straight from any row.
 - **Log Management:** Clear profile logs safely with confirmation and region-change warnings.
 
 ### 3. Lists — Anti-Overthinking Denylist & Allowlist
@@ -99,7 +100,8 @@ Managing NextDNS on mobile often means juggling dense web dashboards, wondering 
 - **Full Profile Lifecycle & Shared Roles:** Switch, create, rename, delete, or leave shared profiles, with automatic **Owner / Editor / Viewer (read-only)** role enforcement.
 - **Private DNS Device Naming:** Generate clean DoT (`<Device>--<id>.dns.nextdns.io`) and DoH URLs so your phone appears by name in Logs & Analytics.
 - **Manual Profile Controls:** Full granular access to Security, Privacy (Blocklists with coverage & sample domains + Native Tracking), Parental Control (Categories, Services, Recreation Time), and Settings (Log Retention, Storage Region, Block Page, ECS, Cache Boost, CNAME Flattening, CSAM, BAV, Web3).
-- **JSON Backup, Import Preview & Rollback Snapshots:** Export your full profile configuration to a `.json` file, inspect diffs before importing a backup, and restore automatic rollback snapshots created prior to restores.
+- **JSON Backup, Live Diff Preview & Rollback Snapshots:** Export your full profile configuration to a `.json` file, import via file picker or direct **Paste JSON** with live diff preview before restoring, and roll back via automatic snapshots created prior to restores.
+- **In-App Update Checker:** Checks [GitHub Releases](https://github.com/ridhozahrann/nextdns-configurator/releases) directly from Settings with companion `.apk.sha256` verification.
 - **Bilingual & Material You:** Seamless **English** and **Bahasa Indonesia** localization, Light/Dark/System themes, Dynamic Color (Android 12+), and Material You monochrome themed launcher icon (Android 13+).
 
 ---
@@ -122,7 +124,7 @@ Choose between two community-maintained GitHub reference guides directly on the 
 
 1. **Download & Install:** Grab the latest APK from [GitHub Releases](https://github.com/ridhozahrann/nextdns-configurator/releases/latest) (Android 8.0+ / API 26+).
 2. **Connect Account:** Tap **Open my.nextdns.io/account** on the login screen, copy your `X-Api-Key` from the **API** section, and paste it into the app.
-3. **Apply & Verify:** Pick a reference guide & protection level on **Home**, tap **Health & connection check** to verify `test.nextdns.io`, and paste your Private DNS hostname into Android's **Network & Internet → Private DNS** if not already configured.
+3. **Apply & Verify:** Pick a reference guide & protection level on **Home**, tap **Health check** to verify `test.nextdns.io`, and paste your Private DNS hostname into Android's **Network & Internet → Private DNS** if not already configured.
 
 > [!TIP]
 > **Obtainium & Checksum Verification:** You can track and install updates automatically with [Obtainium](https://obtainium.imranr.dev/) by adding `https://github.com/ridhozahrann/nextdns-configurator`. Every release includes a companion `.apk.sha256` file for verifying APK integrity.
@@ -131,7 +133,7 @@ Choose between two community-maintained GitHub reference guides directly on the 
 
 ## Security & Architecture
 
-- **Minimal Permissions & Network Footprint:** Requests only `INTERNET` and `ACCESS_NETWORK_STATE`, enforces `android:allowBackup="false"`, `android:dataExtractionRules` (excluding the Keystore vault from Android 12+ device transfers), and `android:usesCleartextTraffic="false"` (HTTPS-only), communicating exclusively with `api.nextdns.io`, `test.nextdns.io`, and `raw.githubusercontent.com` — zero third-party analytics or telemetry SDKs.
+- **Minimal Permissions & Network Footprint:** Requests only `INTERNET` and `ACCESS_NETWORK_STATE`, enforces `android:allowBackup="false"`, `android:dataExtractionRules` (excluding the Keystore vault from Android 12+ device transfers), and `android:usesCleartextTraffic="false"` (HTTPS-only), communicating exclusively with `api.nextdns.io`, `test.nextdns.io`, `raw.githubusercontent.com`, and `api.github.com` / `github.com` (for optional in-app GitHub Release update & SHA-256 verification) — zero third-party analytics or telemetry SDKs.
 - **Hardware-Backed Key Storage:** Your `X-Api-Key` is encrypted at rest using **AES-256-GCM** backed by `AndroidKeyStore`, stored locally only, never logged, and never transmitted to any host other than `api.nextdns.io`.
 - **Resilient Networking:** Keyed debouncing prevents HTTP `429` bursts; transient rate limits retry cleanly with `Retry-After`; optimistic UI switches roll back automatically on failure and expose Snackbar **Undo** actions.
 - **3-Layer API Future-Proofing:**
@@ -147,7 +149,7 @@ Choose between two community-maintained GitHub reference guides directly on the 
 | UI | Jetpack Compose, Material Design 3, Dynamic Color (Android 12+) |
 | Networking & JSON | OkHttp 4, `kotlinx.serialization` |
 | Security | `AndroidKeyStore` (`AES/GCM/NoPadding`) |
-| Testing | JUnit 4, Coroutines Test, OkHttp `MockWebServer` (85 unit tests) |
+| Testing | JUnit 4, Coroutines Test, OkHttp `MockWebServer` (107 unit tests) |
 | Build & CI/CD | Gradle Kotlin DSL, R8 Minification & Resource Shrinking, GitHub Actions Auto-Release |
 
 ---
