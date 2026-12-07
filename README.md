@@ -9,6 +9,9 @@
 Built with **Kotlin**, **Jetpack Compose**, and **Material Design 3** — designed to make DNS security, privacy, and troubleshooting effortless without overthinking.
 
 <p>
+  <a href="https://ridhozahrann.github.io/nextdns-configurator/">
+    <img src="https://img.shields.io/badge/Wiki_%26_Docs-Live_Site-0061A4?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Wiki & Docs" />
+  </a>
   <a href="https://github.com/ridhozahrann/nextdns-configurator/releases/latest">
     <img src="https://img.shields.io/github/v/release/ridhozahrann/nextdns-configurator?style=for-the-badge&logo=android&color=2E7D32" alt="Latest Release" />
   </a>
@@ -23,6 +26,7 @@ Built with **Kotlin**, **Jetpack Compose**, and **Material Design 3** — design
 </p>
 
 <p>
+  <a href="https://ridhozahrann.github.io/nextdns-configurator/">Wiki Website</a> •
   <a href="#screenshots">Screenshots</a> •
   <a href="#key-features">Features</a> •
   <a href="#reference-guides">Reference Guides</a> •

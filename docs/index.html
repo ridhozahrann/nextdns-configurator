@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NextDNS Configurator — Android Wiki &amp; Documentation</title>
+  <meta name="description" content="Official Wiki & Documentation for NextDNS Configurator: audit, diff, backup, and manage NextDNS profiles natively on Android with Yokoffing & khanh0209q guides." />
+  <meta property="og:title" content="NextDNS Configurator — Wiki &amp; Documentation" />
+  <meta property="og:description" content="Calm, safe-by-default open-source Android client for managing NextDNS profiles with live guide diffs, JSON backup, health audit, and Android Private DNS check." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://ridhozahrann.github.io/nextdns-configurator/" />
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  <link rel="stylesheet" href="assets/wiki.css" />
+</head>
+<body>
+
+  <!-- Top Navbar -->
+  <header class="navbar">
+    <div class="navbar-inner">
+      <div class="nav-left">
+        <button id="menuToggle" class="menu-btn" type="button" aria-label="Toggle navigation menu">☰</button>
+        <a class="brand-link" href="#overview">
+          <img class="brand-logo" src="logo.svg" alt="NextDNS Configurator Logo" />
+          <span>NextDNS Configurator</span>
+          <span id="navVersionPill" class="version-pill">v1.8.2</span>
+        </a>
+      </div>
+
+      <div class="nav-actions">
+        <button id="searchTrigger" class="search-trigger" type="button" aria-label="Search wiki">
+          <span>🔍</span>
+          <span class="search-text" data-en="Search docs..." data-id="Cari di wiki...">Search docs...</span>
+          <span class="kbd">Ctrl K</span>
+        </button>
+        <button id="langToggle" class="icon-btn" type="button" aria-label="Switch language">ID</button>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Switch to light mode">☀️</button>
+        <a class="icon-btn nav-github" href="https://github.com/ridhozahrann/nextdns-configurator" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
+
+  <div class="layout">
+    <!-- Left Sidebar Navigation -->
+    <aside id="wikiSidebar" class="sidebar" aria-label="Wiki chapters">
+      <div class="sidebar-group">
+        <div class="sidebar-heading" data-en="Getting Started" data-id="Mulai Cepat">Getting Started</div>
+        <ul class="sidebar-nav">
+          <li><a class="sidebar-link active" href="#overview" data-en="Overview &amp; Screenshots" data-id="Ringkasan &amp; Tampilan">Overview &amp; Screenshots</a></li>
+          <li><a class="sidebar-link" href="#quick-start" data-en="Quick Start &amp; Private DNS" data-id="Panduan Cepat &amp; Private DNS">Quick Start &amp; Private DNS</a></li>
+        </ul>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-heading" data-en="Core Guides" data-id="Panduan Inti">Core Guides</div>
+        <ul class="sidebar-nav">
+          <li><a class="sidebar-link" href="#reference-guides" data-en="Yokoffing vs khanh0209q" data-id="Yokoffing vs khanh0209q">Yokoffing vs khanh0209q</a></li>
+          <li><a class="sidebar-link" href="#features" data-en="Features Deep Dive" data-id="Rincian Fitur Lengkap">Features Deep Dive</a></li>
+        </ul>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-heading" data-en="Trust &amp; Support" data-id="Keamanan &amp; Bantuan">Trust &amp; Support</div>
+        <ul class="sidebar-nav">
+          <li><a class="sidebar-link" href="#security" data-en="Security &amp; Network Hosts" data-id="Keamanan &amp; Host Jaringan">Security &amp; Network Hosts</a></li>
+          <li><a class="sidebar-link" href="#faq" data-en="Troubleshooting &amp; FAQ" data-id="Pemecahan Masalah &amp; FAQ">Troubleshooting &amp; FAQ</a></li>
+          <li><a class="sidebar-link" href="#build-credits" data-en="Build from Source &amp; Credits" data-id="Build &amp; Kredit">Build from Source &amp; Credits</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <!-- Main Wiki Content -->
+    <main class="main">
+
+      <!-- 1. Overview & Hero -->
+      <section id="overview" class="hero">
+        <div class="hero-glow"></div>
+        <div class="hero-top">
+          <div>
+            <div class="hero-badge-row">
+              <span class="eyebrow" data-en="Open Source · Android 8.0+ · Official Wiki" data-id="Open Source · Android 8.0+ · Wiki Resmi">Open Source · Android 8.0+ · Official Wiki</span>
+            </div>
+            <h1 data-en="Calm, safe-by-default NextDNS control on Android." data-id="Kelola NextDNS di Android dengan tenang, jelas, dan aman.">Calm, safe-by-default NextDNS control on Android.</h1>
+            <p class="hero-lead" data-en="Audit profile health, compare live diffs against Yokoffing &amp; khanh0209q community guides, troubleshoot blocked apps in one tap, and back up your setup as JSON — inside a ~1.9 MB R8-minified native Kotlin app with zero middleman servers." data-id="Audit kesehatan profil, bandingkan setelan langsung dengan panduan Yokoffing &amp; khanh0209q, izinkan domain bermasalah dalam satu ketukan, dan backup konfigurasi ke JSON — dalam aplikasi Kotlin ~1,9 MB tanpa server perantara.">
+              Audit profile health, compare live diffs against Yokoffing &amp; khanh0209q community guides, troubleshoot blocked apps in one tap, and back up your setup as JSON — inside a ~1.9 MB R8-minified native Kotlin app with zero middleman servers.
+            </p>
+            <div class="hero-cta">
+              <a id="heroDownloadBtn" class="btn-primary" href="https://github.com/ridhozahrann/nextdns-configurator/releases/download/v1.8.2/NextDNS-Configurator-v1.8.2-android.apk">
+                <span>⬇</span>
+                <span data-en="Download APK" data-id="Unduh APK">Download APK</span>
+                <span id="heroDownloadVersion" style="opacity:0.86;font-weight:500;">v1.8.2 · 1.93 MB</span>
+              </a>
+              <a class="btn-secondary" href="https://github.com/ridhozahrann/nextdns-configurator" target="_blank" rel="noopener" data-en="View Source on GitHub" data-id="Lihat Kode di GitHub">View Source on GitHub</a>
+              <a id="shaChecksumLink" class="btn-secondary" href="https://github.com/ridhozahrann/nextdns-configurator/releases/download/v1.8.2/NextDNS-Configurator-v1.8.2-android.apk.sha256" target="_blank" rel="noopener">SHA-256</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-chip">
+            <span id="metricApkSize" class="metric-val">~1.93 MB</span>
+            <span class="metric-lbl" data-en="R8-Minified Release APK" data-id="Ukuran APK Rilis R8">R8-Minified Release APK</span>
+          </div>
+          <div class="metric-chip">
+            <span class="metric-val">107 / 107</span>
+            <span class="metric-lbl" data-en="Unit Tests Passing (14 Suites)" data-id="Unit Test Lulus (14 Suite)">Unit Tests Passing (14 Suites)</span>
+          </div>
+          <div class="metric-chip">
+            <span class="metric-val">AES-256-GCM</span>
+            <span class="metric-lbl" data-en="Android Keystore Vault" data-id="Brankas Android Keystore">Android Keystore Vault</span>
+          </div>
+          <div class="metric-chip">
+            <span class="metric-val">Zero VPN</span>
+            <span class="metric-lbl" data-en="Uses Native OS Private DNS" data-id="Pakai Private DNS Bawaan OS">Uses Native OS Private DNS</span>
+          </div>
+        </div>
+
+        <div class="screenshots-grid" aria-label="App screenshots gallery">
+          <button type="button" class="shot-card">
+            <img src="screenshots/01-home.jpg" alt="Home &amp; Presets" loading="lazy" />
+            <span class="shot-caption" data-en="Home &amp; Presets" data-id="Beranda &amp; Preset">Home &amp; Presets</span>
+          </button>
+          <button type="button" class="shot-card">
+            <img src="screenshots/02-logs.jpg" alt="Logs &amp; Analytics" loading="lazy" />
+            <span class="shot-caption" data-en="Logs &amp; Analytics" data-id="Log &amp; Analitik">Logs &amp; Analytics</span>
+          </button>
+          <button type="button" class="shot-card">
+            <img src="screenshots/03-troubleshooter.jpg" alt="Instant Troubleshooter" loading="lazy" />
+            <span class="shot-caption" data-en="Troubleshooter" data-id="Pemecah Masalah">Troubleshooter</span>
+          </button>
+          <button type="button" class="shot-card">
+            <img src="screenshots/05-lists.jpg" alt="Denylist &amp; Allowlist" loading="lazy" />
+            <span class="shot-caption" data-en="Lists &amp; Packs" data-id="Daftar &amp; Paket">Lists &amp; Packs</span>
+          </button>
+          <button type="button" class="shot-card">
+            <img src="screenshots/04-settings-backup.jpg" alt="Controls &amp; JSON Backup" loading="lazy" />
+            <span class="shot-caption" data-en="Controls &amp; Backup" data-id="Kontrol &amp; Backup">Controls &amp; Backup</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 2. Quick Start & Setup -->
+      <section id="quick-start" class="wiki-section">
+        <h2 data-en="2. Quick Start &amp; Private DNS Setup" data-id="2. Panduan Cepat &amp; Setelan Private DNS">2. Quick Start &amp; Private DNS Setup</h2>
+        <p data-en="NextDNS Configurator edits your NextDNS cloud profile directly through the official NextDNS REST API, while Android itself encrypts your DNS queries using OS-level Private DNS (DNS-over-TLS)." data-id="NextDNS Configurator mengatur profil cloud NextDNS Anda langsung lewat REST API resmi NextDNS, sementara Android mengenkripsi kueri DNS melalui Private DNS bawaan sistem (DNS-over-TLS).">
+          NextDNS Configurator edits your NextDNS cloud profile directly through the official NextDNS REST API, while Android itself encrypts your DNS queries using OS-level Private DNS (DNS-over-TLS).
+        </p>
+
+        <div class="step-cards">
+          <div class="step-card">
+            <span class="step-num">1</span>
+            <h4 data-en="Install Signed APK" data-id="Pasang APK Resmi Signed">Install Signed APK</h4>
+            <p data-en="Download the latest signed APK from GitHub Releases (or track updates automatically in Obtainium). Every release is signed with the same persistent certificate for seamless in-place updates." data-id="Unduh APK terbaru dari GitHub Releases (atau pantau otomatis lewat Obtainium). Semua rilis memakai sertifikat konsisten sehingga update menimpa langsung tanpa uninstall.">
+              Download the latest signed APK from GitHub Releases (or track updates automatically in Obtainium). Every release is signed with the same persistent certificate for seamless in-place updates.
+            </p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">2</span>
+            <h4 data-en="Copy Your X-Api-Key" data-id="Salin X-Api-Key Akun">Copy Your X-Api-Key</h4>
+            <p data-en="Tap 'Open my.nextdns.io/account' on the login screen, scroll to the API section, copy your key, and tap Paste inside the app. Your key is encrypted in Android Keystore immediately." data-id="Ketuk 'Buka my.nextdns.io/account' di layar masuk, gulir ke bagian API, salin kunci Anda, lalu tempel di aplikasi. Kunci langsung dienkripsi di Android Keystore.">
+              Tap "Open my.nextdns.io/account" on the login screen, scroll to the API section, copy your key, and tap Paste inside the app. Your key is encrypted in Android Keystore immediately.
+            </p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">3</span>
+            <h4 data-en="Audit &amp; Apply a Preset" data-id="Audit &amp; Terapkan Preset">Audit &amp; Apply a Preset</h4>
+            <p data-en="On Home, choose Yokoffing or khanh0209q, inspect per-item diffs via 'Review individual settings', and tap Apply. A local rollback snapshot is always saved automatically first." data-id="Di Beranda, pilih panduan Yokoffing atau khanh0209q, cek selisih per setelan, lalu ketuk Terapkan. Snapshot rollback lokal selalu disimpan otomatis sebelum perubahan berjalan.">
+              On Home, choose Yokoffing or khanh0209q, inspect per-item diffs via "Review individual settings", and tap Apply. A local rollback snapshot is always saved automatically first.
+            </p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">4</span>
+            <h4 data-en="Enable Android Private DNS" data-id="Aktifkan Private DNS Android">Enable Android Private DNS</h4>
+            <p data-en="In Settings → Device Private DNS, optionally set a device label (e.g. 'John's Phone'), copy the generated DoT hostname, paste it into Android Network Settings → Private DNS, then verify on Home." data-id="Di Setelan → Private DNS Perangkat, beri nama perangkat bila perlu, salin hostname DoT, tempel di Setelan Jaringan Android → DNS Pribadi, lalu cek status di Beranda.">
+              In Settings → Device Private DNS, optionally set a device label (e.g. "John's Phone"), copy the generated DoT hostname, paste it into Android Network Settings → Private DNS, then verify on Home.
+            </p>
+          </div>
+        </div>
+
+        <div class="callout tip">
+          <div class="callout-title" data-en="Tip · Obtainium &amp; Checksum Verification" data-id="Tips · Obtainium &amp; Verifikasi SHA-256">Tip · Obtainium &amp; Checksum Verification</div>
+          <p data-en="Add <code>https://github.com/ridhozahrann/nextdns-configurator</code> to Obtainium for automatic release notifications, or verify downloaded APKs locally with <code>sha256sum -c NextDNS-Configurator-&lt;tag&gt;-android.apk.sha256</code>." data-id="Tambahkan <code>https://github.com/ridhozahrann/nextdns-configurator</code> ke aplikasi Obtainium untuk update otomatis, atau verifikasi keaslian file APK memakai perintah di bawah ini.">
+            Add <code>https://github.com/ridhozahrann/nextdns-configurator</code> to Obtainium for automatic release notifications, or verify downloaded APKs locally with the command below.
+          </p>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span>Verify APK Checksum (Optional)</span>
+            <button type="button" class="copy-btn">Copy</button>
+          </div>
+          <pre>sha256sum -c NextDNS-Configurator-v1.8.2-android.apk.sha256</pre>
+        </div>
+      </section>
+
+      <!-- 3. Reference Guides -->
+      <section id="reference-guides" class="wiki-section">
+        <h2 data-en="3. Reference Guides: Yokoffing vs khanh0209q" data-id="3. Panduan Referensi: Yokoffing vs khanh0209q">3. Reference Guides: Yokoffing vs khanh0209q</h2>
+        <p data-en="Switch between both community-maintained NextDNS configuration guides directly from the Protection level card on Home. The app syncs each guide's README live from GitHub every 24 hours using HTTP <code>ETag</code> (<code>If-None-Match</code>) caching and keeps offline bundled snapshots as fallback." data-id="Anda bisa berganti antara dua panduan konfigurasi NextDNS populer langsung dari kartu Tingkat Perlindungan di Beranda. Aplikasi menyinkronkan README resmi dari GitHub tiap 24 jam via cache <code>ETag</code> (<code>If-None-Match</code>) dan menyimpan cadangan offline bawaan.">
+          Switch between both community-maintained NextDNS configuration guides directly from the Protection level card on Home. The app syncs each guide's README live from GitHub every 24 hours using HTTP <code>ETag</code> (<code>If-None-Match</code>) caching and keeps offline bundled snapshots as fallback.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-en="Guide Repository" data-id="Repositori Panduan">Guide Repository</th>
+                <th data-en="Available Scenarios / Tiers" data-id="Skenario / Tingkatan">Available Scenarios / Tiers</th>
+                <th data-en="Blocklist &amp; Design Philosophy" data-id="Blocklist &amp; Fokus Pengaturan">Blocklist &amp; Design Philosophy</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <strong><a href="https://github.com/yokoffing/NextDNS-Config" target="_blank" rel="noopener">yokoffing/NextDNS-Config</a></strong><br />
+                  <span class="pill pill-blue" data-en="Comprehensive Standard" data-id="Standar Menyeluruh">Comprehensive Standard</span>
+                </td>
+                <td>
+                  • <strong>Set &amp; Forget</strong> (Mobile-safe)<br />
+                  • <strong>Balanced (PRO)</strong><br />
+                  • <strong>Strict (PRO++)</strong>
+                </td>
+                <td data-en="Tiered HaGeZi Multi (NORMAL → PRO → PRO++) + OISD, 24 optional High-Risk TLDs on Strict, Native Tracking per-brand guidance, and curated Allowlist/Denylist troubleshooting packs." data-id="HaGeZi Multi bertingkat (NORMAL → PRO → PRO++) + OISD, 24 TLD berisiko opsional pada mode Ketat, panduan Native Tracking per merek, serta paket Allowlist/Denylist siap pakai.">
+                  Tiered HaGeZi Multi (NORMAL → PRO → PRO++) + OISD, 24 optional High-Risk TLDs on Strict, Native Tracking per-brand guidance, and curated Allowlist/Denylist troubleshooting packs.
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong><a href="https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget" target="_blank" rel="noopener">khanh0209q/NextDNS-Config-Set-And-Forget</a></strong><br />
+                  <span class="pill pill-green" data-en="Zero-Breakage Daily Driver" data-id="Anti-Ribet Harian">Zero-Breakage Daily Driver</span>
+                </td>
+                <td>
+                  • <strong>Phone &amp; Laptop</strong> (Cache Boost ON)<br />
+                  • <strong>Home &amp; PC</strong><br />
+                  • <strong>Office</strong>
+                </td>
+                <td data-en="Built for daily convenience on <code>HaGeZi Multi NORMAL + OISD</code>, split <code>AI Threat</code> &amp; <code>DNS Rebinding</code> rules by device scenario, 1-week log retention, and minimal <code>nextdns.io</code> Allowlist." data-id="Dirancang bebas gangguan untuk harian di atas <code>HaGeZi Multi NORMAL + OISD</code>, pemisahan aturan <code>AI Threat</code> &amp; <code>DNS Rebinding</code> per skenario, retensi log 1 minggu, dan Allowlist minimal.">
+                  Built for daily convenience on <code>HaGeZi Multi NORMAL + OISD</code>, split <code>AI Threat</code> &amp; <code>DNS Rebinding</code> rules by device scenario, 1-week log retention, and minimal <code>nextdns.io</code> Allowlist.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout note">
+          <div class="callout-title" data-en="Safe Apply &amp; Optional List Cleanup" data-id="Penerapan Aman &amp; Pembersihan Opsional">Safe Apply &amp; Optional List Cleanup</div>
+          <p data-en="Applying a preset keeps your custom Allowlist and Denylist untouched by default. If you want a 100% clean slate matching the chosen guide, check the optional cleanup boxes in the confirmation dialog — every stage runs resiliently with HTTP <code>429</code> retries, partial-failure Retry, and one-tap Snackbar Undo." data-id="Menerapkan preset tidak akan menghapus Allowlist/Denylist Anda kecuali Anda mencentang opsi pembersihan di dialog konfirmasi. Setiap tahap dijalankan per langkah dengan retry otomatis saat HTTP <code>429</code>, tombol Coba Lagi bila ada bagian gagal, dan Undo lewat Snackbar.">
+            Applying a preset keeps your custom Allowlist and Denylist untouched by default. If you want a 100% clean slate matching the chosen guide, check the optional cleanup boxes in the confirmation dialog — every stage runs resiliently with HTTP <code>429</code> retries, partial-failure Retry, and one-tap Snackbar Undo.
+          </p>
+        </div>
+      </section>
+
+      <!-- 4. Features Deep Dive -->
+      <section id="features" class="wiki-section">
+        <h2 data-en="4. Features Deep Dive" data-id="4. Rincian Fitur Lengkap">4. Features Deep Dive</h2>
+        <p data-en="Every screen is built around reducing false-positive anxiety while still giving power users full API control." data-id="Setiap layar dirancang agar pengguna awam tidak takut salah pencet, namun pengguna mahir tetap mendapat kontrol API secara penuh.">
+          Every screen is built around reducing false-positive anxiety while still giving power users full API control.
+        </p>
+
+        <div class="cards-grid">
+          <div class="feature-card">
+            <div class="feature-card-head">
+              <span class="feature-icon">🩺</span>
+              <h4 data-en="Profile Health Audit &amp; Live Fingerprint" data-id="Audit Kesehatan &amp; Fingerprint DNS Langsung">Profile Health Audit &amp; Live Fingerprint</h4>
+            </div>
+            <p data-en="Scores your configuration (0–100), flags aggressive options (NRD, Disguised Trackers, Block Page, Block Bypass), detects overlapping blocklists, verifies live routing via <code>test.nextdns.io</code>, and spots 3 Android Private DNS modes (including reversed DoT hostnames) with 1-tap fixes." data-id="Memberi skor konfigurasi (0–100), menandai opsi berisiko (NRD, Pelacak Tersamar, Halaman Blokir), mendeteksi blocklist ganda, serta memeriksa kecocokan profil secara live lewat <code>test.nextdns.io</code> dan 3 mode Private DNS Android.">
+              Scores your configuration (0–100), flags aggressive options (NRD, Disguised Trackers, Block Page, Block Bypass), detects overlapping blocklists, verifies live routing via <code>test.nextdns.io</code>, and spots 3 Android Private DNS modes (including reversed DoT hostnames) with 1-tap fixes.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-card-head">
+              <span class="feature-icon">🌏</span>
+              <h4 data-en="Privacy-First Regional Ad Filters (20 Regions)" data-id="Filter Iklan Regional Ramah Privasi (20 Wilayah)">Privacy-First Regional Ad Filters (20 Regions)</h4>
+            </div>
+            <p data-en="Suggests regional supplements (such as ABPindo, EasyList China, AdGuard Russian, French, German, Japanese, etc.) purely from local device locale/timezone or manual selection — with zero GPS permission and zero IP geolocation lookups." data-id="Menyarankan daftar blokir lokal tambahan (seperti ABPindo untuk Indonesia, EasyList China, dll.) hanya dari locale/zona waktu perangkat atau pilihan manual — tanpa izin GPS dan tanpa pelacakan IP.">
+              Suggests regional supplements (such as ABPindo, EasyList China, AdGuard Russian, French, German, Japanese, etc.) purely from local device locale/timezone or manual selection — with zero GPS permission and zero IP geolocation lookups.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-card-head">
+              <span class="feature-icon">📊</span>
+              <h4 data-en="Live Logs, 300K Quota &amp; Analytics" data-id="Log Live, Kuota 300K &amp; Analitik">Live Logs, 300K Quota &amp; Analytics</h4>
+            </div>
+            <p data-en="Monitor query volume against NextDNS's 300K monthly free-tier quota, toggle <strong>Live</strong> log auto-refresh, filter by device, status, or blocking reason, view encrypted DNS &amp; GAFAM breakdown, and allow/block any domain right from a log row." data-id="Pantau jumlah kueri terhadap kuota gratis 300K/bulan, aktifkan mode <strong>Live</strong> auto-refresh, filter per perangkat/alasan blokir, lihat rasio DNS terenkripsi &amp; GAFAM, lalu izinkan/blokir domain langsung dari log.">
+              Monitor query volume against NextDNS's 300K monthly free-tier quota, toggle <strong>Live</strong> log auto-refresh, filter by device, status, or blocking reason, view encrypted DNS &amp; GAFAM breakdown, and allow/block any domain right from a log row.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-card-head">
+              <span class="feature-icon">🛡️</span>
+              <h4 data-en="Instant Troubleshooter &amp; Safe Lists" data-id="Pemecah Masalah Cepat &amp; Pengaman Daftar">Instant Troubleshooter &amp; Safe Lists</h4>
+            </div>
+            <p data-en="If WhatsApp, banking, or a link fails to load, open Instant Troubleshooter to allow recently blocked domains in one tap. In Lists, switches pause domains non-destructively, essential domains warn before blocking, and Allowlist/Denylist conflicts are highlighted." data-id="Bila aplikasi atau tautan gagal muat, buka Pemecah Masalah Cepat untuk mengizinkan domain yang baru terblokir. Di Daftar, mematikan switch hanya menjeda sementara dan konflik Allowlist/Denylist langsung ditandai.">
+              If WhatsApp, banking, or a link fails to load, open Instant Troubleshooter to allow recently blocked domains in one tap. In Lists, switches pause domains non-destructively, essential domains warn before blocking, and Allowlist/Denylist conflicts are highlighted.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-card-head">
+              <span class="feature-icon">💾</span>
+              <h4 data-en="JSON Backup, Diff Preview &amp; Rollback" data-id="Backup JSON, Pratinjau Diff &amp; Rollback">JSON Backup, Diff Preview &amp; Rollback</h4>
+            </div>
+            <p data-en="Export any profile to JSON, restore via file picker or direct <strong>Paste JSON</strong> with section selection and live diff preview, and inspect or restore up to 5 automatic local rollback snapshots." data-id="Ekspor seluruh setelan profil ke file JSON, pulihkan lewat file atau <strong>Tempel JSON</strong> dengan pilih bagian &amp; pratinjau perubahan live, serta pulihkan hingga 5 snapshot rollback otomatis.">
+              Export any profile to JSON, restore via file picker or direct <strong>Paste JSON</strong> with section selection and live diff preview, and inspect or restore up to 5 automatic local rollback snapshots.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-card-head">
+              <span class="feature-icon">👥</span>
+              <h4 data-en="Multi-Profile Roles &amp; Update Checker" data-id="Peran Multi-Profil &amp; Cek Pembaruan">Multi-Profile Roles &amp; Update Checker</h4>
+            </div>
+            <p data-en="Create, rename, delete, or leave shared profiles with Owner / Editor / Viewer read-only awareness, full Recreation Time timezone &amp; presets, and a built-in GitHub Release update checker with SHA-256 verification." data-id="Buat, ubah nama, hapus, atau keluar dari profil bersama dengan deteksi peran Owner / Editor / Viewer (hanya-baca), jadwal Waktu Bebas per zona waktu, serta pengecekan update GitHub langsung dari Setelan.">
+              Create, rename, delete, or leave shared profiles with Owner / Editor / Viewer read-only awareness, full Recreation Time timezone &amp; presets, and a built-in GitHub Release update checker with SHA-256 verification.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Security & Architecture -->
+      <section id="security" class="wiki-section">
+        <h2 data-en="5. Security &amp; Privacy Architecture" data-id="5. Arsitektur Keamanan &amp; Privasi">5. Security &amp; Privacy Architecture</h2>
+        <p data-en="Transparency matters for DNS tools. NextDNS Configurator requests only <code>INTERNET</code> and <code>ACCESS_NETWORK_STATE</code> permissions, includes zero ad or telemetry SDKs, enforces HTTPS-only (<code>usesCleartextTraffic="false"</code>), and disables cloud backup/transfer of your Keystore vault." data-id="Transparansi adalah prioritas utama. NextDNS Configurator hanya meminta izin <code>INTERNET</code> dan <code>ACCESS_NETWORK_STATE</code>, bebas SDK iklan/analitik, wajib HTTPS (<code>usesCleartextTraffic="false"</code>), dan memblokir backup cloud untuk Keystore.">
+          Transparency matters for DNS tools. NextDNS Configurator requests only <code>INTERNET</code> and <code>ACCESS_NETWORK_STATE</code> permissions, includes zero ad or telemetry SDKs, enforces HTTPS-only (<code>usesCleartextTraffic="false"</code>), and disables cloud backup/transfer of your Keystore vault.
+        </p>
+
+        <h3 id="network-hosts" data-en="Exact Network Destinations" data-id="Daftar Host Jaringan yang Dihubungi">Exact Network Destinations</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-en="Host" data-id="Host">Host</th>
+                <th data-en="Purpose" data-id="Tujuan">Purpose</th>
+                <th data-en="Credentials Sent?" data-id="Kirim API Key?">Credentials Sent?</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>api.nextdns.io</code></td>
+                <td data-en="Official NextDNS REST API (profiles, security, privacy, lists, logs, analytics)." data-id="REST API resmi NextDNS (profil, keamanan, privasi, daftar, log, analitik).">Official NextDNS REST API (profiles, security, privacy, lists, logs, analytics).</td>
+                <td><span class="pill pill-blue" data-en="Yes (X-Api-Key only here)" data-id="Ya (Hanya ke host ini)">Yes (X-Api-Key only here)</span></td>
+              </tr>
+              <tr>
+                <td><code>test.nextdns.io</code></td>
+                <td data-en="Live connection &amp; profile fingerprint verification for this device." data-id="Pengecekan koneksi langsung &amp; fingerprint profil perangkat ini.">Live connection &amp; profile fingerprint verification for this device.</td>
+                <td><span class="pill pill-green" data-en="No" data-id="Tidak">No</span></td>
+              </tr>
+              <tr>
+                <td><code>raw.githubusercontent.com</code></td>
+                <td data-en="Fetches Yokoffing &amp; khanh0209q README.md presets via 24h ETag cache." data-id="Mengambil panduan README Yokoffing &amp; khanh0209q (cache ETag 24 jam).">Fetches Yokoffing &amp; khanh0209q README.md presets via 24h ETag cache.</td>
+                <td><span class="pill pill-green" data-en="No" data-id="Tidak">No</span></td>
+              </tr>
+              <tr>
+                <td><code>api.github.com</code> / <code>github.com</code></td>
+                <td data-en="Optional in-app GitHub Release update check &amp; <code>.sha256</code> download." data-id="Cek pembaruan rilis GitHub opsional dari Setelan &amp; unduh <code>.sha256</code>.">Optional in-app GitHub Release update check &amp; <code>.sha256</code> download.</td>
+                <td><span class="pill pill-green" data-en="No" data-id="Tidak">No</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="api-resilience" data-en="Keystore Vault &amp; 3-Layer API Future-Proofing" data-id="Brankas Keystore &amp; Ketahanan API 3 Lapis">Keystore Vault &amp; 3-Layer API Future-Proofing</h3>
+        <ul>
+          <li data-en="<strong>Hardware-Backed Storage:</strong> <code>X-Api-Key</code> is encrypted locally with <code>AES-256-GCM</code> inside <code>AndroidKeyStore</code>, excluded from <code>allowBackup</code> and Android 12+ <code>dataExtractionRules</code>." data-id="<strong>Penyimpanan Enkripsi Perangkat:</strong> <code>X-Api-Key</code> dienkripsi lokal memakai <code>AES-256-GCM</code> di <code>AndroidKeyStore</code>, dan dikecualikan dari backup/transfer perangkat."><strong>Hardware-Backed Storage:</strong> <code>X-Api-Key</code> is encrypted locally with <code>AES-256-GCM</code> inside <code>AndroidKeyStore</code>, excluded from <code>allowBackup</code> and Android 12+ <code>dataExtractionRules</code>.</li>
+          <li data-en="<strong>Defensive JSON &amp; Dynamic Discovery:</strong> Unknown NextDNS fields are ignored safely, and newly added NextDNS API boolean toggles appear automatically in Settings without requiring an app update." data-id="<strong>JSON Defensif &amp; Deteksi Toggle Baru Otomatis:</strong> Field API baru tidak menyebabkan crash, dan toggle boolean baru dari NextDNS langsung muncul otomatis di Setelan tanpa menunggu update aplikasi."><strong>Defensive JSON &amp; Dynamic Discovery:</strong> Unknown NextDNS fields are ignored safely, and newly added NextDNS API boolean toggles appear automatically in Settings without requiring an app update.</li>
+        </ul>
+      </section>
+
+      <!-- 6. Troubleshooting & FAQ -->
+      <section id="faq" class="wiki-section">
+        <h2 data-en="6. Troubleshooting &amp; FAQ" data-id="6. Pemecahan Masalah &amp; FAQ">6. Troubleshooting &amp; FAQ</h2>
+        <div class="faq-list">
+          <details id="faq-app-broken" class="faq-item">
+            <summary data-en="An app, banking notification, or link stopped working after applying a strict preset — what should I do?" data-id="Ada aplikasi, notifikasi bank, atau tautan yang gagal muat setelah ganti preset — harus bagaimana?">
+              An app, banking notification, or link stopped working after applying a strict preset — what should I do?
+            </summary>
+            <div class="faq-body" data-en="Open <strong>Home → Something not loading?</strong> (Instant Troubleshooter). Recently blocked domains appear sorted newest-first so you can allow the culprit in one tap, toggle a common troubleshooting allowlist pack, or tap <strong>Reset to Safe Baseline</strong> / <strong>Undo</strong>." data-id="Buka <strong>Beranda → Ada aplikasi tidak bisa memuat?</strong> (Pemecah Masalah Cepat). Domain yang baru saja terblokir langsung terlihat sehingga Anda bisa mengizinkannya dalam satu ketukan, memakai paket Allowlist umum, atau mengembalikan lewat <strong>Urungkan / Pulihkan</strong>.">
+              Open <strong>Home → Something not loading?</strong> (Instant Troubleshooter). Recently blocked domains appear sorted newest-first so you can allow the culprit in one tap, toggle a common troubleshooting allowlist pack, or tap <strong>Reset to Safe Baseline</strong> / <strong>Undo</strong>.
+            </div>
+          </details>
+
+          <details id="faq-not-using" class="faq-item">
+            <summary data-en="Why does Health check say my phone is not using NextDNS (or using a different profile)?" data-id="Mengapa Cek Kesehatan menyebut HP saya belum memakai NextDNS atau memakai profil lain?">
+              Why does Health check say my phone is not using NextDNS (or using a different profile)?
+            </summary>
+            <div class="faq-body" data-en="NextDNS Configurator does not run a local VPN — it configures your cloud profile via API. Make sure your copied Private DNS (DoT) hostname from <strong>Settings → Device Private DNS</strong> is pasted into <strong>Android Settings → Network &amp; Internet → Private DNS</strong>, and verify no browser Secure DNS / VPN overrides it." data-id="Aplikasi ini tidak menjalankan VPN lokal — ia mengatur profil cloud Anda lewat API. Pastikan hostname Private DNS (DoT) dari <strong>Setelan → Private DNS Perangkat</strong> sudah ditempel ke <strong>Setelan Jaringan Android → DNS Pribadi</strong>, dan pastikan tidak ada VPN atau DoH browser yang menimpa DNS.">
+              NextDNS Configurator does not run a local VPN — it configures your cloud profile via API. Make sure your copied Private DNS (DoT) hostname from <strong>Settings → Device Private DNS</strong> is pasted into <strong>Android Settings → Network &amp; Internet → Private DNS</strong>, and verify no browser Secure DNS / VPN overrides it.
+            </div>
+          </details>
+
+          <details id="faq-api-key" class="faq-item">
+            <summary data-en="Is it safe to enter my NextDNS X-Api-Key?" data-id="Apakah aman memasukkan X-Api-Key akun NextDNS saya?">
+              Is it safe to enter my NextDNS X-Api-Key?
+            </summary>
+            <div class="faq-body" data-en="Yes — your key never leaves your device except over HTTPS directly to <code>api.nextdns.io</code>. It is encrypted with AES-256-GCM inside Android Keystore, never logged, and excluded from cloud backups. You can also audit the entire Kotlin source code or build the APK yourself." data-id="Ya — API key hanya dikirim langsung melalui HTTPS ke <code>api.nextdns.io</code>, dienkripsi lokal memakai AES-256-GCM di Android Keystore, tidak pernah dicatat di log, dan dikecualikan dari backup cloud. Seluruh kode sumbernya terbuka untuk diaudit atau di-build sendiri.">
+              Yes — your key never leaves your device except over HTTPS directly to <code>api.nextdns.io</code>. It is encrypted with AES-256-GCM inside Android Keystore, never logged, and excluded from cloud backups. You can also audit the entire Kotlin source code or build the APK yourself.
+            </div>
+          </details>
+
+          <details id="faq-why-app" class="faq-item">
+            <summary data-en="Why use this app instead of the NextDNS web dashboard?" data-id="Mengapa memakai aplikasi ini dibanding langsung membuka web dashboard NextDNS?">
+              Why use this app instead of the NextDNS web dashboard?
+            </summary>
+            <div class="faq-body" data-en="The NextDNS web dashboard is great, and both work seamlessly together. This app adds what the web UI doesn't have out of the box: side-by-side live diffs against Yokoffing &amp; khanh0209q guides, 1-tap safe apply with automatic rollback snapshots, JSON export/import between profiles, non-destructive list pausing, and a mobile-native troubleshooter." data-id="Web dashboard NextDNS memang lengkap dan keduanya bisa dipakai bersamaan. Aplikasi ini menambahkan fitur yang tidak ada di web resmi: perbandingan live diff dengan panduan Yokoffing &amp; khanh0209q, penerapan aman 1 ketukan dengan snapshot rollback, ekspor/impor JSON antar profil, jeda domain tanpa menghapus, dan pemecah masalah cepat di HP.">
+              The NextDNS web dashboard is great, and both work seamlessly together. This app adds what the web UI doesn't have out of the box: side-by-side live diffs against Yokoffing &amp; khanh0209q guides, 1-tap safe apply with automatic rollback snapshots, JSON export/import between profiles, non-destructive list pausing, and a mobile-native troubleshooter.
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- 7. Build from Source & Credits -->
+      <section id="build-credits" class="wiki-section">
+        <h2 data-en="7. Build from Source &amp; Credits" data-id="7. Build dari Source &amp; Kredit">7. Build from Source &amp; Credits</h2>
+        <p data-en="Want to inspect, run the 107 unit tests, or build the R8-minified APK yourself? Requires JDK 17 or JDK 21 and Android SDK (<code>compileSdk 35</code>)." data-id="Ingin menguji ke-107 unit test atau mem-build sendiri APK R8? Membutuhkan JDK 17 atau JDK 21 dan Android SDK (<code>compileSdk 35</code>).">
+          Want to inspect, run the 107 unit tests, or build the R8-minified APK yourself? Requires JDK 17 or JDK 21 and Android SDK (<code>compileSdk 35</code>).
+        </p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span>Build &amp; Test Commands</span>
+            <button type="button" class="copy-btn">Copy</button>
+          </div>
+          <pre>git clone https://github.com/ridhozahrann/nextdns-configurator.git
+cd nextdns-configurator
+bash gradlew testDebugUnitTest assembleRelease</pre>
+        </div>
+
+        <h3 data-en="Credits &amp; Acknowledgements" data-id="Kredit &amp; Terima Kasih">Credits &amp; Acknowledgements</h3>
+        <ul>
+          <li><strong><a href="https://github.com/yokoffing/NextDNS-Config" target="_blank" rel="noopener">@yokoffing — NextDNS-Config</a></strong>: Primary community configuration standard, TLD guidance, and allowlist troubleshooting packs.</li>
+          <li><strong><a href="https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget" target="_blank" rel="noopener">@khanh0209q — NextDNS-Config-Set-And-Forget</a></strong>: Pragmatic Mobile, Home, and Office daily-driver presets.</li>
+          <li><strong><a href="https://nextdns.io" target="_blank" rel="noopener">NextDNS</a></strong>: Official DNS service and REST API.</li>
+          <li><strong>Blocklist Maintainers</strong>: <a href="https://github.com/hagezi/dns-blocklists" target="_blank" rel="noopener">HaGeZi</a>, <a href="https://oisd.nl" target="_blank" rel="noopener">OISD</a>, <a href="https://github.com/AdguardTeam/AdguardDNS" target="_blank" rel="noopener">AdGuard DNS</a>, <a href="https://github.com/StevenBlack/hosts" target="_blank" rel="noopener">StevenBlack</a>, and EasyList / EasyPrivacy.</li>
+        </ul>
+
+        <p style="font-size:13px;color:var(--muted);" data-en="Disclaimer: Independent open-source client released under the MIT License; not affiliated with or endorsed by NextDNS." data-id="Disclaimer: Klien open-source independen di bawah Lisensi MIT; tidak berafiliasi dengan atau disponsori oleh NextDNS.">
+          Disclaimer: Independent open-source client released under the MIT License; not affiliated with or endorsed by NextDNS.
+        </p>
+      </section>
+
+      <footer class="footer">
+        <span>NextDNS Configurator · <a href="https://github.com/ridhozahrann/nextdns-configurator" target="_blank" rel="noopener">ridhozahrann/nextdns-configurator</a></span>
+        <span data-en="MIT License · Hosted on GitHub Pages" data-id="Lisensi MIT · Dihosting di GitHub Pages">MIT License · Hosted on GitHub Pages</span>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Search Modal (Ctrl+K) -->
+  <div id="searchModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Search Wiki">
+    <div class="search-box">
+      <div class="search-input-wrap">
+        <span>🔍</span>
+        <input id="wikiSearchInput" type="text" placeholder="Search wiki topics, guides, or FAQ..." data-en="Search wiki topics, guides, or FAQ..." data-id="Cari topik wiki, panduan, atau FAQ..." autocomplete="off" />
+        <span class="kbd">ESC</span>
+      </div>
+      <div id="wikiSearchResults" class="search-results"></div>
+    </div>
+  </div>
+
+  <!-- Screenshot Lightbox -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot Preview">
+    <div class="lightbox-inner">
+      <img id="lightboxImg" src="" alt="Screenshot preview" />
+      <div id="lightboxCaption" class="lightbox-caption"></div>
+      <div class="lightbox-controls">
+        <button id="lightboxPrev" class="icon-btn" type="button">← Prev</button>
+        <button id="lightboxClose" class="icon-btn" type="button">Close (ESC)</button>
+        <button id="lightboxNext" class="icon-btn" type="button">Next →</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/wiki.js"></script>
+</body>
+</html>
