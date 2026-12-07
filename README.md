@@ -6,7 +6,7 @@
 
 **A calm, safe-by-default native Android client for managing [NextDNS](https://nextdns.io) profiles.**
 
-Built with **Kotlin**, **Jetpack Compose**, and **Material Design 3** — designed to make DNS security, privacy, and troubleshooting effortless without overthinking.
+Built with **Kotlin**, **Jetpack Compose**, and **Material Design 3**. Designed to make DNS security, privacy, and troubleshooting effortless without overthinking.
 
 <p>
   <a href="https://ridhozahrann.github.io/nextdns-configurator/">
@@ -44,7 +44,7 @@ Built with **Kotlin**, **Jetpack Compose**, and **Material Design 3** — design
 
 Managing NextDNS on mobile often means juggling dense web dashboards, wondering whether a toggle will break WhatsApp or banking apps, and guessing whether your phone is actually using the profile you just edited.
 
-**NextDNS Configurator** solves this by pairing the official [NextDNS REST API](https://docs.nextdns.io/api) (`https://api.nextdns.io`) with live device verification (`https://test.nextdns.io`), real-time domain safety guardrails, and live-synced community presets — all inside a lightweight **~2 MB** R8-minified native Android app with **zero background VPN overhead**.
+**NextDNS Configurator** solves this by pairing the official [NextDNS REST API](https://docs.nextdns.io/api) (`https://api.nextdns.io`) with live device verification (`https://test.nextdns.io`), real-time domain safety guardrails, and live-synced community presets, all inside a lightweight **~2 MB** R8-minified native Android app with **zero background VPN overhead**.
 
 > [!NOTE]
 > This app configures your **NextDNS cloud profile** via the NextDNS REST API. Device-level DNS encryption on Android continues to use native OS **Private DNS (DoT)** (`<profile-id>.dns.nextdns.io`), which you can copy and verify in one tap inside the app.
@@ -82,20 +82,20 @@ Managing NextDNS on mobile often means juggling dense web dashboards, wondering 
 
 ## Key Features
 
-### 1. Home — Calm Protection & Instant Health Check
+### 1. Home: Calm Protection & Instant Health Check
 - **Live DNS Connection Check (`test.nextdns.io`):** Verifies profile fingerprint matching via `test.nextdns.io`, distinguishes 3 Android Private DNS modes (including reversed DoT hostnames), and provides one-tap **Copy Private DNS Hostname** and **Open Android Network Settings**.
-- **Profile Health Audit (`0–100`):** Audits core security, daily-app safety (WhatsApp, push notifications, banking), blocklist overlap, performance/quota efficiency, and Denylist/Allowlist conflicts — complete with **1-tap Fix** buttons.
+- **Profile Health Audit (`0–100`):** Audits core security, daily-app safety (WhatsApp, push notifications, banking), blocklist overlap, performance/quota efficiency, and Denylist/Allowlist conflicts, complete with **1-tap Fix** buttons.
 - **Selectable Community Presets:** Switch between curated GitHub guides with a compact preset switcher and expandable guide notes, apply resiliently per step with partial-failure retry and optional Allowlist/Denylist cleanup, or revert anytime via **Undo** or **Reset to Set & Forget**.
-- **Privacy-First Regional Ad Filters (20 Regions):** Suggests optional regional blocklists using local device locale/timezone or manual selection — zero GPS or IP tracking.
+- **Privacy-First Regional Ad Filters (20 Regions):** Suggests optional regional blocklists using local device locale/timezone or manual selection, with zero GPS or IP tracking.
 - **Instant Troubleshooter:** When an app or link fails to load, inspect recently blocked domains and allow them in one tap, or apply curated app troubleshooting packs.
 
-### 2. Logs & Analytics — Visibility & Quota Tracking
+### 2. Logs & Analytics: Visibility & Quota Tracking
 - **Query Summary & Free-Tier 300K Quota Meter:** Track total, blocked, and allowed queries alongside your monthly free-tier quota usage.
 - **Detailed Analytics (Lazy-Loaded):** Query activity timeline (`1h`, `24h`, `7d`, `30d`), encrypted DNS & DNSSEC percentages, DNS protocol breakdown, top blocking reasons, active devices, and GAFAM traffic share.
 - **Powerful Log Filtering & Live Mode:** Toggle **Live** auto-refresh mode, spot when query logging is disabled via the status banner, filter by status (`All`, `Blocked`, `Allowed`, `Error`, `Rewritten`, `Relayed`), search domains, filter by **Device** or **Blocking Reason**, inspect top blocked domains per reason, and allow/block straight from any row.
 - **Log Management:** Clear profile logs safely with confirmation and region-change warnings.
 
-### 3. Lists — Anti-Overthinking Denylist & Allowlist
+### 3. Lists: Anti-Overthinking Denylist & Allowlist
 - **Real-Time Domain Safety Guardrails:** Warns *before* you block essential daily domains (WhatsApp, Google, banking, `nextdns.io`), warns about ad trade-offs before allowing shared ad-network domains (e.g., `pubads.g.doubleclick.net`), and flags Denylist/Allowlist conflicts.
 - **Non-Destructive Pause & Conflict Badges:** Turning a switch off pauses a domain safely without deleting it; Denylist entries overridden by Allowlist display a clear `Also in Allowlist` badge.
 - **Expandable Curated Packs:** Expand any Allowlist or Denylist pack to inspect every domain inside, toggle individual domains, and read plain-language trade-off explanations before enabling.
@@ -120,7 +120,7 @@ Choose between two community-maintained GitHub reference guides directly on the 
 | **[khanh0209q/NextDNS-Config-Set-And-Forget](https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget)** | **Phone & Laptop** · **Home & PC** · **Office** | Zero-breakage daily-driver setup built on `HaGeZi Multi NORMAL + OISD`, split `AI Threat` & `Local Network` rules, 1-week log retention, split Parental categories, and minimal `nextdns.io`-only Allowlist. |
 
 - **Live GitHub Sync with `ETag` Caching:** Fetches each repo's `README.md` via `If-None-Match` every 24 hours, keeping local cache valid on network errors and falling back offline to bundled snapshots ([`yokoffing_readme_fallback.md`](app/src/main/assets/yokoffing_readme_fallback.md) and [`khanh_readme_fallback.md`](app/src/main/assets/khanh_readme_fallback.md)).
-- **Safe Non-Destructive Apply + Optional Cleanup:** Applying a guide preserves your existing Allowlist/Denylist by default, or optionally cleans extra entries to match the guide 100% — with full **Undo** support.
+- **Safe Non-Destructive Apply + Optional Cleanup:** Applying a guide preserves your existing Allowlist/Denylist by default, or optionally cleans extra entries to match the guide 100%, with full **Undo** support.
 
 ---
 
@@ -137,13 +137,13 @@ Choose between two community-maintained GitHub reference guides directly on the 
 
 ## Security & Architecture
 
-- **Minimal Permissions & Network Footprint:** Requests only `INTERNET` and `ACCESS_NETWORK_STATE`, enforces `android:allowBackup="false"`, `android:dataExtractionRules` (excluding the Keystore vault from Android 12+ device transfers), and `android:usesCleartextTraffic="false"` (HTTPS-only), communicating exclusively with `api.nextdns.io`, `test.nextdns.io`, `raw.githubusercontent.com`, and `api.github.com` / `github.com` (for optional in-app GitHub Release update & SHA-256 verification) — zero third-party analytics or telemetry SDKs.
+- **Minimal Permissions & Network Footprint:** Requests only `INTERNET` and `ACCESS_NETWORK_STATE`, enforces `android:allowBackup="false"`, `android:dataExtractionRules` (excluding the Keystore vault from Android 12+ device transfers), and `android:usesCleartextTraffic="false"` (HTTPS-only), communicating exclusively with `api.nextdns.io`, `test.nextdns.io`, `raw.githubusercontent.com`, and `api.github.com` / `github.com` (for optional in-app GitHub Release update & SHA-256 verification), with zero third-party analytics or telemetry SDKs.
 - **Hardware-Backed Key Storage:** Your `X-Api-Key` is encrypted at rest using **AES-256-GCM** backed by `AndroidKeyStore`, stored locally only, never logged, and never transmitted to any host other than `api.nextdns.io`.
 - **Resilient Networking:** Keyed debouncing prevents HTTP `429` bursts; transient rate limits retry cleanly with `Retry-After`; optimistic UI switches roll back automatically on failure and expose Snackbar **Undo** actions.
 - **3-Layer API Future-Proofing:**
-  1. *Defensive JSON Parsing* — safely ignores unknown fields and tolerates NextDNS Beta schema changes.
-  2. *Dynamic Boolean Discovery* — newly added NextDNS API boolean toggles are detected and rendered automatically without requiring an app update.
-  3. *Decoupled Metadata Catalog* — descriptions, risk badges, and blocklist details live in [`app/src/main/assets/features_catalog.json`](app/src/main/assets/features_catalog.json).
+  1. *Defensive JSON Parsing:* Safely ignores unknown fields and tolerates NextDNS Beta schema changes.
+  2. *Dynamic Boolean Discovery:* Newly added NextDNS API boolean toggles are detected and rendered automatically without requiring an app update.
+  3. *Decoupled Metadata Catalog:* Descriptions, risk badges, and blocklist details live in [`app/src/main/assets/features_catalog.json`](app/src/main/assets/features_catalog.json).
 
 ### Tech Stack
 
@@ -179,7 +179,7 @@ The release APK is written to `app/build/outputs/apk/release/app-release.apk`.
 
 By default, local builds fall back to Android's debug keystore. To sign GitHub Actions releases with a **consistent certificate** so Android updates install cleanly over previous versions without uninstalling:
 
-1. Generate a keystore once locally (keep the `.jks` file and passwords backed up safely — never commit it to Git):
+1. Generate a keystore once locally (keep the `.jks` file and passwords backed up safely; never commit it to Git):
    ```bash
    keytool -genkeypair -v \
      -keystore nextdns-release.jks \
@@ -203,10 +203,10 @@ By default, local builds fall back to Android's debug keystore. To sign GitHub A
 
 ## Credits
 
-- **[@yokoffing](https://github.com/yokoffing)** & **[yokoffing/NextDNS-Config](https://github.com/yokoffing/NextDNS-Config)** — Primary community guide for low-breakage NextDNS presets, TLD recommendations, and domain packs.
-- **[@khanh0209q](https://github.com/khanh0209q)** & **[khanh0209q/NextDNS-Config-Set-And-Forget](https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget)** — Pragmatic zero-breakage Mobile, Home, and Office preset guide.
-- **[NextDNS](https://nextdns.io)** — DNS service and official REST API.
-- **Blocklist Maintainers** — [HaGeZi](https://github.com/hagezi/dns-blocklists), [OISD](https://oisd.nl), [AdGuard DNS](https://github.com/AdguardTeam/AdguardDNS), [StevenBlack](https://github.com/StevenBlack/hosts), and EasyList / EasyPrivacy.
+- **[@yokoffing](https://github.com/yokoffing)** & **[yokoffing/NextDNS-Config](https://github.com/yokoffing/NextDNS-Config)**: Primary community guide for low-breakage NextDNS presets, TLD recommendations, and domain packs.
+- **[@khanh0209q](https://github.com/khanh0209q)** & **[khanh0209q/NextDNS-Config-Set-And-Forget](https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget)**: Pragmatic zero-breakage Mobile, Home, and Office preset guide.
+- **[NextDNS](https://nextdns.io)**: DNS service and official REST API.
+- **Blocklist Maintainers**: [HaGeZi](https://github.com/hagezi/dns-blocklists), [OISD](https://oisd.nl), [AdGuard DNS](https://github.com/AdguardTeam/AdguardDNS), [StevenBlack](https://github.com/StevenBlack/hosts), and EasyList / EasyPrivacy.
 
 ---
 
