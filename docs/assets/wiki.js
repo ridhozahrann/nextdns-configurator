@@ -3,59 +3,81 @@
   const STORAGE_THEME = 'ndc_wiki_theme';
   const STORAGE_LANG = 'ndc_wiki_lang';
 
+  const PAGES = [
+    { id: 'overview', en: 'Overview', idText: 'Ringkasan' },
+    { id: 'setup', en: 'Installation & Private DNS', idText: 'Instalasi & Private DNS' },
+    { id: 'guides', en: 'Reference Guides', idText: 'Panduan Referensi' },
+    { id: 'features', en: 'Features & Controls', idText: 'Fitur & Kontrol' },
+    { id: 'security', en: 'Security & Privacy', idText: 'Keamanan & Privasi' },
+    { id: 'faq', en: 'Troubleshooting & FAQ', idText: 'Pemecahan Masalah & FAQ' },
+    { id: 'build', en: 'Build & Credits', idText: 'Build & Kredit' },
+  ];
+
   const html = document.documentElement;
   const themeBtn = document.getElementById('themeToggle');
-  const langBtn = document.getElementById('langToggle');
+  const iconSun = document.getElementById('iconSun');
+  const iconMoon = document.getElementById('iconMoon');
+  const langButtons = Array.from(document.querySelectorAll('.lang-opt'));
   const menuBtn = document.getElementById('menuToggle');
   const sidebar = document.getElementById('wikiSidebar');
   const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+  const tocList = document.getElementById('tocList');
+  const pagerPrev = document.getElementById('pagerPrev');
+  const pagerNext = document.getElementById('pagerNext');
+
+  let currentPageId = 'overview';
+
+  function getLang() {
+    return html.getAttribute('lang') === 'id' ? 'id' : 'en';
+  }
 
   // 1. Theme
   function applyTheme(theme) {
     html.setAttribute('data-theme', theme);
     localStorage.setItem(STORAGE_THEME, theme);
+    if (iconSun && iconMoon) {
+      const isLight = theme === 'light';
+      iconSun.style.display = isLight ? 'none' : 'block';
+      iconMoon.style.display = isLight ? 'block' : 'none';
+    }
     if (themeBtn) {
-      themeBtn.textContent = theme === 'light' ? '🌙' : '☀️';
       themeBtn.setAttribute('aria-label', theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode');
     }
   }
-  const savedTheme = localStorage.getItem(STORAGE_THEME) || 'dark';
-  applyTheme(savedTheme);
+  applyTheme(localStorage.getItem(STORAGE_THEME) || 'dark');
   if (themeBtn) {
     themeBtn.addEventListener('click', function () {
-      const next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-      applyTheme(next);
+      applyTheme(html.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
     });
   }
 
-  // 2. Bilingual (EN / ID)
+  // 2. Bilingual
   function applyLang(lang) {
     html.setAttribute('lang', lang);
     localStorage.setItem(STORAGE_LANG, lang);
     document.querySelectorAll('[data-en][data-id]').forEach(function (el) {
       const val = lang === 'id' ? el.getAttribute('data-id') : el.getAttribute('data-en');
-      if (val !== null) {
-        if (el.tagName === 'INPUT') {
-          el.setAttribute('placeholder', val);
-        } else {
-          el.innerHTML = val;
-        }
+      if (val === null) return;
+      if (el.tagName === 'INPUT') {
+        el.setAttribute('placeholder', val);
+      } else {
+        el.innerHTML = val;
       }
     });
-    if (langBtn) {
-      langBtn.textContent = lang === 'id' ? 'EN' : 'ID';
-    }
-  }
-  const savedLang = localStorage.getItem(STORAGE_LANG) || 'en';
-  applyLang(savedLang);
-  if (langBtn) {
-    langBtn.addEventListener('click', function () {
-      const next = html.getAttribute('lang') === 'id' ? 'en' : 'id';
-      applyLang(next);
+    langButtons.forEach(function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-lang') === lang);
     });
+    buildToc(currentPageId);
+    updatePager(currentPageId);
   }
+  applyLang(localStorage.getItem(STORAGE_LANG) || 'en');
+  langButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      applyLang(btn.getAttribute('data-lang'));
+    });
+  });
 
-  // 3. Mobile sidebar drawer
+  // 3. Mobile drawer
   function toggleSidebar(open) {
     if (!sidebar || !sidebarBackdrop) return;
     sidebar.classList.toggle('open', open);
@@ -71,30 +93,127 @@
       toggleSidebar(false);
     });
   }
-  document.querySelectorAll('.sidebar-link').forEach(function (link) {
-    link.addEventListener('click', function () {
-      toggleSidebar(false);
-    });
-  });
 
-  // 4. Scroll spy
-  const sections = Array.from(document.querySelectorAll('.wiki-section, #overview'));
-  const navLinks = Array.from(document.querySelectorAll('.sidebar-link'));
-  function updateActiveNav() {
-    let currentId = 'overview';
-    const scrollPos = window.scrollY + 120;
-    for (const sec of sections) {
-      if (sec.offsetTop <= scrollPos) {
-        currentId = sec.id;
+  // 4. Multi-page Wiki Router
+  function resolveRoute(rawHash) {
+    const clean = (rawHash || '#overview').replace(/^#/, '');
+    if (PAGES.some(function (p) { return p.id === clean; })) {
+      return { pageId: clean, targetId: null };
+    }
+    const targetEl = clean ? document.getElementById(clean) : null;
+    const ownerPage = targetEl ? targetEl.closest('.wiki-page') : null;
+    if (ownerPage) {
+      return { pageId: ownerPage.getAttribute('data-page'), targetId: clean };
+    }
+    return { pageId: 'overview', targetId: null };
+  }
+
+  function updatePager(pageId) {
+    const idx = PAGES.findIndex(function (p) { return p.id === pageId; });
+    const lang = getLang();
+    const prev = idx > 0 ? PAGES[idx - 1] : null;
+    const next = idx >= 0 && idx < PAGES.length - 1 ? PAGES[idx + 1] : null;
+
+    if (pagerPrev) {
+      if (prev) {
+        pagerPrev.classList.remove('hidden');
+        pagerPrev.href = '#' + prev.id;
+        pagerPrev.querySelector('.pager-dir').textContent = lang === 'id' ? 'Sebelumnya' : 'Previous';
+        pagerPrev.querySelector('.pager-title').textContent = lang === 'id' ? prev.idText : prev.en;
+      } else {
+        pagerPrev.classList.add('hidden');
       }
     }
-    navLinks.forEach(function (link) {
-      const href = link.getAttribute('href');
-      link.classList.toggle('active', href === '#' + currentId);
-    });
+    if (pagerNext) {
+      if (next) {
+        pagerNext.classList.remove('hidden');
+        pagerNext.href = '#' + next.id;
+        pagerNext.querySelector('.pager-dir').textContent = lang === 'id' ? 'Berikutnya' : 'Next';
+        pagerNext.querySelector('.pager-title').textContent = lang === 'id' ? next.idText : next.en;
+      } else {
+        pagerNext.classList.add('hidden');
+      }
+    }
   }
-  window.addEventListener('scroll', updateActiveNav, { passive: true });
-  updateActiveNav();
+
+  function buildToc(pageId) {
+    if (!tocList) return;
+    const pageEl = document.querySelector('.wiki-page[data-page="' + pageId + '"]');
+    if (!pageEl) {
+      tocList.innerHTML = '';
+      return;
+    }
+    const headings = Array.from(pageEl.querySelectorAll('h2[id], h3[id]'));
+    tocList.innerHTML = headings.map(function (h, i) {
+      const cls = h.tagName === 'H3' ? 'toc-link sub' : 'toc-link';
+      const activeCls = i === 0 ? ' active' : '';
+      return '<li><a class="' + cls + activeCls + '" href="#' + h.id + '">' + h.textContent.trim() + '</a></li>';
+    }).join('');
+  }
+
+  function navigateTo(rawHash, pushState) {
+    const route = resolveRoute(rawHash);
+    currentPageId = route.pageId;
+
+    document.querySelectorAll('.wiki-page').forEach(function (sec) {
+      sec.classList.toggle('active', sec.getAttribute('data-page') === currentPageId);
+    });
+    document.querySelectorAll('.nav-link').forEach(function (link) {
+      link.classList.toggle('active', link.getAttribute('href') === '#' + currentPageId);
+    });
+
+    buildToc(currentPageId);
+    updatePager(currentPageId);
+    toggleSidebar(false);
+
+    if (pushState) {
+      history.replaceState(null, '', rawHash);
+    }
+
+    if (route.targetId) {
+      const el = document.getElementById(route.targetId);
+      if (el) {
+        if (el.classList.contains('faq-item')) el.open = true;
+        setTimeout(function () { el.scrollIntoView({ behavior: 'smooth' }); }, 20);
+        return;
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  window.addEventListener('hashchange', function () {
+    navigateTo(window.location.hash, false);
+  });
+
+  document.addEventListener('click', function (e) {
+    const anchor = e.target.closest('a[href^="#"]');
+    if (!anchor) return;
+    const href = anchor.getAttribute('href');
+    if (!href || href === '#') return;
+    e.preventDefault();
+    navigateTo(href, true);
+  });
+
+  // Scroll spy for right TOC
+  window.addEventListener('scroll', function () {
+    if (!tocList) return;
+    const links = Array.from(tocList.querySelectorAll('.toc-link'));
+    if (links.length === 0) return;
+    let activeHref = links[0].getAttribute('href');
+    const y = window.scrollY + 110;
+    links.forEach(function (link) {
+      const target = document.getElementById(link.getAttribute('href').slice(1));
+      if (target && target.offsetTop <= y) {
+        activeHref = link.getAttribute('href');
+      }
+    });
+    links.forEach(function (link) {
+      link.classList.toggle('active', link.getAttribute('href') === activeHref);
+    });
+  }, { passive: true });
+
+  // Initialize route
+  navigateTo(window.location.hash || '#overview', false);
 
   // 5. Copy buttons
   document.querySelectorAll('.copy-btn').forEach(function (btn) {
@@ -102,63 +221,78 @@
       const pre = btn.closest('.code-block')?.querySelector('pre');
       if (!pre || !navigator.clipboard) return;
       navigator.clipboard.writeText(pre.textContent.trim()).then(function () {
-        const orig = btn.textContent;
-        btn.textContent = 'Copied!';
-        setTimeout(function () { btn.textContent = orig; }, 1400);
+        const label = btn.querySelector('.copy-text');
+        if (!label) return;
+        const orig = label.textContent;
+        label.textContent = getLang() === 'id' ? 'Disalin' : 'Copied';
+        setTimeout(function () { label.textContent = orig; }, 1400);
       });
     });
   });
 
-  // 6. Search modal
+  // 6. Cross-page Search Modal
   const searchModal = document.getElementById('searchModal');
   const searchTrigger = document.getElementById('searchTrigger');
   const searchInput = document.getElementById('wikiSearchInput');
   const searchResults = document.getElementById('wikiSearchResults');
 
-  const searchIndex = [];
-  document.querySelectorAll('.wiki-section[id], #overview').forEach(function (sec) {
-    const titleEl = sec.querySelector('h1, h2');
-    const title = titleEl ? titleEl.textContent.trim() : sec.id;
-    const body = sec.textContent.replace(/\s+/g, ' ').trim().slice(0, 260);
-    searchIndex.push({ id: sec.id, title: title, preview: body });
-  });
-  document.querySelectorAll('.wiki-section h3[id], .faq-item[id]').forEach(function (sub) {
-    const label = sub.querySelector('summary') ? sub.querySelector('summary').textContent.trim() : sub.textContent.trim();
-    searchIndex.push({ id: sub.id, title: label, preview: sub.textContent.replace(/\s+/g, ' ').trim().slice(0, 180) });
-  });
+  function buildSearchIndex() {
+    const lang = getLang();
+    const index = [];
+    PAGES.forEach(function (p) {
+      const pageEl = document.querySelector('.wiki-page[data-page="' + p.id + '"]');
+      if (!pageEl) return;
+      const pageName = lang === 'id' ? p.idText : p.en;
+      const h1 = pageEl.querySelector('h1');
+      index.push({
+        hash: '#' + p.id,
+        pageLabel: pageName,
+        title: h1 ? h1.textContent.trim() : pageName,
+        preview: pageEl.textContent.replace(/\s+/g, ' ').trim().slice(0, 220),
+      });
+      pageEl.querySelectorAll('h2[id], h3[id], details.faq-item[id]').forEach(function (node) {
+        const headingText = node.querySelector('summary')
+          ? node.querySelector('summary').textContent.trim()
+          : node.textContent.trim();
+        index.push({
+          hash: '#' + node.id,
+          pageLabel: pageName,
+          title: headingText,
+          preview: node.textContent.replace(/\s+/g, ' ').trim().slice(0, 140),
+        });
+      });
+    });
+    return index;
+  }
 
   function renderSearchHits(query) {
     if (!searchResults) return;
+    const items = buildSearchIndex();
     const q = (query || '').trim().toLowerCase();
     const hits = q
-      ? searchIndex.filter(function (item) {
-          return item.title.toLowerCase().includes(q) || item.preview.toLowerCase().includes(q);
+      ? items.filter(function (i) {
+          return i.title.toLowerCase().includes(q) || i.preview.toLowerCase().includes(q);
         })
-      : searchIndex.slice(0, 7);
+      : items.slice(0, 7);
 
     if (hits.length === 0) {
-      searchResults.innerHTML = '<div style="padding:16px;color:var(--muted);font-size:14px;">No matching wiki sections found.</div>';
+      const emptyMsg = getLang() === 'id' ? 'Tidak ditemukan hasil yang cocok.' : 'No matching wiki topics found.';
+      searchResults.innerHTML = '<div style="padding:14px;color:var(--muted);font-size:13px;">' + emptyMsg + '</div>';
       return;
     }
 
     searchResults.innerHTML = hits.slice(0, 10).map(function (hit) {
-      const cleanSub = hit.preview.slice(0, 110).replace(/</g, '&lt;') + '...';
-      const cleanTitle = hit.title.replace(/</g, '&lt;');
-      return '<button type="button" class="search-hit" data-target="' + hit.id + '">' +
-        '<span class="search-hit-title">' + cleanTitle + '</span>' +
-        '<span class="search-hit-sub">' + cleanSub + '</span>' +
+      return '<button type="button" class="search-hit" data-hash="' + hit.hash + '">' +
+        '<div><span class="search-hit-page">' + hit.pageLabel + '</span><span class="search-hit-title">' + hit.title.replace(/</g, '&lt;') + '</span></div>' +
+        '<span class="search-hit-sub">' + hit.preview.slice(0, 105).replace(/</g, '&lt;') + '...</span>' +
         '</button>';
     }).join('');
 
     searchResults.querySelectorAll('.search-hit').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        const targetId = btn.getAttribute('data-target');
+        const targetHash = btn.getAttribute('data-hash');
         closeSearch();
-        const el = document.getElementById(targetId);
-        if (el) {
-          if (el.classList.contains('faq-item')) el.open = true;
-          el.scrollIntoView({ behavior: 'smooth' });
-        }
+        navigateTo(targetHash, true);
       });
     });
   }
@@ -194,7 +328,7 @@
   const lightboxPrev = document.getElementById('lightboxPrev');
   const lightboxNext = document.getElementById('lightboxNext');
   const lightboxClose = document.getElementById('lightboxClose');
-  const shotCards = Array.from(document.querySelectorAll('.shot-card'));
+  const shotCards = Array.from(document.querySelectorAll('.shot-thumb'));
   let activeShotIndex = 0;
 
   function showLightbox(index) {
@@ -210,7 +344,6 @@
   function closeLightbox() {
     if (lightbox) lightbox.classList.remove('open');
   }
-
   shotCards.forEach(function (card, idx) {
     card.addEventListener('click', function () { showLightbox(idx); });
   });
@@ -240,32 +373,29 @@
     }
   });
 
-  // 8. Live latest GitHub Release fetch
+  // 8. Live Release Fetch
   fetch(REPO_API, { headers: { Accept: 'application/vnd.github+json' } })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (data) {
       if (!data || !data.tag_name) return;
-      const versionPill = document.getElementById('navVersionPill');
-      if (versionPill) versionPill.textContent = data.tag_name;
-
       const apkAsset = (data.assets || []).find(function (a) { return a.name && a.name.endsWith('.apk'); });
       const shaAsset = (data.assets || []).find(function (a) { return a.name && a.name.endsWith('.sha256'); });
       const dlBtn = document.getElementById('heroDownloadBtn');
-      const dlLabel = document.getElementById('heroDownloadVersion');
+      const dlVer = document.getElementById('heroDownloadVersion');
       const shaLink = document.getElementById('shaChecksumLink');
+      const metaVer = document.getElementById('metaReleaseText');
 
       if (apkAsset && dlBtn) {
         dlBtn.href = apkAsset.browser_download_url;
         const sizeMb = (apkAsset.size / (1000 * 1000)).toFixed(2);
-        if (dlLabel) dlLabel.textContent = data.tag_name + ' · ' + sizeMb + ' MB';
-        const metricApk = document.getElementById('metricApkSize');
-        if (metricApk) metricApk.textContent = '~' + sizeMb + ' MB';
+        if (dlVer) dlVer.textContent = data.tag_name;
+        if (metaVer) metaVer.textContent = data.tag_name + ' (' + sizeMb + ' MB APK)';
       }
       if (shaAsset && shaLink) {
         shaLink.href = shaAsset.browser_download_url;
       }
     })
     .catch(function () {
-      // Keep default fallback labels cleanly
+      // Fallback already populated
     });
 })();
