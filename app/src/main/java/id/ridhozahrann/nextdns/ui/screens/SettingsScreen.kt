@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +30,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
@@ -38,6 +42,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Http
 import androidx.compose.material.icons.rounded.Key
@@ -50,6 +55,7 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -77,6 +83,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -87,7 +94,9 @@ import id.ridhozahrann.nextdns.BuildConfig
 import id.ridhozahrann.nextdns.core.backup.ProfileBackupManager
 import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
+import id.ridhozahrann.nextdns.core.security.BiometricAvailability
 import id.ridhozahrann.nextdns.core.storage.AppLanguage
+import id.ridhozahrann.nextdns.core.storage.AppLockTimeout
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.core.storage.StoredAccountSummary
 import id.ridhozahrann.nextdns.core.util.GitHubAppUpdateChecker
@@ -150,6 +159,11 @@ fun SettingsScreen(
     onAddAccount: (label: String, apiKey: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
     onRenameAccount: (accountId: String, label: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
     onRemoveAccount: (String) -> Unit = {},
+    biometricAvailability: BiometricAvailability = BiometricAvailability.UNAVAILABLE,
+    onToggleAppLock: (Boolean) -> Unit = {},
+    onSelectAppLockTimeout: (AppLockTimeout) -> Unit = {},
+    onSetHideAppPreview: (Boolean) -> Unit = {},
+    onOpenSecuritySettings: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     events: SharedFlow<UiEvent>? = null,
     onUpdateRecreationTimezone: (String) -> Unit = {},
@@ -839,6 +853,224 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5b. App Security
+        item {
+            var timeoutMenuExpanded by remember { mutableStateOf(false) }
+            val timeoutArrowRotation by animateFloatAsState(
+                targetValue = if (timeoutMenuExpanded) 180f else 0f,
+                animationSpec = tween(durationMillis = 180),
+                label = "appLockTimeoutArrowRotation",
+            )
+            val isBiometricReady = biometricAvailability == BiometricAvailability.AVAILABLE
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader(
+                    title = strings.sectionAppLock,
+                    subtitle = strings.appLockSectionSubtitle,
+                )
+                TonalGroup {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = isBiometricReady || state.appLockEnabled) {
+                                onToggleAppLock(!state.appLockEnabled)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Fingerprint,
+                            contentDescription = null,
+                            tint = if (state.appLockEnabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = strings.appLockToggleTitle,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = when (biometricAvailability) {
+                                    BiometricAvailability.AVAILABLE -> strings.appLockToggleSubtitle
+                                    BiometricAvailability.NOT_ENROLLED -> strings.appLockNotEnrolledHint
+                                    BiometricAvailability.UNAVAILABLE -> strings.appLockUnavailableHint
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.appLockEnabled,
+                            onCheckedChange = onToggleAppLock,
+                            enabled = isBiometricReady || state.appLockEnabled,
+                        )
+                    }
+
+                    if (biometricAvailability == BiometricAvailability.NOT_ENROLLED) {
+                        GroupDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(onClick = onOpenSecuritySettings) {
+                                Text(strings.openSecuritySettingsAction)
+                            }
+                        }
+                    }
+
+                    if (state.appLockEnabled) {
+                        GroupDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = strings.appLockTimeoutTitle,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = strings.appLockTimeoutSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            Box {
+                                Surface(
+                                    onClick = { timeoutMenuExpanded = true },
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(999.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(
+                                            start = 12.dp,
+                                            end = 8.dp,
+                                            top = 6.dp,
+                                            bottom = 6.dp,
+                                        ),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = state.appLockTimeout.localizedLabel(isEnglish),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowDropDown,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .rotate(timeoutArrowRotation),
+                                        )
+                                    }
+                                }
+
+                                DropdownMenu(
+                                    expanded = timeoutMenuExpanded,
+                                    onDismissRequest = { timeoutMenuExpanded = false },
+                                ) {
+                                    AppLockTimeout.entries.forEach { option ->
+                                        val isSelected = option == state.appLockTimeout
+                                        DropdownMenuItem(
+                                            text = {
+                                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                                    Text(
+                                                        text = option.localizedLabel(isEnglish),
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                    )
+                                                    Text(
+                                                        text = option.localizedSubtitle(isEnglish),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            },
+                                            trailingIcon = if (isSelected) {
+                                                {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                            onClick = {
+                                                timeoutMenuExpanded = false
+                                                onSelectAppLockTimeout(option)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        GroupDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSetHideAppPreview(!state.hideAppPreview) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VisibilityOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = strings.hideAppPreviewTitle,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = strings.hideAppPreviewSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = state.hideAppPreview,
+                                onCheckedChange = onSetHideAppPreview,
+                            )
                         }
                     }
                 }
