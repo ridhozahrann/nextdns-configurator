@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
+import id.ridhozahrann.nextdns.core.security.BiometricAvailability
 import id.ridhozahrann.nextdns.core.util.UpdateCheckState
 import id.ridhozahrann.nextdns.core.util.formatClockTime
 import id.ridhozahrann.nextdns.data.model.DnsRewrite
@@ -92,6 +93,9 @@ private enum class HomeTab(val icon: ImageVector) {
 fun HomeShell(
     state: AppUiState,
     viewModel: MainViewModel,
+    biometricAvailability: BiometricAvailability = BiometricAvailability.UNAVAILABLE,
+    onToggleAppLock: (Boolean) -> Unit = {},
+    onOpenSecuritySettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -580,6 +584,11 @@ fun HomeShell(
                             onAddAccount = viewModel::addAccount,
                             onRenameAccount = viewModel::renameAccount,
                             onRemoveAccount = { id -> viewModel.removeAccount(id) },
+                            biometricAvailability = biometricAvailability,
+                            onToggleAppLock = onToggleAppLock,
+                            onSelectAppLockTimeout = viewModel::setAppLockTimeout,
+                            onSetHideAppPreview = viewModel::setHideAppPreview,
+                            onOpenSecuritySettings = onOpenSecuritySettings,
                             listState = settingsListState,
                             events = viewModel.events,
                             onUpdateRecreationTimezone = viewModel::updateRecreationTimezone,

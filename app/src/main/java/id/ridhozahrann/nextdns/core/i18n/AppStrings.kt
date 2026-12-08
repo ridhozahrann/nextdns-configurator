@@ -206,6 +206,29 @@ interface AppStrings {
     val activeAccountBadge: String
     val accountsHeader: String
     val accountsEncryptedNote: String
+    // App Security / Biometric Lock
+    val sectionAppLock: String
+    val appLockSectionSubtitle: String
+    val appLockToggleTitle: String
+    val appLockToggleSubtitle: String
+    val appLockNotEnrolledHint: String
+    val appLockUnavailableHint: String
+    val openSecuritySettingsAction: String
+    val appLockTimeoutTitle: String
+    val appLockTimeoutSubtitle: String
+    val hideAppPreviewTitle: String
+    val hideAppPreviewSubtitle: String
+    val appLockScreenTitle: String
+    val appLockScreenSubtitle: String
+    val appLockUnlockAction: String
+    val appLockPromptTitle: String
+    val appLockPromptSubtitle: String
+    val appLockEnablePromptTitle: String
+    val appLockDisablePromptTitle: String
+    val appLockFallbackButton: String
+    val appLockEnabledToast: String
+    val appLockDisabledToast: String
+    val appLockCancelledHint: String
     // Profile Controls Editor
     val experimentalSectionTitle: String
     val experimentalSectionSubtitle: String
@@ -710,6 +733,28 @@ interface AppStrings {
             override val activeAccountBadge = "Active"
             override val accountsHeader = "Accounts"
             override val accountsEncryptedNote = "Encrypted in Android Keystore. Tap an account to switch instantly."
+            override val sectionAppLock = "App security"
+            override val appLockSectionSubtitle = "Protect profiles and saved API keys with your phone's system lock."
+            override val appLockToggleTitle = "Fingerprint & screen lock"
+            override val appLockToggleSubtitle = "Uses Android system fingerprint with PIN/Pattern fallback."
+            override val appLockNotEnrolledHint = "Set up a fingerprint or screen lock in Android Settings first."
+            override val appLockUnavailableHint = "This device does not support biometric or screen lock."
+            override val openSecuritySettingsAction = "Open security settings"
+            override val appLockTimeoutTitle = "Auto-lock delay"
+            override val appLockTimeoutSubtitle = "Applies when switching away briefly. Always locks on cold start."
+            override val hideAppPreviewTitle = "Hide in Recent Apps"
+            override val hideAppPreviewSubtitle = "Blanks app switcher preview and blocks screenshots while lock is active."
+            override val appLockScreenTitle = "App locked"
+            override val appLockScreenSubtitle = "Authenticate with your phone's fingerprint or screen lock to continue."
+            override val appLockUnlockAction = "Unlock"
+            override val appLockPromptTitle = "Unlock NextDNS Configurator"
+            override val appLockPromptSubtitle = "Confirm your identity to access your NextDNS profiles"
+            override val appLockEnablePromptTitle = "Enable app lock"
+            override val appLockDisablePromptTitle = "Disable app lock"
+            override val appLockFallbackButton = "Use screen lock"
+            override val appLockEnabledToast = "App lock enabled"
+            override val appLockDisabledToast = "App lock disabled"
+            override val appLockCancelledHint = "Authentication cancelled. Tap Unlock to try again."
             override val experimentalSectionTitle = "Newly detected API toggles"
             override val experimentalSectionSubtitle = "New boolean keys returned by the NextDNS API can be toggled right away."
             override val newBadge = "NEW"
@@ -1201,6 +1246,28 @@ interface AppStrings {
             override val activeAccountBadge = "Aktif"
             override val accountsHeader = "Akun"
             override val accountsEncryptedNote = "Terenkripsi di Android Keystore. Ketuk akun untuk berpindah langsung."
+            override val sectionAppLock = "Keamanan aplikasi"
+            override val appLockSectionSubtitle = "Lindungi profil dan API Key tersimpan dengan kunci sistem HP Anda."
+            override val appLockToggleTitle = "Kunci sidik jari & layar"
+            override val appLockToggleSubtitle = "Memakai sidik jari sistem Android dengan fallback PIN/Pola HP."
+            override val appLockNotEnrolledHint = "Atur sidik jari atau kunci layar di Setelan HP terlebih dahulu."
+            override val appLockUnavailableHint = "Perangkat ini tidak mendukung biometrik atau kunci layar."
+            override val openSecuritySettingsAction = "Buka Setelan keamanan HP"
+            override val appLockTimeoutTitle = "Jeda kunci otomatis"
+            override val appLockTimeoutSubtitle = "Berlaku saat keluar sementara. Selalu mengunci saat buka aplikasi dari awal."
+            override val hideAppPreviewTitle = "Sembunyikan di Recent Apps"
+            override val hideAppPreviewSubtitle = "Menyembunyikan pratinjau di Recent Apps dan mencegah tangkapan layar saat kunci aktif."
+            override val appLockScreenTitle = "Aplikasi terkunci"
+            override val appLockScreenSubtitle = "Verifikasi dengan sidik jari atau kunci layar HP untuk melanjutkan."
+            override val appLockUnlockAction = "Buka kunci"
+            override val appLockPromptTitle = "Buka NextDNS Configurator"
+            override val appLockPromptSubtitle = "Konfirmasi identitas untuk mengakses profil NextDNS Anda"
+            override val appLockEnablePromptTitle = "Aktifkan kunci aplikasi"
+            override val appLockDisablePromptTitle = "Matikan kunci aplikasi"
+            override val appLockFallbackButton = "Gunakan kunci layar"
+            override val appLockEnabledToast = "Kunci aplikasi diaktifkan"
+            override val appLockDisabledToast = "Kunci aplikasi dimatikan"
+            override val appLockCancelledHint = "Verifikasi dibatalkan. Ketuk Buka kunci untuk mencoba lagi."
             override val experimentalSectionTitle = "Toggle API baru terdeteksi"
             override val experimentalSectionSubtitle = "Key boolean baru dari API NextDNS dapat langsung dikontrol."
             override val newBadge = "BARU"

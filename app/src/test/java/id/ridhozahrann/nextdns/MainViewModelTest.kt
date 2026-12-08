@@ -4,6 +4,7 @@ import id.ridhozahrann.nextdns.core.errors.NextDnsException
 import id.ridhozahrann.nextdns.core.storage.ApiKeyReadResult
 import id.ridhozahrann.nextdns.core.storage.ApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.AppLanguage
+import id.ridhozahrann.nextdns.core.storage.AppLockTimeout
 import id.ridhozahrann.nextdns.core.storage.InMemoryApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.InMemoryPreferencesStore
 import id.ridhozahrann.nextdns.core.util.AndroidPrivateDnsStatus
@@ -2384,6 +2385,88 @@ class MainViewModelTest {
         assertTrue(vm.uiState.value.accounts.isEmpty())
         assertNull(vm.uiState.value.activeAccountId)
         assertNull(keyStore.readApiKey())
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `appLock cold-start locks immediately when enabled, respects 5m default timeout on background resume, and honors immediate timeout`() = runTest {
+        val prefs = InMemoryPreferencesStore(appLockEnabled = true)
+        val vm = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+
+        // Cold start locks immediately before idle
+        assertTrue(vm.uiState.value.appLockEnabled)
+        assertEquals(AppLockTimeout.FIVE_MINUTES, vm.uiState.value.appLockTimeout)
+        assertTrue(vm.uiState.value.isAppLocked)
+
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isAppLocked)
+
+        vm.unlockApp()
+        assertFalse(vm.uiState.value.isAppLocked)
+
+        // Brief 2m background -> remains unlocked under default 5m timeout
+        vm.onAppBackgrounded(1_000L)
+        vm.onAppForegrounded(1_000L + 2L * 60_000L)
+        assertFalse(vm.uiState.value.isAppLocked)
+
+        // Exact 5m background -> locks automatically
+        vm.onAppBackgrounded(10_000L)
+        vm.onAppForegrounded(10_000L + 5L * 60_000L)
+        assertTrue(vm.uiState.value.isAppLocked)
+
+        vm.unlockApp()
+        assertFalse(vm.uiState.value.isAppLocked)
+
+        // Immediate timeout locks even at 0ms elapsed
+        vm.setAppLockTimeout(AppLockTimeout.IMMEDIATE)
+        assertEquals("immediate", prefs.appLockTimeoutId)
+        vm.onAppBackgrounded(50_000L)
+        vm.onAppForegrounded(50_000L)
+        assertTrue(vm.uiState.value.isAppLocked)
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `appLock unlocks safely if OS biometric availability is lost and persists timeout and preview privacy prefs`() = runTest {
+        val prefs = InMemoryPreferencesStore()
+        val vm = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.appLockEnabled)
+        assertFalse(vm.uiState.value.isAppLocked)
+        assertTrue(vm.uiState.value.hideAppPreview)
+
+        vm.setAppLockEnabled(true)
+        assertTrue(prefs.appLockEnabled)
+        assertTrue(vm.uiState.value.appLockEnabled)
+        assertFalse(vm.uiState.value.isAppLocked)
+
+        vm.setHideAppPreview(false)
+        assertFalse(prefs.hideAppPreview)
+        assertFalse(vm.uiState.value.hideAppPreview)
+
+        // Simulate background lock, then OS credential removed -> foreground unlocks safely
+        vm.setAppLockTimeout(AppLockTimeout.IMMEDIATE)
+        vm.onAppBackgrounded(100L)
+        vm.onAppForegrounded(200L, biometricStillAvailable = true)
+        assertTrue(vm.uiState.value.isAppLocked)
+
+        vm.onAppForegrounded(300L, biometricStillAvailable = false)
+        assertFalse(vm.uiState.value.isAppLocked)
 
         vm.dispose()
     }

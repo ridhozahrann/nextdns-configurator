@@ -35,6 +35,58 @@ enum class AppLanguage(val labelEn: String, val labelId: String) {
     }
 }
 
+enum class AppLockTimeout(
+    val id: String,
+    val timeoutMillis: Long,
+    val labelEn: String,
+    val labelId: String,
+    val subtitleEn: String,
+    val subtitleId: String,
+) {
+    IMMEDIATE(
+        id = "immediate",
+        timeoutMillis = 0L,
+        labelEn = "Immediately",
+        labelId = "Langsung",
+        subtitleEn = "Lock right away when leaving the app",
+        subtitleId = "Langsung terkunci saat keluar aplikasi",
+    ),
+    ONE_MINUTE(
+        id = "1m",
+        timeoutMillis = 60_000L,
+        labelEn = "1 minute",
+        labelId = "1 Menit",
+        subtitleEn = "Lock after 1 minute in background",
+        subtitleId = "Kunci setelah 1 menit di background",
+    ),
+    FIVE_MINUTES(
+        id = "5m",
+        timeoutMillis = 5L * 60_000L,
+        labelEn = "5 minutes",
+        labelId = "5 Menit",
+        subtitleEn = "Lock after 5 minutes in background",
+        subtitleId = "Kunci setelah 5 menit di background",
+    ),
+    FIFTEEN_MINUTES(
+        id = "15m",
+        timeoutMillis = 15L * 60_000L,
+        labelEn = "15 minutes",
+        labelId = "15 Menit",
+        subtitleEn = "Lock after 15 minutes in background",
+        subtitleId = "Kunci setelah 15 menit di background",
+    );
+
+    fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else labelId
+    fun localizedSubtitle(isEnglish: Boolean): String = if (isEnglish) subtitleEn else subtitleId
+
+    companion object {
+        val DEFAULT: AppLockTimeout = FIVE_MINUTES
+
+        fun fromId(raw: String?): AppLockTimeout =
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: DEFAULT
+    }
+}
+
 interface PreferencesStore {
     var isAdvancedMode: Boolean
     var showBetaFeatures: Boolean
@@ -56,6 +108,15 @@ interface PreferencesStore {
         set(_) {}
     var homeQueryRangeId: String?
         get() = null
+        set(_) {}
+    var appLockEnabled: Boolean
+        get() = false
+        set(_) {}
+    var appLockTimeoutId: String?
+        get() = null
+        set(_) {}
+    var hideAppPreview: Boolean
+        get() = true
         set(_) {}
     fun readProfileSnapshotsJson(profileId: String): String? = null
     fun writeProfileSnapshotsJson(profileId: String, json: String?) {}
@@ -201,6 +262,24 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
             }
         }
 
+    override var appLockEnabled: Boolean
+        get() = prefs.getBoolean("app_lock_enabled", false)
+        set(value) = prefs.edit().putBoolean("app_lock_enabled", value).apply()
+
+    override var appLockTimeoutId: String?
+        get() = prefs.getString("app_lock_timeout_id", null)
+        set(value) {
+            if (value.isNullOrBlank()) {
+                prefs.edit().remove("app_lock_timeout_id").apply()
+            } else {
+                prefs.edit().putString("app_lock_timeout_id", value.trim()).apply()
+            }
+        }
+
+    override var hideAppPreview: Boolean
+        get() = prefs.getBoolean("hide_app_preview", true)
+        set(value) = prefs.edit().putBoolean("hide_app_preview", value).apply()
+
     override fun readProfileSnapshotsJson(profileId: String): String? =
         prefs.getString("profile_snapshots_$profileId", null)
 
@@ -244,6 +323,9 @@ class InMemoryPreferencesStore(
     override var regionalBlocklistCode: String? = null,
     override var lastUpdateCheckMillis: Long? = null,
     override var homeQueryRangeId: String? = null,
+    override var appLockEnabled: Boolean = false,
+    override var appLockTimeoutId: String? = null,
+    override var hideAppPreview: Boolean = true,
 ) : PreferencesStore {
     private val snapshotsByProfile = mutableMapOf<String, String>()
     private val activeProfileByAccount = mutableMapOf<String, String>()

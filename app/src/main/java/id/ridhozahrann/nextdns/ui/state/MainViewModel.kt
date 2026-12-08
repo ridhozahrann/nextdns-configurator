@@ -16,6 +16,7 @@ import id.ridhozahrann.nextdns.core.storage.AndroidKeystoreApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.ApiKeyReadResult
 import id.ridhozahrann.nextdns.core.storage.ApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.AppLanguage
+import id.ridhozahrann.nextdns.core.storage.AppLockTimeout
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.core.storage.PreferencesStore
 import id.ridhozahrann.nextdns.core.storage.SharedPreferencesStore
@@ -182,6 +183,10 @@ data class AppUiState(
     val partialLoadWarning: String? = null,
     val updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
     val regionalBlocklistCode: String? = null,
+    val appLockEnabled: Boolean = false,
+    val appLockTimeout: AppLockTimeout = AppLockTimeout.DEFAULT,
+    val hideAppPreview: Boolean = true,
+    val isAppLocked: Boolean = false,
 ) {
     val activeAccount: StoredAccountSummary?
         get() = accounts.firstOrNull { it.id == activeAccountId } ?: accounts.firstOrNull()
@@ -208,6 +213,7 @@ class MainViewModel(
     private var currentApiKey: String? = null
     private var storedAccounts: List<StoredApiAccount> = emptyList()
     private var accountSwitchJob: Job? = null
+    private var lastBackgroundedAtMillis: Long? = null
     private var profileSessionId: Long = 0L
     private var logsQueryVersion: Long = 0L
     private var syncClearJob: Job? = null
@@ -238,6 +244,10 @@ class MainViewModel(
             yokoffingGuide = guideRepository.loadInitialGuide(initialGuideRepo),
             selectedYokoffingTier = YokoffingTier.fromId(prefsStore.selectedYokoffingTierId),
             regionalBlocklistCode = prefsStore.regionalBlocklistCode,
+            appLockEnabled = prefsStore.appLockEnabled,
+            appLockTimeout = AppLockTimeout.fromId(prefsStore.appLockTimeoutId),
+            hideAppPreview = prefsStore.hideAppPreview,
+            isAppLocked = prefsStore.appLockEnabled,
         ),
     )
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -1089,6 +1099,9 @@ class MainViewModel(
                             yokoffingGuide = it.yokoffingGuide,
                             selectedYokoffingTier = it.selectedYokoffingTier,
                             regionalBlocklistCode = it.regionalBlocklistCode,
+                            appLockEnabled = it.appLockEnabled,
+                            appLockTimeout = it.appLockTimeout,
+                            hideAppPreview = it.hideAppPreview,
                         )
                     }
                     return@launch
@@ -1143,6 +1156,7 @@ class MainViewModel(
         cancelActiveProfileJobs()
         accountSwitchJob?.cancel()
         guideSyncJob?.cancel()
+        lastBackgroundedAtMillis = null
         val accountsToClear = storedAccounts
         storedAccounts = emptyList()
         currentApiKey = null
@@ -1164,6 +1178,10 @@ class MainViewModel(
                     yokoffingGuide = it.yokoffingGuide,
                     selectedYokoffingTier = it.selectedYokoffingTier,
                     regionalBlocklistCode = it.regionalBlocklistCode,
+                    appLockEnabled = it.appLockEnabled,
+                    appLockTimeout = it.appLockTimeout,
+                    hideAppPreview = it.hideAppPreview,
+                    isAppLocked = false,
                 )
             }
         }
@@ -1193,6 +1211,65 @@ class MainViewModel(
     fun setAppLanguage(language: AppLanguage) {
         prefsStore.appLanguage = language
         _uiState.update { it.copy(appLanguage = language) }
+    }
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        prefsStore.appLockEnabled = enabled
+        lastBackgroundedAtMillis = null
+        _uiState.update { it.copy(appLockEnabled = enabled, isAppLocked = false) }
+        _events.tryEmit(
+            UiEvent.ShowSnackbar(
+                if (enabled) s().appLockEnabledToast else s().appLockDisabledToast,
+            ),
+        )
+    }
+
+    fun setAppLockTimeout(timeout: AppLockTimeout) {
+        prefsStore.appLockTimeoutId = timeout.id
+        _uiState.update { it.copy(appLockTimeout = timeout) }
+    }
+
+    fun setHideAppPreview(enabled: Boolean) {
+        prefsStore.hideAppPreview = enabled
+        _uiState.update { it.copy(hideAppPreview = enabled) }
+    }
+
+    fun unlockApp() {
+        lastBackgroundedAtMillis = null
+        if (_uiState.value.isAppLocked) {
+            _uiState.update { it.copy(isAppLocked = false) }
+        }
+    }
+
+    fun onAppBackgrounded(elapsedRealtimeMillis: Long) {
+        if (!_uiState.value.appLockEnabled) {
+            lastBackgroundedAtMillis = null
+            return
+        }
+        lastBackgroundedAtMillis = elapsedRealtimeMillis
+    }
+
+    fun onAppForegrounded(
+        elapsedRealtimeMillis: Long,
+        biometricStillAvailable: Boolean = true,
+    ) {
+        val state = _uiState.value
+        if (!state.appLockEnabled || !biometricStillAvailable) {
+            lastBackgroundedAtMillis = null
+            if (state.isAppLocked) {
+                _uiState.update { it.copy(isAppLocked = false) }
+            }
+            return
+        }
+        if (state.isAppLocked) return
+        val bgAt = lastBackgroundedAtMillis
+        lastBackgroundedAtMillis = null
+        if (bgAt != null) {
+            val elapsed = (elapsedRealtimeMillis - bgAt).coerceAtLeast(0L)
+            if (elapsed >= state.appLockTimeout.timeoutMillis) {
+                _uiState.update { it.copy(isAppLocked = true) }
+            }
+        }
     }
 
     fun setRegionalBlocklistCode(code: String?) {
