@@ -66,6 +66,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.heading
@@ -92,6 +93,7 @@ import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.HealthFixAction
+import id.ridhozahrann.nextdns.data.model.HomeQueryRange
 import id.ridhozahrann.nextdns.data.model.ProfileHealthReport
 import id.ridhozahrann.nextdns.data.model.resolveDeviceDnsVerificationState
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
@@ -109,6 +111,7 @@ import java.util.Locale
 fun HomeScreen(
     state: AppUiState,
     onRefresh: () -> Unit,
+    onSelectHomeQueryRange: (HomeQueryRange) -> Unit = {},
     onSelectGuideRepo: (GuideReferenceRepo) -> Unit = {},
     onSelectTier: (YokoffingTier) -> Unit,
     onApplyFullGuide: (YokoffingTier, Boolean, Boolean, Boolean, Boolean) -> Unit,
@@ -266,6 +269,7 @@ fun HomeScreen(
                             totalDiffCount = evaluation.totalDiffCount,
                             healthReport = healthReport,
                             strings = strings,
+                            onSelectHomeQueryRange = onSelectHomeQueryRange,
                             onOpenLogs = onOpenLogs,
                             onOpenHealthCheck = {
                                 onCheckDnsConnection()
@@ -470,6 +474,7 @@ private fun QuietStatusSection(
     totalDiffCount: Int,
     healthReport: ProfileHealthReport,
     strings: AppStrings,
+    onSelectHomeQueryRange: (HomeQueryRange) -> Unit,
     onOpenLogs: (blockedOnly: Boolean) -> Unit,
     onOpenHealthCheck: () -> Unit,
 ) {
@@ -481,6 +486,18 @@ private fun QuietStatusSection(
     } else {
         MaterialTheme.colorScheme.primary
     }
+
+    var rangeMenuExpanded by remember { mutableStateOf(false) }
+    val rangeArrowRotation by animateFloatAsState(
+        targetValue = if (rangeMenuExpanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "homeRangeArrowRotation",
+    )
+    val statsAlpha by animateFloatAsState(
+        targetValue = if (state.isLoadingHomeAnalytics) 0.45f else 1f,
+        animationSpec = tween(durationMillis = 160),
+        label = "homeStatsAlpha",
+    )
 
     val breakageWarnings = remember(
         state.security,
@@ -507,9 +524,108 @@ private fun QuietStatusSection(
             semantic.warning to strings.healthScoreNeedsAttentionLabel
     }
 
-    TonalGroup(
-        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.24f)),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = strings.profileStatusHeader,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Box {
+                Surface(
+                    onClick = { rangeMenuExpanded = true },
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (state.isLoadingHomeAnalytics) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(12.dp),
+                                strokeWidth = 1.75.dp,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                        Text(
+                            text = state.homeQueryRange.localizedLabel(isEnglish),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowDropDown,
+                            contentDescription = strings.homeQueryRangeDesc,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .rotate(rangeArrowRotation),
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = rangeMenuExpanded,
+                    onDismissRequest = { rangeMenuExpanded = false },
+                ) {
+                    HomeQueryRange.entries.forEach { range ->
+                        val isSelected = range == state.homeQueryRange
+                        DropdownMenuItem(
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = range.localizedLabel(isEnglish),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                    Text(
+                                        text = range.localizedSubtitle(isEnglish),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            trailingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                rangeMenuExpanded = false
+                                onSelectHomeQueryRange(range)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        TonalGroup(
+            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.24f)),
+        ) {
         // 1. Clean full-width protection status header (never squished)
         Row(
             modifier = Modifier
@@ -667,6 +783,7 @@ private fun QuietStatusSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .alpha(statsAlpha)
                 .clickable { onOpenLogs(state.analytics.blockedQueries > 0) }
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -817,6 +934,7 @@ private fun QuietStatusSection(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
+        }
         }
     }
 }

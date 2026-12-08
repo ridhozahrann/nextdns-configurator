@@ -6,6 +6,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 enum class LogStatusFilter(val apiValue: String?, val label: String, val labelEn: String) {
     ALL(null, "Semua", "All"),
@@ -27,6 +31,45 @@ enum class AnalyticsRange(
     LAST_30D("-30d", "1d", "30d", "30 Hari");
 
     fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else labelId
+}
+
+enum class HomeQueryRange(
+    val id: String,
+    val labelEn: String,
+    val labelId: String,
+    val subtitleEn: String,
+    val subtitleId: String,
+    private val relativeApiFrom: String?,
+) {
+    LAST_24H("24h", "24h", "24 Jam", "Last 24 hours", "24 jam terakhir", "-24h"),
+    LAST_7D("7d", "7d", "7 Hari", "Last 7 days", "7 hari terakhir", "-7d"),
+    LAST_30D("30d", "30d", "30 Hari", "Last 30 days", "30 hari terakhir", "-30d"),
+    THIS_MONTH("this_month", "This month", "Bulan ini", "Since 1st (UTC) · quota reset", "Sejak tgl 1 (UTC) · reset kuota", null),
+    LAST_3M("3m", "3 months", "3 Bulan", "Last 3 months", "3 bulan terakhir", "-3M"),
+    ALL_TIME("all", "All time", "Semua", "All-time totals", "Semua waktu", null);
+
+    fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else labelId
+
+    fun localizedSubtitle(isEnglish: Boolean): String = if (isEnglish) subtitleEn else subtitleId
+
+    fun resolveApiFrom(now: Instant = Instant.now()): String? = when (this) {
+        THIS_MONTH -> {
+            val monthStart = now.atZone(ZoneOffset.UTC)
+                .withDayOfMonth(1)
+                .truncatedTo(ChronoUnit.DAYS)
+                .toInstant()
+            DateTimeFormatter.ISO_INSTANT.format(monthStart)
+        }
+        ALL_TIME -> null
+        else -> relativeApiFrom
+    }
+
+    companion object {
+        val DEFAULT: HomeQueryRange = LAST_30D
+
+        fun fromId(raw: String?): HomeQueryRange =
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: DEFAULT
+    }
 }
 
 data class LogReason(

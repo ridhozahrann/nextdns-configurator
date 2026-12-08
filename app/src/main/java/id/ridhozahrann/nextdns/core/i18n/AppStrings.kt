@@ -61,6 +61,8 @@ interface AppStrings {
     val blockedLabel: String
     val dailyAppsSafe: String
     val dailyAppsCheckWarningPrefix: String
+    val profileStatusHeader: String
+    val homeQueryRangeDesc: String
     val protectionLevelHeader: String
     val protectionLevelSubtitle: String
     val applyPresetPrefix: String
@@ -545,6 +547,8 @@ interface AppStrings {
             override val blockedLabel = "Blocked"
             override val dailyAppsSafe = "No rules known to break common daily apps"
             override val dailyAppsCheckWarningPrefix = "May affect apps"
+            override val profileStatusHeader = "Profile status"
+            override val homeQueryRangeDesc = "Query range"
             override val protectionLevelHeader = "Protection level"
             override val protectionLevelSubtitle = "Referenced from yokoffing/NextDNS-Config"
             override val applyPresetPrefix = "Apply"
@@ -1012,6 +1016,8 @@ interface AppStrings {
             override val blockedLabel = "Diblokir"
             override val dailyAppsSafe = "Tidak ada aturan yang diketahui mengganggu aplikasi umum"
             override val dailyAppsCheckWarningPrefix = "Perlu perhatian"
+            override val profileStatusHeader = "Status profil"
+            override val homeQueryRangeDesc = "Rentang kueri"
             override val protectionLevelHeader = "Tingkat perlindungan"
             override val protectionLevelSubtitle = "Berdasarkan panduan referensi"
             override val applyPresetPrefix = "Terapkan"
