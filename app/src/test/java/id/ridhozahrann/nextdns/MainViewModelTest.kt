@@ -2195,8 +2195,203 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `multi-account add, duplicate rejection, instant switch with per-account profile memory, rename, and session restore`() = runTest {
+        val repo = FakeRepository().apply {
+            profilesByApiKey = mapOf(
+                "hp_api_key_11111111" to listOf(
+                    NextDnsProfile(id = "hp1", name = "HP Utama"),
+                    NextDnsProfile(id = "hp2", name = "HP Cadangan"),
+                ),
+                "laptop_key_22222222" to listOf(
+                    NextDnsProfile(id = "lap1", name = "Laptop Kerja"),
+                ),
+            )
+        }
+        val keyStore = InMemoryApiKeyStore()
+        val prefs = InMemoryPreferencesStore()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = keyStore,
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+
+        advanceUntilIdle()
+        assertEquals(AuthStage.UNAUTHENTICATED, vm.uiState.value.authStage)
+
+        // Sign in first account ("HP") and choose 2nd profile ("hp2")
+        vm.loginWithApiKey("hp_api_key_11111111", rawLabel = "HP")
+        advanceUntilIdle()
+        assertEquals(AuthStage.AUTHENTICATED, vm.uiState.value.authStage)
+        assertEquals(1, vm.uiState.value.accounts.size)
+        assertEquals("HP", vm.uiState.value.activeAccount?.label)
+        assertEquals("hp1", vm.uiState.value.activeProfile?.id)
+
+        vm.selectProfile(repo.profilesByApiKey["hp_api_key_11111111"]!![1])
+        advanceUntilIdle()
+        assertEquals("hp2", vm.uiState.value.activeProfile?.id)
+
+        // Duplicate API key rejected cleanly
+        var dupError: String? = null
+        vm.addAccount(
+            rawLabel = "Duplikat",
+            rawApiKey = "hp_api_key_11111111",
+            onError = { dupError = it },
+        )
+        assertTrue(!dupError.isNullOrBlank())
+        assertEquals(1, vm.uiState.value.accounts.size)
+
+        // Add second account ("Laptop") -> switches cleanly without logging out
+        var addSucceeded = false
+        var addErr: String? = null
+        vm.addAccount(
+            rawLabel = "Laptop",
+            rawApiKey = "laptop_key_22222222",
+            onError = { addErr = it },
+            onSuccess = { addSucceeded = true },
+        )
+        advanceUntilIdle()
+        assertNull(addErr)
+        assertTrue(addSucceeded)
+        assertEquals(2, vm.uiState.value.accounts.size)
+        assertEquals("Laptop", vm.uiState.value.activeAccount?.label)
+        assertEquals("lap1", vm.uiState.value.activeProfile?.id)
+        assertFalse(vm.uiState.value.isSwitchingAccount)
+
+        val hpAccountId = vm.uiState.value.accounts.first { it.label == "HP" }.id
+        val laptopAccountId = vm.uiState.value.accounts.first { it.label == "Laptop" }.id
+
+        // Switch back to HP -> restores remembered profile "hp2"
+        vm.switchAccount(hpAccountId)
+        advanceUntilIdle()
+        assertEquals(hpAccountId, vm.uiState.value.activeAccountId)
+        assertEquals("hp2", vm.uiState.value.activeProfile?.id)
+
+        // Rename Laptop -> persists across restart
+        var renameSucceeded = false
+        vm.renameAccount(laptopAccountId, "Laptop Kantor", onSuccess = { renameSucceeded = true })
+        advanceUntilIdle()
+        assertTrue(renameSucceeded)
+        assertEquals("Laptop Kantor", vm.uiState.value.accounts.first { it.id == laptopAccountId }.label)
+
+        // Switch to Laptop Kantor before closing
+        vm.switchAccount(laptopAccountId)
+        advanceUntilIdle()
+        assertEquals(laptopAccountId, vm.uiState.value.activeAccountId)
+        vm.dispose()
+
+        // New ViewModel instance restores active account & both accounts from encrypted vault
+        val vmRestored = MainViewModel(
+            repository = repo,
+            keyStore = keyStore,
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertEquals(AuthStage.AUTHENTICATED, vmRestored.uiState.value.authStage)
+        assertEquals(2, vmRestored.uiState.value.accounts.size)
+        assertEquals(laptopAccountId, vmRestored.uiState.value.activeAccountId)
+        assertEquals("lap1", vmRestored.uiState.value.activeProfile?.id)
+        vmRestored.dispose()
+    }
+
+    @Test
+    fun `switchAccount failure preserves active account and emits snackbar`() = runTest {
+        val repo = FakeRepository().apply {
+            profilesByApiKey = mapOf(
+                "hp_api_key_11111111" to listOf(NextDnsProfile(id = "hp1", name = "HP")),
+                "bad_laptop_key_2222" to listOf(NextDnsProfile(id = "lap1", name = "Laptop")),
+            )
+        }
+        val keyStore = InMemoryApiKeyStore()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = keyStore,
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        val events = mutableListOf<UiEvent>()
+        val collectJob = launch { vm.events.collect { events.add(it) } }
+
+        vm.loginWithApiKey("hp_api_key_11111111", "HP")
+        advanceUntilIdle()
+        vm.addAccount("Laptop", "bad_laptop_key_2222")
+        advanceUntilIdle()
+
+        val hpId = vm.uiState.value.accounts.first { it.label == "HP" }.id
+        val lapId = vm.uiState.value.accounts.first { it.label == "Laptop" }.id
+        assertEquals(lapId, vm.uiState.value.activeAccountId)
+
+        // Revoke HP key, try switching -> should stay on Laptop and emit snackbar
+        repo.unauthorizedApiKeys = setOf("hp_api_key_11111111")
+        events.clear()
+        vm.switchAccount(hpId)
+        advanceUntilIdle()
+
+        assertEquals(lapId, vm.uiState.value.activeAccountId)
+        assertEquals("lap1", vm.uiState.value.activeProfile?.id)
+        assertFalse(vm.uiState.value.isSwitchingAccount)
+        assertTrue(events.any { it is UiEvent.ShowSnackbar })
+
+        collectJob.cancel()
+        vm.dispose()
+    }
+
+    @Test
+    fun `removeAccount switches to remaining account when active, and signs out when last account is removed`() = runTest {
+        val repo = FakeRepository().apply {
+            profilesByApiKey = mapOf(
+                "hp_api_key_11111111" to listOf(NextDnsProfile(id = "hp1", name = "HP")),
+                "laptop_key_22222222" to listOf(NextDnsProfile(id = "lap1", name = "Laptop")),
+            )
+        }
+        val keyStore = InMemoryApiKeyStore()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = keyStore,
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+
+        vm.loginWithApiKey("hp_api_key_11111111", "HP")
+        advanceUntilIdle()
+        vm.addAccount("Laptop", "laptop_key_22222222")
+        advanceUntilIdle()
+
+        val hpId = vm.uiState.value.accounts.first { it.label == "HP" }.id
+        val lapId = vm.uiState.value.accounts.first { it.label == "Laptop" }.id
+        assertEquals(lapId, vm.uiState.value.activeAccountId)
+
+        // Removing active account ("Laptop") switches automatically to "HP"
+        var removeDone = false
+        vm.removeAccount(lapId) { removeDone = true }
+        advanceUntilIdle()
+        assertTrue(removeDone)
+        assertEquals(AuthStage.AUTHENTICATED, vm.uiState.value.authStage)
+        assertEquals(1, vm.uiState.value.accounts.size)
+        assertEquals(hpId, vm.uiState.value.activeAccountId)
+        assertEquals("hp1", vm.uiState.value.activeProfile?.id)
+
+        // Removing the last remaining account ("HP") signs out cleanly
+        vm.removeAccount(hpId)
+        advanceUntilIdle()
+        assertEquals(AuthStage.UNAUTHENTICATED, vm.uiState.value.authStage)
+        assertTrue(vm.uiState.value.accounts.isEmpty())
+        assertNull(vm.uiState.value.activeAccountId)
+        assertNull(keyStore.readApiKey())
+
+        vm.dispose()
+    }
+
     private open class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
+        var profilesByApiKey: Map<String, List<NextDnsProfile>> = emptyMap()
+        var unauthorizedApiKeys: Set<String> = emptySet()
         var initialPrivacy = PrivacyConfig.EMPTY
         var initialParentalControl = ParentalControlConfig.EMPTY
         var initialSettings = SettingsConfig.EMPTY
@@ -2233,7 +2428,12 @@ class MainViewModelTest {
         var failingBlocklistId: String? = null
         var dnsConnectionTestCalls = 0
 
-        override suspend fun getProfiles(apiKey: String) = profiles
+        override suspend fun getProfiles(apiKey: String): List<NextDnsProfile> {
+            if (apiKey in unauthorizedApiKeys) {
+                throw NextDnsException(statusCode = 401, errorCode = "unauthorized", userMessage = "Invalid API key")
+            }
+            return profilesByApiKey[apiKey] ?: profiles
+        }
 
         override suspend fun createProfile(apiKey: String, name: String): NextDnsProfile {
             val created = NextDnsProfile(id = "prof_new", name = name)

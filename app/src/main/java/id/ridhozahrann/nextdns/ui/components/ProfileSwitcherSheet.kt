@@ -15,18 +15,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,6 +37,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
+import id.ridhozahrann.nextdns.core.storage.StoredAccountSummary
 import id.ridhozahrann.nextdns.core.util.buildPrivateDnsHostname
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
 import id.ridhozahrann.nextdns.data.model.ProfileRole
@@ -75,6 +80,11 @@ fun ProfileSwitcherSheet(
     onCreateProfile: (name: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _ -> },
     onRenameProfile: (profile: NextDnsProfile, name: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
     onDeleteProfile: (profile: NextDnsProfile, onSuccess: () -> Unit) -> Unit = { _, _ -> },
+    accounts: List<StoredAccountSummary> = emptyList(),
+    activeAccountId: String? = null,
+    isSwitchingAccount: Boolean = false,
+    onSwitchAccount: (accountId: String, onDone: () -> Unit) -> Unit = { _, done -> done() },
+    onAddAccount: (label: String, apiKey: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -83,6 +93,7 @@ fun ProfileSwitcherSheet(
     val listState = rememberLazyListState()
 
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showAddAccountDialog by remember { mutableStateOf(false) }
     var renamingProfile by remember { mutableStateOf<NextDnsProfile?>(null) }
     var deletingProfile by remember { mutableStateOf<NextDnsProfile?>(null) }
 
@@ -114,11 +125,65 @@ fun ProfileSwitcherSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (isMutating) {
+                if (isMutating || isSwitchingAccount) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp),
                         strokeWidth = 2.dp,
                     )
+                }
+            }
+
+            if (accounts.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    itemsIndexed(accounts, key = { _, acc -> acc.id }) { index, acc ->
+                        val isSelectedAccount = acc.id == activeAccountId
+                        FilterChip(
+                            selected = isSelectedAccount,
+                            enabled = !isSwitchingAccount && !isMutating,
+                            onClick = { onSwitchAccount(acc.id) {} },
+                            leadingIcon = if (isSelectedAccount) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            label = {
+                                Text(
+                                    text = accountDisplayLabel(acc, index, accounts.size, strings),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                    }
+                    item(key = "add_account") {
+                        AssistChip(
+                            enabled = !isSwitchingAccount && !isMutating,
+                            onClick = { showAddAccountDialog = true },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = strings.addAccountChipLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                    }
                 }
             }
 
@@ -392,7 +457,7 @@ fun ProfileSwitcherSheet(
                     Text(if (target.isOwner) strings.delete else strings.leaveAction)
                 }
             },
-            dismissButton = {
+        dismissButton = {
                 TextButton(
                     onClick = { deletingProfile = null },
                     enabled = !isMutating,
@@ -400,6 +465,14 @@ fun ProfileSwitcherSheet(
                     Text(strings.cancel)
                 }
             },
+        )
+    }
+
+    if (showAddAccountDialog) {
+        AddAccountDialog(
+            isBusy = isSwitchingAccount,
+            onDismiss = { showAddAccountDialog = false },
+            onConfirm = onAddAccount,
         )
     }
 }

@@ -71,6 +71,7 @@ import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.data.model.ProfileRole
 import id.ridhozahrann.nextdns.ui.components.ProfileSwitcherSheet
 import id.ridhozahrann.nextdns.ui.components.SyncStatusBanner
+import id.ridhozahrann.nextdns.ui.components.accountDisplayLabel
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.state.MainViewModel
 import id.ridhozahrann.nextdns.ui.state.UiEvent
@@ -151,9 +152,17 @@ fun HomeShell(
             TopAppBar(
                 title = {
                     val activeProfile = state.activeProfile
+                    val activeAccountLabel = if (state.accounts.size > 1) {
+                        state.activeAccount?.let { acc ->
+                            val idx = state.accounts.indexOfFirst { it.id == acc.id }.coerceAtLeast(0)
+                            accountDisplayLabel(acc, idx, state.accounts.size, strings)
+                        }
+                    } else {
+                        null
+                    }
                     Surface(
                         onClick = { showProfileSheet = true },
-                        enabled = state.profiles.isNotEmpty(),
+                        enabled = state.profiles.isNotEmpty() || state.accounts.isNotEmpty(),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = RoundedCornerShape(14.dp),
                     ) {
@@ -190,11 +199,11 @@ fun HomeShell(
                                     }
                                 }
                                 if (activeProfile != null) {
-                                    val sub = if (state.privateDnsDeviceName.isNotBlank()) {
-                                        "${activeProfile.id} · ${state.privateDnsDeviceName}"
-                                    } else {
-                                        activeProfile.id
-                                    }
+                                    val sub = buildList {
+                                        if (!activeAccountLabel.isNullOrBlank()) add(activeAccountLabel)
+                                        add(activeProfile.id)
+                                        if (state.privateDnsDeviceName.isNotBlank()) add(state.privateDnsDeviceName)
+                                    }.joinToString(" · ")
                                     Text(
                                         text = sub,
                                         style = MaterialTheme.typography.labelSmall,
@@ -205,7 +214,7 @@ fun HomeShell(
                                     )
                                 }
                             }
-                            if (state.profiles.isNotEmpty()) {
+                            if (state.profiles.isNotEmpty() || state.accounts.isNotEmpty()) {
                                 Icon(
                                     imageVector = Icons.Rounded.ArrowDropDown,
                                     contentDescription = strings.switchProfileDesc,
@@ -567,6 +576,10 @@ fun HomeShell(
                             },
                             onDeleteSnapshot = viewModel::deleteSnapshot,
                             onLogout = viewModel::logout,
+                            onSwitchAccount = { id -> viewModel.switchAccount(id) },
+                            onAddAccount = viewModel::addAccount,
+                            onRenameAccount = viewModel::renameAccount,
+                            onRemoveAccount = { id -> viewModel.removeAccount(id) },
                             listState = settingsListState,
                             events = viewModel.events,
                             onUpdateRecreationTimezone = viewModel::updateRecreationTimezone,
@@ -595,6 +608,11 @@ fun HomeShell(
             onCreateProfile = viewModel::createProfile,
             onRenameProfile = viewModel::renameProfile,
             onDeleteProfile = viewModel::deleteProfile,
+            accounts = state.accounts,
+            activeAccountId = state.activeAccountId,
+            isSwitchingAccount = state.isSwitchingAccount,
+            onSwitchAccount = viewModel::switchAccount,
+            onAddAccount = viewModel::addAccount,
             onDismiss = { showProfileSheet = false },
         )
     }
