@@ -412,6 +412,7 @@ fun HomeShell(
                         HomeTab.HOME -> HomeScreen(
                             state = state,
                             onRefresh = viewModel::refreshProfileData,
+                            onSelectHomeQueryRange = viewModel::setHomeQueryRange,
                             onSelectGuideRepo = viewModel::setGuideReferenceRepo,
                             onSelectTier = viewModel::setYokoffingTier,
                             onApplyFullGuide = viewModel::applyFullYokoffingGuide,

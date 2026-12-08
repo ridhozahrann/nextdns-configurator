@@ -7,12 +7,15 @@ import id.ridhozahrann.nextdns.core.util.sanitizePrivateDnsDeviceName
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DetailedAnalytics
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
+import id.ridhozahrann.nextdns.data.model.HomeQueryRange
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 class FeaturesAndAnalyticsTest {
 
@@ -88,5 +91,34 @@ class FeaturesAndAnalyticsTest {
         assertEquals("HaGeZi Multi PRO", entry.reasonDetails.first().name)
         assertEquals("1.5K", formatCompactCount(1500L, isEnglish = true))
         assertEquals("300K", formatCompactCount(300_000L, isEnglish = true))
+    }
+
+    @Test
+    fun `HomeQueryRange defaults to 30 days, resolves API bounds, and parses stored ids`() {
+        assertEquals(HomeQueryRange.LAST_30D, HomeQueryRange.DEFAULT)
+        assertEquals(HomeQueryRange.LAST_30D, HomeQueryRange.fromId(null))
+        assertEquals(HomeQueryRange.LAST_30D, HomeQueryRange.fromId("unknown"))
+        assertEquals(HomeQueryRange.THIS_MONTH, HomeQueryRange.fromId(" THIS_MONTH "))
+        assertEquals(HomeQueryRange.LAST_3M, HomeQueryRange.fromId("3m"))
+        assertEquals(HomeQueryRange.ALL_TIME, HomeQueryRange.fromId("all"))
+
+        val fixedNow = Instant.parse("2026-12-08T15:45:30Z")
+        assertEquals("-24h", HomeQueryRange.LAST_24H.resolveApiFrom(fixedNow))
+        assertEquals("-7d", HomeQueryRange.LAST_7D.resolveApiFrom(fixedNow))
+        assertEquals("-30d", HomeQueryRange.LAST_30D.resolveApiFrom(fixedNow))
+        assertEquals("2026-12-01T00:00:00Z", HomeQueryRange.THIS_MONTH.resolveApiFrom(fixedNow))
+        assertEquals("-3M", HomeQueryRange.LAST_3M.resolveApiFrom(fixedNow))
+        assertNull(HomeQueryRange.ALL_TIME.resolveApiFrom(fixedNow))
+
+        HomeQueryRange.entries.forEach { range ->
+            assertTrue(range.localizedLabel(isEnglish = true).isNotBlank())
+            assertTrue(range.localizedLabel(isEnglish = false).isNotBlank())
+            assertTrue(range.localizedSubtitle(isEnglish = true).isNotBlank())
+            assertTrue(range.localizedSubtitle(isEnglish = false).isNotBlank())
+        }
+        assertEquals("30 Hari", HomeQueryRange.LAST_30D.localizedLabel(isEnglish = false))
+        assertEquals("30d", HomeQueryRange.LAST_30D.localizedLabel(isEnglish = true))
+        assertEquals("Bulan ini", HomeQueryRange.THIS_MONTH.localizedLabel(isEnglish = false))
+        assertEquals("This month", HomeQueryRange.THIS_MONTH.localizedLabel(isEnglish = true))
     }
 }

@@ -30,6 +30,7 @@ import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.data.model.FeatureMetadata
+import id.ridhozahrann.nextdns.data.model.HomeQueryRange
 import id.ridhozahrann.nextdns.data.model.LogsPage
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
@@ -58,6 +59,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import java.time.Instant
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -2066,6 +2068,133 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `homeQueryRange defaults to 30d, persists selections, passes resolved API from, and survives profile switch and logout`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(
+                NextDnsProfile(id = "prof1", name = "Rumah"),
+                NextDnsProfile(id = "prof2", name = "Kantor"),
+            )
+            analyticsSummary = AnalyticsStatusSummary(totalQueries = 1000, blockedQueries = 200)
+            analyticsSummaryByFrom = mapOf(
+                "-30d" to AnalyticsStatusSummary(totalQueries = 3000, blockedQueries = 450),
+                "2026-12-01T00:00:00Z" to AnalyticsStatusSummary(totalQueries = 1800, blockedQueries = 300),
+                null to AnalyticsStatusSummary(totalQueries = 95000, blockedQueries = 12000),
+                "-3M" to AnalyticsStatusSummary(totalQueries = 14000, blockedQueries = 2100),
+            )
+        }
+        val prefs = InMemoryPreferencesStore()
+        val fixedNowMillis = Instant.parse("2026-12-08T10:00:00Z").toEpochMilli()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+            clockMillis = { fixedNowMillis },
+        )
+
+        advanceUntilIdle()
+        assertEquals(HomeQueryRange.LAST_30D, vm.uiState.value.homeQueryRange)
+        assertEquals(listOf("-30d"), repo.analyticsSummaryFromCalls)
+        assertEquals(3000L, vm.uiState.value.analytics.totalQueries)
+        assertFalse(vm.uiState.value.isLoadingHomeAnalytics)
+
+        // Switching to THIS_MONTH uses UTC 1st of month start and persists id
+        vm.setHomeQueryRange(HomeQueryRange.THIS_MONTH)
+        advanceUntilIdle()
+        assertEquals(HomeQueryRange.THIS_MONTH, vm.uiState.value.homeQueryRange)
+        assertEquals("this_month", prefs.homeQueryRangeId)
+        assertEquals("2026-12-01T00:00:00Z", repo.analyticsSummaryFromCalls.last())
+        assertEquals(1800L, vm.uiState.value.analytics.totalQueries)
+        assertFalse(vm.uiState.value.isLoadingHomeAnalytics)
+
+        // Switching to ALL_TIME passes null from
+        vm.setHomeQueryRange(HomeQueryRange.ALL_TIME)
+        advanceUntilIdle()
+        assertEquals(HomeQueryRange.ALL_TIME, vm.uiState.value.homeQueryRange)
+        assertEquals("all", prefs.homeQueryRangeId)
+        assertNull(repo.analyticsSummaryFromCalls.last())
+        assertEquals(95000L, vm.uiState.value.analytics.totalQueries)
+
+        // Switching to LAST_3M passes uppercase -3M
+        vm.setHomeQueryRange(HomeQueryRange.LAST_3M)
+        advanceUntilIdle()
+        assertEquals(HomeQueryRange.LAST_3M, vm.uiState.value.homeQueryRange)
+        assertEquals("3m", prefs.homeQueryRangeId)
+        assertEquals("-3M", repo.analyticsSummaryFromCalls.last())
+        assertEquals(14000L, vm.uiState.value.analytics.totalQueries)
+
+        // Switching profile keeps homeQueryRange and loads with it
+        vm.selectProfile(repo.profiles[1])
+        advanceUntilIdle()
+        assertEquals(HomeQueryRange.LAST_3M, vm.uiState.value.homeQueryRange)
+        assertEquals("-3M", repo.analyticsSummaryFromCalls.last())
+
+        // Reloading logs also respects homeQueryRange
+        vm.reloadLogs()
+        advanceUntilIdle()
+        assertEquals("-3M", repo.analyticsSummaryFromCalls.last())
+
+        // Logout preserves selected range in state & prefs
+        vm.logout()
+        advanceUntilIdle()
+        assertEquals(HomeQueryRange.LAST_3M, vm.uiState.value.homeQueryRange)
+        assertEquals("3m", prefs.homeQueryRangeId)
+        vm.dispose()
+
+        // New VM instance restores persisted range from prefs
+        val repo2 = FakeRepository().apply {
+            analyticsSummaryByFrom = mapOf(
+                "-3M" to AnalyticsStatusSummary(totalQueries = 14000, blockedQueries = 2100),
+            )
+        }
+        val vm2 = MainViewModel(
+            repository = repo2,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+            clockMillis = { fixedNowMillis },
+        )
+        advanceUntilIdle()
+        assertEquals(HomeQueryRange.LAST_3M, vm2.uiState.value.homeQueryRange)
+        assertEquals(listOf("-3M"), repo2.analyticsSummaryFromCalls)
+        assertEquals(14000L, vm2.uiState.value.analytics.totalQueries)
+        vm2.dispose()
+    }
+
+    @Test
+    fun `setHomeQueryRange failure clears loading, preserves prior analytics, and emits snackbar`() = runTest {
+        val repo = FakeRepository().apply {
+            analyticsSummary = AnalyticsStatusSummary(totalQueries = 500, blockedQueries = 50)
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        val events = mutableListOf<UiEvent>()
+        val collectJob = launch { vm.events.collect { events.add(it) } }
+
+        advanceUntilIdle()
+        assertEquals(500L, vm.uiState.value.analytics.totalQueries)
+
+        repo.failAnalytics = true
+        vm.setHomeQueryRange(HomeQueryRange.LAST_24H)
+        advanceUntilIdle()
+
+        assertEquals(HomeQueryRange.LAST_24H, vm.uiState.value.homeQueryRange)
+        assertFalse(vm.uiState.value.isLoadingHomeAnalytics)
+        assertEquals(500L, vm.uiState.value.analytics.totalQueries)
+        assertTrue(events.any { it is UiEvent.ShowSnackbar })
+
+        collectJob.cancel()
+        vm.dispose()
+    }
+
     private open class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var initialPrivacy = PrivacyConfig.EMPTY
@@ -2078,6 +2207,8 @@ class MainViewModelTest {
         var dnsConnectionResult = id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult(status = "unconfigured")
         var logsEntries = emptyList<DnsLogEntry>()
         var analyticsSummary = AnalyticsStatusSummary.EMPTY
+        var analyticsSummaryByFrom: Map<String?, AnalyticsStatusSummary> = emptyMap()
+        val analyticsSummaryFromCalls = mutableListOf<String?>()
         var failAnalytics = false
         val securityPatches = mutableListOf<Map<String, Boolean>>()
         val settingsPatches = mutableListOf<Pair<String, Boolean>>()
@@ -2235,8 +2366,9 @@ class MainViewModelTest {
             device: String?,
             locale: String?,
         ): AnalyticsStatusSummary {
+            analyticsSummaryFromCalls.add(from)
             if (failAnalytics) throw NextDnsException(statusCode = 500, userMessage = "Analytics error")
-            return analyticsSummary
+            return analyticsSummaryByFrom[from] ?: analyticsSummary
         }
 
         override suspend fun getTopDomainsByReason(

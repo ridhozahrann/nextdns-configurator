@@ -51,6 +51,7 @@ import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.data.model.HealthFixAction
+import id.ridhozahrann.nextdns.data.model.HomeQueryRange
 import id.ridhozahrann.nextdns.data.model.LogReason
 import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
@@ -80,6 +81,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -145,6 +147,8 @@ data class AppUiState(
     val topDomainsByReason: List<TopDomainStat> = emptyList(),
     val isLoadingTopDomainsByReason: Boolean = false,
     val analytics: AnalyticsStatusSummary = AnalyticsStatusSummary.EMPTY,
+    val homeQueryRange: HomeQueryRange = HomeQueryRange.DEFAULT,
+    val isLoadingHomeAnalytics: Boolean = false,
     val isDetailedAnalyticsExpanded: Boolean = false,
     val analyticsRange: AnalyticsRange = AnalyticsRange.LAST_24H,
     val detailedAnalytics: DetailedAnalytics = DetailedAnalytics.EMPTY,
@@ -196,6 +200,7 @@ class MainViewModel(
     private var logsQueryVersion: Long = 0L
     private var syncClearJob: Job? = null
     private var profileLoadJob: Job? = null
+    private var homeAnalyticsJob: Job? = null
     private var logsLoadJob: Job? = null
     private var loadMoreLogsJob: Job? = null
     private var detailedAnalyticsJob: Job? = null
@@ -215,6 +220,7 @@ class MainViewModel(
             showBetaFeatures = prefsStore.showBetaFeatures,
             themeMode = prefsStore.themeMode,
             appLanguage = prefsStore.appLanguage,
+            homeQueryRange = HomeQueryRange.fromId(prefsStore.homeQueryRangeId),
             catalog = catalog,
             selectedGuideRepo = initialGuideRepo,
             yokoffingGuide = guideRepository.loadInitialGuide(initialGuideRepo),
@@ -311,6 +317,7 @@ class MainViewModel(
         debouncer.cancelAll()
         pendingBaselines.clear()
         profileLoadJob?.cancel()
+        homeAnalyticsJob?.cancel()
         logsLoadJob?.cancel()
         loadMoreLogsJob?.cancel()
         detailedAnalyticsJob?.cancel()
@@ -428,6 +435,7 @@ class MainViewModel(
                 topDomainsByReason = emptyList(),
                 isLoadingTopDomainsByReason = false,
                 analytics = AnalyticsStatusSummary.EMPTY,
+                isLoadingHomeAnalytics = false,
                 detailedAnalytics = DetailedAnalytics.EMPTY,
                 isLoadingDetailedAnalytics = false,
                 hasLoadedDetailedAnalytics = false,
@@ -665,6 +673,7 @@ class MainViewModel(
                     showBetaFeatures = it.showBetaFeatures,
                     themeMode = it.themeMode,
                     appLanguage = it.appLanguage,
+                    homeQueryRange = it.homeQueryRange,
                     catalog = it.catalog,
                     selectedGuideRepo = it.selectedGuideRepo,
                     yokoffingGuide = it.yokoffingGuide,
@@ -795,13 +804,17 @@ class MainViewModel(
         val profileId = _uiState.value.activeProfile?.id ?: return
         val sessionId = profileSessionId
         val locale = apiLocale()
+        val homeRange = _uiState.value.homeQueryRange
+        val homeAnalyticsFrom = homeRange.resolveApiFrom(Instant.ofEpochMilli(clockMillis()))
         profileLoadJob?.cancel()
+        homeAnalyticsJob?.cancel()
         profileLoadJob = scope.launch {
             _uiState.update {
                 it.copy(
                     isLoadingConfig = true,
                     isLoadingLists = true,
                     isLoadingLogs = true,
+                    isLoadingHomeAnalytics = false,
                     configError = null,
                     partialLoadWarning = null,
                 )
@@ -825,6 +838,7 @@ class MainViewModel(
                             repository.getAnalyticsSummary(
                                 apiKey = apiKey,
                                 profileId = profileId,
+                                from = homeAnalyticsFrom,
                                 device = _uiState.value.logDeviceFilterId,
                                 locale = locale,
                             )
@@ -901,6 +915,7 @@ class MainViewModel(
                             isLoadingConfig = false,
                             isLoadingLists = false,
                             isLoadingLogs = false,
+                            isLoadingHomeAnalytics = if (it.homeQueryRange == homeRange) false else it.isLoadingHomeAnalytics,
                             security = sec,
                             privacy = priv,
                             parentalControl = par,
@@ -914,7 +929,7 @@ class MainViewModel(
                             } else {
                                 it.nextCursor
                             },
-                            analytics = analytics.getOrDefault(it.analytics),
+                            analytics = if (it.homeQueryRange == homeRange) analytics.getOrDefault(it.analytics) else it.analytics,
                         )
                     }
                 }
@@ -3394,6 +3409,68 @@ class MainViewModel(
         }
     }
 
+    fun setHomeQueryRange(range: HomeQueryRange) {
+        val alreadySelected = _uiState.value.homeQueryRange == range
+        prefsStore.homeQueryRangeId = range.id
+        if (alreadySelected && !_uiState.value.isLoadingHomeAnalytics) return
+        _uiState.update { it.copy(homeQueryRange = range) }
+
+        val apiKey = currentApiKey ?: return
+        val profileId = _uiState.value.activeProfile?.id ?: return
+        val sessionId = profileSessionId
+        val locale = apiLocale()
+        val device = _uiState.value.logDeviceFilterId
+        val from = range.resolveApiFrom(Instant.ofEpochMilli(clockMillis()))
+
+        homeAnalyticsJob?.cancel()
+        homeAnalyticsJob = scope.launch {
+            _uiState.update { it.copy(isLoadingHomeAnalytics = true) }
+            try {
+                val summary = repository.getAnalyticsSummary(
+                    apiKey = apiKey,
+                    profileId = profileId,
+                    from = from,
+                    device = device,
+                    locale = locale,
+                )
+                if (!isCurrentSession(profileId, sessionId) || _uiState.value.homeQueryRange != range) return@launch
+                _uiState.update {
+                    it.copy(
+                        analytics = summary,
+                        isLoadingHomeAnalytics = false,
+                        lastLoadedAtMillis = clockMillis(),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NextDnsException) {
+                if (!isCurrentSession(profileId, sessionId)) return@launch
+                _uiState.update { it.copy(isLoadingHomeAnalytics = false) }
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Failed to load query stats: ${e.localizedMessage(true)}"
+                        } else {
+                            "Gagal memuat statistik kueri: ${e.userMessage}"
+                        },
+                    ),
+                )
+            } catch (_: Exception) {
+                if (!isCurrentSession(profileId, sessionId)) return@launch
+                _uiState.update { it.copy(isLoadingHomeAnalytics = false) }
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Failed to load query stats."
+                        } else {
+                            "Gagal memuat statistik kueri."
+                        },
+                    ),
+                )
+            }
+        }
+    }
+
     fun setAnalyticsRange(range: AnalyticsRange) {
         if (_uiState.value.analyticsRange == range && _uiState.value.hasLoadedDetailedAnalytics) return
         _uiState.update { it.copy(analyticsRange = range) }
@@ -3581,6 +3658,8 @@ class MainViewModel(
             }
             try {
                 val state = _uiState.value
+                val homeRange = state.homeQueryRange
+                val homeAnalyticsFrom = homeRange.resolveApiFrom(Instant.ofEpochMilli(clockMillis()))
                 val page = repository.getLogs(
                     apiKey = apiKey,
                     profileId = profileId,
@@ -3593,6 +3672,7 @@ class MainViewModel(
                     repository.getAnalyticsSummary(
                         apiKey = apiKey,
                         profileId = profileId,
+                        from = homeAnalyticsFrom,
                         device = state.logDeviceFilterId,
                         locale = locale,
                     )
@@ -3609,7 +3689,7 @@ class MainViewModel(
                         nextCursor = if (capped) null else page.nextCursor,
                         logsCapReached = capped,
                         logsLoadMoreError = null,
-                        analytics = analytics,
+                        analytics = if (it.homeQueryRange == homeRange) analytics else it.analytics,
                     )
                 }
                 if (refreshDetailedAnalytics && _uiState.value.isDetailedAnalyticsExpanded) {
