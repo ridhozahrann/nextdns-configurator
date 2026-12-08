@@ -1,5 +1,6 @@
 package id.ridhozahrann.nextdns.data.model
 
+import id.ridhozahrann.nextdns.core.util.AndroidPrivateDnsStatus
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -103,4 +104,58 @@ data class DomainSafetyHint(
     val messageEn: String,
 ) {
     fun localizedMessage(isEnglish: Boolean): String = if (isEnglish) messageEn else messageId
+}
+
+sealed interface DeviceDnsVerificationState {
+    data object Checking : DeviceDnsVerificationState
+    data object VerifiedActiveProfile : DeviceDnsVerificationState
+    data object ReversedHostname : DeviceDnsVerificationState
+    data class DifferentProfile(val detectedProfileLabel: String? = null) : DeviceDnsVerificationState
+    data object PrivateDnsOff : DeviceDnsVerificationState
+    data object NotUsingNextDns : DeviceDnsVerificationState
+    data object CheckFailed : DeviceDnsVerificationState
+    data object Unverified : DeviceDnsVerificationState
+}
+
+fun resolveDeviceDnsVerificationState(
+    activeProfile: NextDnsProfile?,
+    dnsTest: DnsConnectionTestResult?,
+    androidDns: AndroidPrivateDnsStatus?,
+    isTesting: Boolean,
+    error: String?,
+    allProfiles: List<NextDnsProfile> = emptyList(),
+): DeviceDnsVerificationState {
+    val activeProfileId = activeProfile?.id
+    val androidMismatch = androidDns != null &&
+        !activeProfileId.isNullOrBlank() &&
+        androidDns.isDifferentNextDnsProfile(activeProfileId)
+    val androidReversed = androidDns != null &&
+        androidDns.isLikelyReversedFormat(activeProfileId)
+    val connMatchesActive = dnsTest != null && (
+        dnsTest.matchesProfile(activeProfile?.id, activeProfile?.fingerprint) ||
+            (dnsTest.isUsingNextDns && activeProfile?.fingerprint.isNullOrBlank() && androidDns?.matchesProfile(activeProfile?.id) == true)
+        )
+
+    return when {
+        isTesting && dnsTest == null -> DeviceDnsVerificationState.Checking
+        androidReversed -> DeviceDnsVerificationState.ReversedHostname
+        androidMismatch -> DeviceDnsVerificationState.DifferentProfile(
+            detectedProfileLabel = androidDns?.extractedProfileId,
+        )
+        dnsTest != null && connMatchesActive -> DeviceDnsVerificationState.VerifiedActiveProfile
+        dnsTest != null && dnsTest.isUsingNextDns -> {
+            val otherMatched = allProfiles.firstOrNull {
+                it.id != activeProfileId && dnsTest.matchesProfile(it)
+            }
+            val label = when {
+                otherMatched != null -> "${otherMatched.name} (${otherMatched.id})"
+                else -> dnsTest.profileId?.takeUnless { dnsTest.isFingerprintToken }
+            }
+            DeviceDnsVerificationState.DifferentProfile(detectedProfileLabel = label)
+        }
+        androidDns?.isOff == true -> DeviceDnsVerificationState.PrivateDnsOff
+        dnsTest != null && !dnsTest.isUsingNextDns -> DeviceDnsVerificationState.NotUsingNextDns
+        !error.isNullOrBlank() && dnsTest == null -> DeviceDnsVerificationState.CheckFailed
+        else -> DeviceDnsVerificationState.Unverified
+    }
 }

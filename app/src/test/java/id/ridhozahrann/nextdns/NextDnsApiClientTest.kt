@@ -437,4 +437,46 @@ class NextDnsApiClientTest {
         assertEquals(500, caught?.statusCode)
         assertEquals(1, server.requestCount)
     }
+
+    @Test
+    fun `getRewrites, addRewrite, deleteRewrite, and getProfileFull rewrites parsing work`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"id":"rw1","name":"nas.local","content":"192.168.1.50"}]}""",
+            ),
+        )
+        val list = client.getRewrites("key", "abc123")
+        assertEquals(1, list.size)
+        assertEquals("rw1", list[0].id)
+        assertEquals("nas.local", list[0].name)
+        assertEquals("192.168.1.50", list[0].content)
+        assertEquals("/profiles/abc123/rewrites", server.takeRequest().path)
+
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":{"id":"rw2","name":"router.home","content":"192.168.1.1"}}""",
+            ),
+        )
+        val created = client.addRewrite("key", "abc123", "router.home", "192.168.1.1")
+        assertEquals("rw2", created.id)
+        assertEquals("router.home", created.name)
+        val postReq = server.takeRequest()
+        assertEquals("POST", postReq.method)
+        assertEquals("""{"name":"router.home","content":"192.168.1.1"}""", postReq.body.readUtf8())
+
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"errors":[{"code":"notFound"}]}"""))
+        client.deleteRewrite("key", "abc123", "rw2")
+        val delReq = server.takeRequest()
+        assertEquals("DELETE", delReq.method)
+        assertEquals("/profiles/abc123/rewrites/rw2", delReq.path)
+
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":{"security":{},"privacy":{},"parentalControl":{},"settings":{},"denylist":[],"allowlist":[],"rewrites":[{"id":"rw9","name":"plex.lan","content":"10.0.0.5"}]}}""",
+            ),
+        )
+        val full = client.getProfileFull("key", "abc123")!!
+        assertEquals(1, full.rewrites.size)
+        assertEquals("plex.lan", full.rewrites[0].name)
+    }
 }

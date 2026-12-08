@@ -28,7 +28,9 @@ import id.ridhozahrann.nextdns.core.util.PrivateDnsInspector
 import id.ridhozahrann.nextdns.core.util.UpdateCheckResult
 import id.ridhozahrann.nextdns.core.util.UpdateCheckState
 import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
+import id.ridhozahrann.nextdns.core.util.parseBulkDomains
 import id.ridhozahrann.nextdns.core.util.validateDomain
+import id.ridhozahrann.nextdns.core.util.validateRewriteTarget
 import id.ridhozahrann.nextdns.data.api.NextDnsApiClient
 import id.ridhozahrann.nextdns.data.api.NextDnsRepository
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
@@ -44,6 +46,7 @@ import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DetailedAnalytics
 import id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
+import id.ridhozahrann.nextdns.data.model.DnsRewrite
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
@@ -125,6 +128,7 @@ data class AppUiState(
     val activeListType: DomainListType = DomainListType.DENYLIST,
     val denylist: List<DomainRule> = emptyList(),
     val allowlist: List<DomainRule> = emptyList(),
+    val rewrites: List<DnsRewrite> = emptyList(),
     val isLoadingLists: Boolean = false,
     val listSearchQuery: String = "",
     val logs: List<DnsLogEntry> = emptyList(),
@@ -162,6 +166,9 @@ data class AppUiState(
     val androidPrivateDns: AndroidPrivateDnsStatus? = null,
     val isTestingDnsConnection: Boolean = false,
     val dnsConnectionError: String? = null,
+    val dnsConnectionCheckedAtMillis: Long? = null,
+    val lastLoadedAtMillis: Long? = null,
+    val partialLoadWarning: String? = null,
     val updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
     val regionalBlocklistCode: String? = null,
 )
@@ -174,8 +181,10 @@ class MainViewModel(
     private val guideRepository: YokoffingGuideRepository = StaticYokoffingGuideRepository(),
     private val privateDnsInspector: PrivateDnsInspector = NoopPrivateDnsInspector,
     private val updateChecker: AppUpdateChecker = GitHubAppUpdateChecker(),
+    private val enableAutoUpdateCheck: Boolean = false,
     debounceMillis: Long = 350L,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
 ) : ViewModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -352,6 +361,7 @@ class MainViewModel(
             }
             loadAllForActiveProfile()
             syncYokoffingGuideIfStale()
+            checkForAppUpdatesIfStale()
         } catch (e: CancellationException) {
             throw e
         } catch (e: NextDnsException) {
@@ -396,6 +406,8 @@ class MainViewModel(
                 activeProfile = profile,
                 syncStatus = SyncStatus.Idle,
                 hasLoadedProfileData = false,
+                lastLoadedAtMillis = null,
+                partialLoadWarning = null,
                 isApplyingGuidePreset = false,
                 applyProgressLabel = null,
                 configError = null,
@@ -405,6 +417,7 @@ class MainViewModel(
                 settings = SettingsConfig.EMPTY,
                 denylist = emptyList(),
                 allowlist = emptyList(),
+                rewrites = emptyList(),
                 logs = emptyList(),
                 nextCursor = null,
                 logsLoadMoreError = null,
@@ -693,15 +706,32 @@ class MainViewModel(
         _uiState.update { it.copy(regionalBlocklistCode = cleaned) }
     }
 
-    fun checkForAppUpdates(currentVersion: String = BuildConfig.VERSION_NAME) {
+    private fun checkForAppUpdatesIfStale(nowMillis: Long = System.currentTimeMillis()) {
+        if (!enableAutoUpdateCheck) return
+        val lastChecked = prefsStore.lastUpdateCheckMillis ?: 0L
+        if (lastChecked > 0L && (nowMillis - lastChecked) < AUTO_UPDATE_CHECK_INTERVAL_MS) return
+        checkForAppUpdates(silent = true)
+    }
+
+    fun checkForAppUpdates(
+        currentVersion: String = BuildConfig.VERSION_NAME,
+        silent: Boolean = false,
+    ) {
+        if (silent && _uiState.value.updateCheckState is UpdateCheckState.UpdateAvailable) return
         updateCheckJob?.cancel()
         updateCheckJob = scope.launch {
-            _uiState.update { it.copy(updateCheckState = UpdateCheckState.Checking) }
+            if (!silent) {
+                _uiState.update { it.copy(updateCheckState = UpdateCheckState.Checking) }
+            }
             try {
-                when (val res = updateChecker.checkLatestRelease(currentVersion)) {
+                val res = updateChecker.checkLatestRelease(currentVersion)
+                prefsStore.lastUpdateCheckMillis = System.currentTimeMillis()
+                when (res) {
                     is UpdateCheckResult.UpToDate -> {
-                        _uiState.update {
-                            it.copy(updateCheckState = UpdateCheckState.UpToDate(res.currentVersion))
+                        if (!silent) {
+                            _uiState.update {
+                                it.copy(updateCheckState = UpdateCheckState.UpToDate(res.currentVersion))
+                            }
                         }
                     }
                     is UpdateCheckResult.UpdateAvailable -> {
@@ -710,26 +740,30 @@ class MainViewModel(
                         }
                     }
                     is UpdateCheckResult.Failed -> {
-                        _uiState.update {
-                            it.copy(
-                                updateCheckState = UpdateCheckState.Error(
-                                    messageId = res.messageId,
-                                    messageEn = res.messageEn,
-                                ),
-                            )
+                        if (!silent) {
+                            _uiState.update {
+                                it.copy(
+                                    updateCheckState = UpdateCheckState.Error(
+                                        messageId = res.messageId,
+                                        messageEn = res.messageEn,
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                _uiState.update {
-                    it.copy(
-                        updateCheckState = UpdateCheckState.Error(
-                            messageId = "Gagal memeriksa pembaruan.",
-                            messageEn = "Failed to check for updates.",
-                        ),
-                    )
+                if (!silent) {
+                    _uiState.update {
+                        it.copy(
+                            updateCheckState = UpdateCheckState.Error(
+                                messageId = "Gagal memeriksa pembaruan.",
+                                messageEn = "Failed to check for updates.",
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -769,6 +803,7 @@ class MainViewModel(
                     isLoadingLists = true,
                     isLoadingLogs = true,
                     configError = null,
+                    partialLoadWarning = null,
                 )
             }
             try {
@@ -803,6 +838,7 @@ class MainViewModel(
                     val set: SettingsConfig
                     val denyRules: List<DomainRule>?
                     val allowRules: List<DomainRule>?
+                    val rewriteRules: List<DnsRewrite>?
 
                     if (fullProfile != null) {
                         sec = fullProfile.security
@@ -811,6 +847,7 @@ class MainViewModel(
                         set = fullProfile.settings
                         denyRules = fullProfile.denylist
                         allowRules = fullProfile.allowlist
+                        rewriteRules = fullProfile.rewrites
                     } else {
                         val secDeferred = async { repository.getSecurity(apiKey, profileId) }
                         val privDeferred = async { repository.getPrivacy(apiKey, profileId) }
@@ -826,12 +863,18 @@ class MainViewModel(
                                 repository.getDomainList(apiKey, profileId, DomainListType.ALLOWLIST)
                             }
                         }
+                        val rewritesDeferred = async {
+                            runCatchingCancellable {
+                                repository.getRewrites(apiKey, profileId)
+                            }
+                        }
                         sec = secDeferred.await()
                         priv = privDeferred.await()
                         par = parDeferred.await()
                         set = setDeferred.await()
                         denyRules = denyDeferred.await().getOrNull()
                         allowRules = allowDeferred.await().getOrNull()
+                        rewriteRules = rewritesDeferred.await().getOrNull()
                     }
 
                     val logsPage = logsDeferred.await()
@@ -839,9 +882,22 @@ class MainViewModel(
 
                     if (!isCurrentSession(profileId, sessionId)) return@coroutineScope
 
+                    val partialFailed = logsPage.isFailure || analytics.isFailure
+                    val loadedAt = clockMillis()
+
                     _uiState.update {
                         it.copy(
                             hasLoadedProfileData = true,
+                            lastLoadedAtMillis = loadedAt,
+                            partialLoadWarning = if (partialFailed) {
+                                if (isEn()) {
+                                    "Configuration loaded, but logs or analytics could not be refreshed."
+                                } else {
+                                    "Konfigurasi termuat, tetapi log atau analitik gagal disegarkan."
+                                }
+                            } else {
+                                null
+                            },
                             isLoadingConfig = false,
                             isLoadingLists = false,
                             isLoadingLogs = false,
@@ -851,6 +907,7 @@ class MainViewModel(
                             settings = set,
                             denylist = denyRules ?: it.denylist,
                             allowlist = allowRules ?: it.allowlist,
+                            rewrites = rewriteRules ?: it.rewrites,
                             logs = logsPage.getOrNull()?.entries ?: it.logs,
                             nextCursor = if (logsPage.isSuccess) {
                                 logsPage.getOrNull()?.nextCursor
@@ -1388,6 +1445,16 @@ class MainViewModel(
         _uiState.update { it.copy(androidPrivateDns = inspected) }
     }
 
+    fun checkDnsConnectionIfStale(maxAgeMillis: Long = DNS_CHECK_STALE_MILLIS) {
+        refreshAndroidPrivateDns()
+        val current = _uiState.value
+        if (current.authStage != AuthStage.AUTHENTICATED || current.isTestingDnsConnection) return
+        val lastChecked = current.dnsConnectionCheckedAtMillis
+        if (lastChecked == null || (clockMillis() - lastChecked) >= maxAgeMillis) {
+            checkDnsConnection()
+        }
+    }
+
     fun checkDnsConnection() {
         dnsTestJob?.cancel()
         val androidDns = privateDnsInspector.inspect()
@@ -1401,10 +1468,12 @@ class MainViewModel(
             }
             try {
                 val result = repository.testDnsConnection()
+                val checkedAt = clockMillis()
                 _uiState.update {
                     it.copy(
                         isTestingDnsConnection = false,
                         dnsConnectionTest = result,
+                        dnsConnectionCheckedAtMillis = checkedAt,
                         androidPrivateDns = privateDnsInspector.inspect() ?: androidDns,
                         dnsConnectionError = null,
                     )
@@ -2344,6 +2413,7 @@ class MainViewModel(
                 settings = prevSet,
                 denylist = prevDeny,
                 allowlist = prevAllow,
+                rewrites = _uiState.value.rewrites,
             ),
         )
 
@@ -2777,6 +2847,285 @@ class MainViewModel(
             onDuplicateError = onValidationError,
             onSuccess = onSuccess,
         )
+    }
+
+    fun addDomainsBulk(
+        type: DomainListType,
+        rawInput: String,
+        onValidationError: (String) -> Unit = {},
+        onSuccess: () -> Unit = {},
+    ) {
+        if (requireEditableProfile() == null) {
+            onValidationError(s().viewerReadOnlyActionBlocked)
+            return
+        }
+        val domains = parseBulkDomains(rawInput)
+        if (domains.isEmpty()) {
+            val emptyErr = validateDomain(
+                input = "",
+                isEnglish = isEn(),
+                allowBareTld = (type == DomainListType.DENYLIST),
+            ) ?: if (isEn()) "Domain name cannot be empty." else "Nama domain tidak boleh kosong."
+            onValidationError(emptyErr)
+            return
+        }
+        if (domains.size == 1) {
+            addDomain(type, domains.first(), onValidationError, onSuccess)
+            return
+        }
+        val allowBareTld = type == DomainListType.DENYLIST
+        for (domain in domains) {
+            val err = validateDomain(
+                input = domain,
+                isEnglish = isEn(),
+                allowBareTld = allowBareTld,
+            )
+            if (err != null) {
+                onValidationError("$domain: $err")
+                return
+            }
+        }
+        val apiKey = currentApiKey
+        if (apiKey == null) {
+            onValidationError(if (isEn()) "Session expired" else "Sesi berakhir")
+            return
+        }
+        val profileId = requireEditableProfile()?.id
+        if (profileId == null) {
+            onValidationError(s().viewerReadOnlyActionBlocked)
+            return
+        }
+        val sessionId = profileSessionId
+        markSaving()
+
+        launchProfileMutation {
+            var addedCount = 0
+            var reactivatedCount = 0
+            var skippedCount = 0
+            var failedCount = 0
+            var lastError: String? = null
+
+            for (domain in domains) {
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                val existing = domainListFor(type).firstOrNull { it.id.equals(domain, ignoreCase = true) }
+                if (existing != null) {
+                    if (existing.active) {
+                        skippedCount++
+                        continue
+                    }
+                    try {
+                        repository.patchDomainActive(apiKey, profileId, type, existing.id, true)
+                        if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                        applyDomainActiveInMemory(type, existing.id, true)
+                        reactivatedCount++
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: NextDnsException) {
+                        failedCount++
+                        lastError = e.localizedMessage(isEn())
+                        if (e.isRateLimited || e.isUnauthorized) break
+                    } catch (_: Exception) {
+                        failedCount++
+                    }
+                    continue
+                }
+
+                try {
+                    repository.addDomain(apiKey, profileId, type, domain)
+                    if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                    val currentList = domainListFor(type)
+                    if (currentList.none { it.id.equals(domain, ignoreCase = true) }) {
+                        setDomainListFor(type, listOf(DomainRule(id = domain, active = true)) + currentList)
+                    }
+                    addedCount++
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: NextDnsException) {
+                    failedCount++
+                    lastError = e.localizedMessage(isEn())
+                    if (e.isRateLimited || e.isUnauthorized) break
+                } catch (_: Exception) {
+                    failedCount++
+                }
+            }
+
+            if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+            val changedCount = addedCount + reactivatedCount
+            val label = type.localizedLabel(isEn())
+            if (failedCount == 0) {
+                markSaved()
+                onSuccess()
+                val msg = when {
+                    changedCount == 0 && skippedCount > 0 -> if (isEn()) {
+                        "All $skippedCount domains are already active in $label"
+                    } else {
+                        "Semua $skippedCount domain sudah aktif di $label"
+                    }
+                    skippedCount > 0 -> if (isEn()) {
+                        "Added $changedCount domains to $label ($skippedCount already active)"
+                    } else {
+                        "$changedCount domain ditambahkan ke $label ($skippedCount sudah aktif)"
+                    }
+                    else -> if (isEn()) {
+                        "Added $changedCount domains to $label"
+                    } else {
+                        "$changedCount domain ditambahkan ke $label"
+                    }
+                }
+                _events.tryEmit(UiEvent.ShowSnackbar(msg))
+            } else if (changedCount > 0) {
+                markError()
+                onSuccess()
+                val msg = if (isEn()) {
+                    "Added $changedCount domains to $label ($failedCount failed)"
+                } else {
+                    "$changedCount domain ditambahkan ke $label ($failedCount gagal)"
+                }
+                _events.tryEmit(UiEvent.ShowSnackbar(msg))
+            } else {
+                markError()
+                val errMsg = lastError ?: if (isEn()) "Failed to add domains" else "Gagal menambah domain"
+                onValidationError(errMsg)
+                _events.tryEmit(UiEvent.ShowSnackbar(errMsg))
+            }
+        }
+    }
+
+    fun addRewrite(
+        rawName: String,
+        rawContent: String,
+        onValidationError: (String) -> Unit = {},
+        onSuccess: () -> Unit = {},
+    ) {
+        if (requireEditableProfile() == null) {
+            onValidationError(s().viewerReadOnlyActionBlocked)
+            return
+        }
+        val nameError = validateDomain(rawName, isEnglish = isEn(), allowBareTld = false)
+        if (nameError != null) {
+            onValidationError(nameError)
+            return
+        }
+        val contentError = validateRewriteTarget(rawContent, isEnglish = isEn())
+        if (contentError != null) {
+            onValidationError(contentError)
+            return
+        }
+        val normalizedName = normalizeDomainInput(rawName)
+        val cleanContent = rawContent.trim()
+        val duplicate = _uiState.value.rewrites.any {
+            it.name.equals(normalizedName, ignoreCase = true) &&
+                it.content.equals(cleanContent, ignoreCase = true)
+        }
+        if (duplicate) {
+            onValidationError(
+                if (isEn()) {
+                    "Rewrite $normalizedName -> $cleanContent already exists."
+                } else {
+                    "Rewrite $normalizedName -> $cleanContent sudah ada."
+                },
+            )
+            return
+        }
+        val apiKey = currentApiKey
+        if (apiKey == null) {
+            onValidationError(if (isEn()) "Session expired" else "Sesi berakhir")
+            return
+        }
+        val profileId = requireEditableProfile()?.id ?: return
+        val sessionId = profileSessionId
+        markSaving()
+
+        launchProfileMutation {
+            try {
+                val created = repository.addRewrite(apiKey, profileId, normalizedName, cleanContent)
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                _uiState.update { state ->
+                    val filtered = state.rewrites.filterNot { it.id == created.id }
+                    state.copy(rewrites = listOf(created) + filtered)
+                }
+                markSaved()
+                onSuccess()
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Added rewrite ${created.name} -> ${created.content}"
+                        } else {
+                            "Rewrite ditambahkan: ${created.name} -> ${created.content}"
+                        },
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NextDnsException) {
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                markError()
+                val msg = e.localizedMessage(isEn())
+                onValidationError(msg)
+                _events.tryEmit(UiEvent.ShowSnackbar(msg))
+            } catch (_: Exception) {
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                markError()
+                val msg = if (isEn()) "Failed to add DNS rewrite." else "Gagal menambah DNS rewrite."
+                onValidationError(msg)
+                _events.tryEmit(UiEvent.ShowSnackbar(msg))
+            }
+        }
+    }
+
+    fun deleteRewrite(rewrite: DnsRewrite) {
+        val apiKey = currentApiKey ?: return
+        val profileId = requireEditableProfile()?.id ?: return
+        val sessionId = profileSessionId
+        val existing = _uiState.value.rewrites
+        val removedIndex = existing.indexOfFirst { it.id == rewrite.id }
+        if (removedIndex < 0) return
+
+        _uiState.update { state ->
+            state.copy(rewrites = state.rewrites.filterNot { it.id == rewrite.id })
+        }
+        markSaving()
+
+        launchProfileMutation {
+            try {
+                repository.deleteRewrite(apiKey, profileId, rewrite.id)
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                markSaved()
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        message = if (isEn()) {
+                            "Removed rewrite ${rewrite.name}"
+                        } else {
+                            "Rewrite ${rewrite.name} dihapus"
+                        },
+                        actionLabel = s().undo,
+                        onAction = {
+                            addRewrite(rewrite.name, rewrite.content)
+                        },
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                _uiState.update { state ->
+                    if (state.rewrites.none { it.id == rewrite.id }) {
+                        val restored = state.rewrites.toMutableList().apply {
+                            add(removedIndex.coerceIn(0, size), rewrite)
+                        }
+                        state.copy(rewrites = restored)
+                    } else {
+                        state
+                    }
+                }
+                markError()
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Failed to delete rewrite ${rewrite.name}" else "Gagal menghapus rewrite ${rewrite.name}",
+                    ),
+                )
+            }
+        }
     }
 
     private fun addDomainInternal(
@@ -3421,6 +3770,7 @@ class MainViewModel(
                 settings = state.settings,
                 denylist = state.denylist,
                 allowlist = state.allowlist,
+                rewrites = state.rewrites,
             ),
         )
     }
@@ -3495,6 +3845,7 @@ class MainViewModel(
             settings = state.settings,
             denylist = state.denylist,
             allowlist = state.allowlist,
+            rewrites = state.rewrites,
         )
         return ProfileBackupManager.computeDiffSummary(
             current = current,
@@ -3599,6 +3950,7 @@ class MainViewModel(
         val prevSet = state.settings
         val prevDeny = state.denylist
         val prevAllow = state.allowlist
+        val prevRewrites = state.rewrites
 
         val hasSec = "security" in includedSections
         val hasPriv = "privacy" in includedSections
@@ -3606,6 +3958,7 @@ class MainViewModel(
         val hasSet = "settings" in includedSections
         val hasDeny = "denylist" in includedSections
         val hasAllow = "allowlist" in includedSections
+        val hasRewrites = "rewrites" in includedSections
 
         val secToggleUpdates = if (hasSec) {
             ProfileBackupManager.computeToggleDiff(
@@ -3703,13 +4056,35 @@ class MainViewModel(
             emptyList()
         }
 
+        val prevRewriteKeys = prevRewrites.map {
+            it.name.lowercase(Locale.ROOT) to it.content.lowercase(Locale.ROOT)
+        }.toSet()
+        val targetRewriteKeys = target.rewrites.map {
+            it.name.lowercase(Locale.ROOT) to it.content.lowercase(Locale.ROOT)
+        }.toSet()
+        val rewritesToAdd = if (hasRewrites) {
+            target.rewrites.filter {
+                (it.name.lowercase(Locale.ROOT) to it.content.lowercase(Locale.ROOT)) !in prevRewriteKeys
+            }
+        } else {
+            emptyList()
+        }
+        val rewritesToDelete = if (hasRewrites) {
+            prevRewrites.filter {
+                (it.name.lowercase(Locale.ROOT) to it.content.lowercase(Locale.ROOT)) !in targetRewriteKeys
+            }
+        } else {
+            emptyList()
+        }
+
         val totalOps = secToggleUpdates.size + tldsToAdd.size + tldsToRemove.size +
             privToggleUpdates.size + blToAdd.size + blToRemove.size + nativeToAdd.size + nativeToRemove.size +
             parToggleUpdates.size + catsToEnableOrUpdate.size + catsToDisable.size +
             svcsToEnableOrUpdate.size + svcsToDisable.size + (if (shouldPatchRecreation) 1 else 0) +
             setToggleUpdates.size + (if (newLogLocation != null) 1 else 0) + (if (newLogRetention != null) 1 else 0) +
             denyToAdd.size + denyToDelete.size + denyToPatch.size +
-            allowToAdd.size + allowToDelete.size + allowToPatch.size
+            allowToAdd.size + allowToDelete.size + allowToPatch.size +
+            rewritesToAdd.size + rewritesToDelete.size
 
         if (totalOps == 0) {
             onSuccess()
@@ -3733,6 +4108,7 @@ class MainViewModel(
                     settings = prevSet,
                     denylist = prevDeny,
                     allowlist = prevAllow,
+                    rewrites = prevRewrites,
                 ),
             )
         } else {
@@ -3774,6 +4150,7 @@ class MainViewModel(
         }
         val nextDeny = if (hasDeny) target.denylist else prevDeny
         val nextAllow = if (hasAllow) target.allowlist else prevAllow
+        val nextRewrites = if (hasRewrites) target.rewrites else prevRewrites
 
         _uiState.update {
             it.copy(
@@ -3783,6 +4160,7 @@ class MainViewModel(
                 settings = nextSet,
                 denylist = nextDeny,
                 allowlist = nextAllow,
+                rewrites = nextRewrites,
                 isApplyingGuidePreset = true,
                 applyProgressLabel = if (isEn()) "Preparing changes..." else "Menyiapkan perubahan...",
                 profileSnapshots = updatedSnapshots,
@@ -3959,6 +4337,26 @@ class MainViewModel(
                         if (rateLimitStopped) break
                         runStep { repository.patchDomainActive(apiKey, profileId, DomainListType.ALLOWLIST, id, active) }
                     }
+                    for (rw in rewritesToDelete) {
+                        if (rateLimitStopped) break
+                        if (rw.id.isNotBlank()) {
+                            runStep { repository.deleteRewrite(apiKey, profileId, rw.id) }
+                        }
+                    }
+                    val createdRewrites = mutableListOf<DnsRewrite>()
+                    for (rw in rewritesToAdd) {
+                        if (rateLimitStopped) break
+                        runStep {
+                            val created = repository.addRewrite(apiKey, profileId, rw.name, rw.content)
+                            createdRewrites += created
+                        }
+                    }
+                    if (createdRewrites.isNotEmpty() && isCurrentSession(profileId, sessionId)) {
+                        val retained = prevRewrites.filterNot { rw -> rw in rewritesToDelete }
+                        _uiState.update { state ->
+                            state.copy(rewrites = createdRewrites + retained)
+                        }
+                    }
                 }
 
                 if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
@@ -3978,6 +4376,7 @@ class MainViewModel(
                                 settings = prevSet,
                                 denylist = prevDeny,
                                 allowlist = prevAllow,
+                                rewrites = prevRewrites,
                                 isApplyingGuidePreset = false,
                                 applyProgressLabel = null,
                             )
@@ -4026,6 +4425,7 @@ class MainViewModel(
                         settings = prevSet,
                         denylist = prevDeny,
                         allowlist = prevAllow,
+                        rewrites = prevRewrites,
                         isApplyingGuidePreset = false,
                         applyProgressLabel = null,
                     )
@@ -4154,11 +4554,14 @@ class MainViewModel(
                 guideRepository = guideRepository,
                 privateDnsInspector = AndroidConnectivityPrivateDnsInspector(appContext),
                 updateChecker = GitHubAppUpdateChecker(client = guideClient),
+                enableAutoUpdateCheck = true,
             ) as T
         }
     }
 
     companion object {
         const val MAX_LOADED_LOGS = 2_000
+        const val DNS_CHECK_STALE_MILLIS = 5L * 60L * 1000L
+        private const val AUTO_UPDATE_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
     }
 }

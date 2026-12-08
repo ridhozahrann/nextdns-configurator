@@ -5,6 +5,7 @@ import id.ridhozahrann.nextdns.data.model.AnalyticsRange
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DetailedAnalytics
 import id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult
+import id.ridhozahrann.nextdns.data.model.DnsRewrite
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.LogsPage
@@ -89,6 +90,11 @@ interface NextDnsRepository {
     suspend fun addDomain(apiKey: String, profileId: String, type: DomainListType, domain: String)
     suspend fun patchDomainActive(apiKey: String, profileId: String, type: DomainListType, domain: String, active: Boolean)
     suspend fun deleteDomain(apiKey: String, profileId: String, type: DomainListType, domain: String)
+
+    suspend fun getRewrites(apiKey: String, profileId: String): List<DnsRewrite> = emptyList()
+    suspend fun addRewrite(apiKey: String, profileId: String, name: String, content: String): DnsRewrite =
+        DnsRewrite(id = name, name = name, content = content)
+    suspend fun deleteRewrite(apiKey: String, profileId: String, rewriteId: String) = Unit
 
     suspend fun getSettings(apiKey: String, profileId: String): SettingsConfig
     suspend fun patchSettingsKey(apiKey: String, profileId: String, key: String, value: Boolean)
@@ -491,6 +497,72 @@ class NextDnsApiClient(
                 apiKey,
                 "DELETE",
                 "/profiles/${encodeSegment(profileId)}/${type.endpointSegment}/${encodeSegment(domain)}",
+            )
+        } catch (e: NextDnsException) {
+            if (isNotFoundError(e)) return
+            throw e
+        }
+    }
+
+    override suspend fun getRewrites(apiKey: String, profileId: String): List<DnsRewrite> {
+        val root = executeJson(
+            apiKey,
+            "GET",
+            "/profiles/${encodeSegment(profileId)}/rewrites",
+        ) as? JsonObject ?: return emptyList()
+        val data = root["data"] as? JsonArray ?: return emptyList()
+        return data.mapNotNull { item ->
+            (item as? JsonObject)?.let(DnsRewrite::fromJsonObject)
+        }
+    }
+
+    override suspend fun addRewrite(
+        apiKey: String,
+        profileId: String,
+        name: String,
+        content: String,
+    ): DnsRewrite {
+        val cleanName = name.trim()
+        val cleanContent = content.trim()
+        val body = buildJsonObject {
+            put("name", cleanName)
+            put("content", cleanContent)
+        }
+        val root = executeJson(
+            apiKey,
+            "POST",
+            "/profiles/${encodeSegment(profileId)}/rewrites",
+            body,
+            allowRetry = false,
+        ) as? JsonObject
+        val data = (root?.get("data") as? JsonObject) ?: root
+        val parsed = data?.let(DnsRewrite::fromJsonObject)
+        val parsedId = (data?.get("id") as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: parsed?.id?.takeIf { it.isNotBlank() }
+        if (parsedId.isNullOrBlank()) {
+            throw NextDnsException(
+                userMessage = "Aturan DNS rewrite dibuat, tetapi ID tidak dikembalikan oleh NextDNS.",
+                userMessageEn = "DNS rewrite was requested, but NextDNS did not return a rewrite ID.",
+            )
+        }
+        return DnsRewrite(
+            id = parsedId,
+            name = parsed?.name ?: cleanName,
+            content = parsed?.content ?: cleanContent,
+        )
+    }
+
+    override suspend fun deleteRewrite(
+        apiKey: String,
+        profileId: String,
+        rewriteId: String,
+    ) {
+        try {
+            executeJson(
+                apiKey,
+                "DELETE",
+                "/profiles/${encodeSegment(profileId)}/rewrites/${encodeSegment(rewriteId)}",
             )
         } catch (e: NextDnsException) {
             if (isNotFoundError(e)) return

@@ -4,11 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,11 +21,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +44,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +63,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
+import id.ridhozahrann.nextdns.core.util.UpdateCheckState
+import id.ridhozahrann.nextdns.core.util.formatClockTime
+import id.ridhozahrann.nextdns.data.model.DnsRewrite
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.data.model.ProfileRole
@@ -63,8 +74,10 @@ import id.ridhozahrann.nextdns.ui.components.SyncStatusBanner
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.state.MainViewModel
 import id.ridhozahrann.nextdns.ui.state.UiEvent
+import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 private enum class HomeTab(val icon: ImageVector) {
     HOME(Icons.Rounded.Home),
@@ -91,6 +104,14 @@ fun HomeShell(
     val logsListState = rememberLazyListState()
     val listsListState = rememberLazyListState()
     val settingsListState = rememberLazyListState()
+
+    BackHandler(enabled = selectedTab != HomeTab.HOME) {
+        selectedTab = HomeTab.HOME
+    }
+
+    LaunchedEffect(state.activeProfile?.id) {
+        viewModel.checkDnsConnectionIfStale()
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collectLatest { event ->
@@ -199,10 +220,17 @@ fun HomeShell(
                         onClick = { viewModel.refreshProfileData() },
                         enabled = !state.isLoadingConfig,
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = strings.refresh,
-                        )
+                        if (state.isLoadingConfig) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = strings.refresh,
+                            )
+                        }
                     }
                 },
             )
@@ -233,7 +261,19 @@ fun HomeShell(
                                 selectedTab = tab
                             }
                         },
-                        icon = { Icon(imageVector = tab.icon, contentDescription = label) },
+                        icon = {
+                            if (tab == HomeTab.SETTINGS && state.updateCheckState is UpdateCheckState.UpdateAvailable) {
+                                BadgedBox(
+                                    badge = {
+                                        Badge()
+                                    },
+                                ) {
+                                    Icon(imageVector = tab.icon, contentDescription = label)
+                                }
+                            } else {
+                                Icon(imageVector = tab.icon, contentDescription = label)
+                            }
+                        },
                         label = { Text(label) },
                     )
                 }
@@ -247,6 +287,86 @@ fun HomeShell(
                 .padding(innerPadding),
         ) {
             SyncStatusBanner(syncStatus = state.syncStatus)
+
+            if (state.hasLoadedProfileData && state.configError != null) {
+                val lastLoadedClock = formatClockTime(state.lastLoadedAtMillis)
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "${strings.staleRefreshBannerPrefix} ${state.configError}",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                            if (lastLoadedClock != null) {
+                                Text(
+                                    text = String.format(Locale.ROOT, strings.showingDataFromFormat, lastLoadedClock),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = { viewModel.refreshProfileData() },
+                            enabled = !state.isLoadingConfig,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text(strings.retryAction)
+                        }
+                    }
+                }
+            } else if (state.hasLoadedProfileData && state.partialLoadWarning != null) {
+                val semantic = NextDnsThemeTokens.semantic
+                Surface(
+                    color = semantic.warningContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = semantic.warning,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = state.partialLoadWarning,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = { viewModel.refreshProfileData() },
+                            enabled = !state.isLoadingConfig,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text(strings.retryAction)
+                        }
+                    }
+                }
+            }
 
             if (state.activeProfile?.role == ProfileRole.VIEWER) {
                 Surface(
@@ -391,12 +511,19 @@ fun HomeShell(
                             onAddDomain = { type, domain, onErr, onSuccess ->
                                 viewModel.addDomain(type, domain, onValidationError = onErr, onSuccess = onSuccess)
                             },
+                            onAddDomainsBulk = { type, rawInput, onErr, onSuccess ->
+                                viewModel.addDomainsBulk(type, rawInput, onValidationError = onErr, onSuccess = onSuccess)
+                            },
                             onToggleDomain = viewModel::toggleDomainActive,
                             onDeleteDomain = viewModel::deleteDomain,
                             onApplyDomainPack = { pack, enable ->
                                 viewModel.applyDomainPack(pack, enable)
                             },
                             onCopyDomain = ::copyToClipboard,
+                            onSearchInLogs = { domain ->
+                                viewModel.updateLogSearchQuery(domain)
+                                selectedTab = HomeTab.LOGS
+                            },
                             listState = listsListState,
                         )
 
@@ -445,6 +572,10 @@ fun HomeShell(
                             onApplyRecreationPresets = viewModel::applyRecreationScheduleMap,
                             onCheckForUpdates = { viewModel.checkForAppUpdates() },
                             onSelectRegionalBlocklistCode = viewModel::setRegionalBlocklistCode,
+                            onAddRewrite = { name, content, onErr, onSuccess ->
+                                viewModel.addRewrite(name, content, onValidationError = onErr, onSuccess = onSuccess)
+                            },
+                            onDeleteRewrite = viewModel::deleteRewrite,
                         )
                     }
                 }

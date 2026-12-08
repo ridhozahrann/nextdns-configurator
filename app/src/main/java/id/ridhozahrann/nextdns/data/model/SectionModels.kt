@@ -301,6 +301,23 @@ data class SettingsConfig(
     }
 }
 
+data class DnsRewrite(
+    val id: String,
+    val name: String,
+    val content: String,
+) {
+    companion object {
+        fun fromJsonObject(obj: JsonObject): DnsRewrite? {
+            val name = (obj["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                ?.takeIf { it.isNotEmpty() } ?: return null
+            val content = (obj["content"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                ?.takeIf { it.isNotEmpty() } ?: return null
+            val id = (obj["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
+            return DnsRewrite(id = id, name = name, content = content)
+        }
+    }
+}
+
 data class ProfileFullConfig(
     val security: SecurityConfig,
     val privacy: PrivacyConfig,
@@ -308,6 +325,7 @@ data class ProfileFullConfig(
     val settings: SettingsConfig,
     val denylist: List<DomainRule>,
     val allowlist: List<DomainRule>,
+    val rewrites: List<DnsRewrite> = emptyList(),
 ) {
     companion object {
         fun fromJsonObject(obj: JsonObject): ProfileFullConfig {
@@ -317,6 +335,7 @@ data class ProfileFullConfig(
             val setObj = obj["settings"] as? JsonObject ?: JsonObject(emptyMap())
             val denyArr = obj["denylist"] as? JsonArray ?: JsonArray(emptyList())
             val allowArr = obj["allowlist"] as? JsonArray ?: JsonArray(emptyList())
+            val rewritesArr = obj["rewrites"] as? JsonArray ?: JsonArray(emptyList())
 
             return ProfileFullConfig(
                 security = SecurityConfig.fromJsonObject(secObj),
@@ -327,6 +346,7 @@ data class ProfileFullConfig(
                     .distinctBy { it.id.lowercase(Locale.ROOT) },
                 allowlist = allowArr.mapNotNull { (it as? JsonObject)?.let(DomainRule::fromJsonObject) }
                     .distinctBy { it.id.lowercase(Locale.ROOT) },
+                rewrites = rewritesArr.mapNotNull { (it as? JsonObject)?.let(DnsRewrite::fromJsonObject) },
             )
         }
     }

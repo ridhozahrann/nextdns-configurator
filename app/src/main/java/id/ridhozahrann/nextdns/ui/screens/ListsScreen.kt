@@ -3,6 +3,7 @@ package id.ridhozahrann.nextdns.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -27,6 +29,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
@@ -62,8 +66,10 @@ import androidx.compose.ui.graphics.Color
 import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
+import id.ridhozahrann.nextdns.core.util.formatClockTime
 import id.ridhozahrann.nextdns.core.util.hasLeadingWildcard
 import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
+import id.ridhozahrann.nextdns.core.util.parseBulkDomains
 import id.ridhozahrann.nextdns.core.util.validateDomain
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.model.DomainListType
@@ -86,10 +92,12 @@ fun ListsScreen(
     onSearchChange: (String) -> Unit,
     onRefresh: () -> Unit,
     onAddDomain: (DomainListType, String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit,
+    onAddDomainsBulk: (DomainListType, String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = onAddDomain,
     onToggleDomain: (DomainListType, String, Boolean) -> Unit,
     onDeleteDomain: (DomainListType, String) -> Unit,
     onApplyDomainPack: (YokoffingDomainPack, Boolean) -> Unit,
     onCopyDomain: (String) -> Unit = {},
+    onSearchInLogs: (String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
 ) {
     val strings = LocalStrings.current
@@ -179,7 +187,7 @@ fun ListsScreen(
                                     onClick = { onSelectListType(type) },
                                     label = {
                                         Text(
-                                            text = "${type.localizedLabel(isEnglish)} ($count)",
+                                            text = "${type.shortLabel(isEnglish)} · $count",
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -197,6 +205,14 @@ fun ListsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
+                        formatClockTime(state.lastLoadedAtMillis)?.let { clockTime ->
+                            Text(
+                                text = String.format(Locale.ROOT, strings.lastUpdatedTimeFormat, clockTime),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                        }
                     }
                 }
 
@@ -356,6 +372,8 @@ fun ListsScreen(
                                     strings = strings,
                                     onToggleActive = { onToggleDomain(activeType, rule.id, it) },
                                     onDelete = { onDeleteDomain(activeType, rule.id) },
+                                    onCopy = { onCopyDomain(rule.id) },
+                                    onSearchInLogs = { onSearchInLogs(rule.id) },
                                 )
                             }
                         }
@@ -376,7 +394,7 @@ fun ListsScreen(
             strings = strings,
             onDismiss = { showAddDialog = false },
             onAdd = { rawDomain, onError, onSuccess ->
-                onAddDomain(activeType, rawDomain, onError, onSuccess)
+                onAddDomainsBulk(activeType, rawDomain, onError, onSuccess)
             },
             onCloseAfterSuccess = { showAddDialog = false },
         )
@@ -392,45 +410,89 @@ private fun DomainRuleRow(
     strings: AppStrings,
     onToggleActive: (Boolean) -> Unit,
     onDelete: () -> Unit,
+    onCopy: () -> Unit,
+    onSearchInLogs: () -> Unit,
 ) {
+    var menuExpanded by remember(rule.id) { mutableStateOf(false) }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable { menuExpanded = true }
             .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = rule.id,
-                style = MaterialTheme.typography.bodyLarge,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val statusDesc = when {
-                !rule.active -> strings.pausedNotDeleted
-                listType == DomainListType.DENYLIST -> strings.activeBlocked
-                else -> strings.activeAllowed
+        Box(modifier = Modifier.weight(1f)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = rule.id,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val statusDesc = when {
+                    !rule.active -> strings.pausedNotDeleted
+                    listType == DomainListType.DENYLIST -> strings.activeBlocked
+                    else -> strings.activeAllowed
+                }
+                Text(
+                    text = statusDesc,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (hasAllowlistConflict) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                    ) {
+                        Text(
+                            text = strings.listConflictBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
             }
-            Text(
-                text = statusDesc,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (hasAllowlistConflict) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
-                ) {
-                    Text(
-                        text = strings.listConflictBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(strings.copy) },
+                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        onCopy()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(strings.searchInLogsAction) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        onSearchInLogs()
+                    },
+                )
+                if (canEdit) {
+                    DropdownMenuItem(
+                        text = { Text(strings.delete, color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onDelete()
+                        },
                     )
                 }
             }
@@ -467,8 +529,14 @@ private fun AddDomainDialog(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
 
-    val safetyHint = remember(rawInput, listType, oppositeActiveDomainsLower) {
-        ProfileHealthAuditor.analyzeDomainInput(rawInput, listType, oppositeActiveDomainsLower)
+    val parsedBulk = remember(rawInput) { parseBulkDomains(rawInput) }
+    val isBulkMode = parsedBulk.size > 1
+    val safetyHint = remember(rawInput, listType, oppositeActiveDomainsLower, isBulkMode) {
+        if (isBulkMode) {
+            null
+        } else {
+            ProfileHealthAuditor.analyzeDomainInput(rawInput, listType, oppositeActiveDomainsLower)
+        }
     }
 
     AlertDialog(
@@ -495,50 +563,79 @@ private fun AddDomainDialog(
                     label = { Text(strings.domainFieldLabel) },
                     placeholder = { Text(strings.domainFieldPlaceholder) },
                     isError = errorMessage != null,
-                    supportingText = errorMessage?.let { msg -> { Text(msg) } },
-                    singleLine = true,
+                    supportingText = errorMessage?.let { msg -> { Text(msg) } } ?: { Text(strings.bulkAddHint) },
+                    singleLine = false,
+                    minLines = 1,
+                    maxLines = 5,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                val normalizedPreview = remember(rawInput) { normalizeDomainInput(rawInput) }
-                val isWildcardInput = remember(rawInput) { hasLeadingWildcard(rawInput) }
-                if (isWildcardInput && normalizedPreview.isNotEmpty()) {
+                if (isBulkMode) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
                             modifier = Modifier.padding(10.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Top,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Info,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = String.format(
-                                    Locale.ROOT,
-                                    strings.wildcardStrippedHintFormat,
-                                    normalizedPreview,
-                                ),
+                                text = String.format(Locale.ROOT, strings.bulkDomainsDetectedFormat, parsedBulk.size),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.Medium,
                             )
                         }
                     }
-                } else if (normalizedPreview.isNotEmpty() &&
-                    rawInput.trim().lowercase(Locale.ROOT) != normalizedPreview
-                ) {
-                    Text(
-                        text = "${strings.normalizedPreviewPrefix} $normalizedPreview",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                } else {
+                    val normalizedPreview = remember(rawInput) { normalizeDomainInput(rawInput) }
+                    val isWildcardInput = remember(rawInput) { hasLeadingWildcard(rawInput) }
+                    if (isWildcardInput && normalizedPreview.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = String.format(
+                                        Locale.ROOT,
+                                        strings.wildcardStrippedHintFormat,
+                                        normalizedPreview,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    } else if (normalizedPreview.isNotEmpty() &&
+                        rawInput.trim().lowercase(Locale.ROOT) != normalizedPreview
+                    ) {
+                        Text(
+                            text = "${strings.normalizedPreviewPrefix} $normalizedPreview",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 if (safetyHint != null) {
                     Surface(
@@ -576,11 +673,22 @@ private fun AddDomainDialog(
             Button(
                 enabled = !isSubmitting,
                 onClick = {
-                    val clientError = validateDomain(
-                        input = rawInput,
-                        isEnglish = isEnglish,
-                        allowBareTld = (listType == DomainListType.DENYLIST),
-                    )
+                    val allowBareTld = (listType == DomainListType.DENYLIST)
+                    val clientError = if (parsedBulk.size > 1) {
+                        parsedBulk.firstNotNullOfOrNull { domain ->
+                            validateDomain(
+                                input = domain,
+                                isEnglish = isEnglish,
+                                allowBareTld = allowBareTld,
+                            )?.let { "$domain: $it" }
+                        }
+                    } else {
+                        validateDomain(
+                            input = rawInput,
+                            isEnglish = isEnglish,
+                            allowBareTld = allowBareTld,
+                        )
+                    }
                     if (clientError != null) {
                         errorMessage = clientError
                     } else {

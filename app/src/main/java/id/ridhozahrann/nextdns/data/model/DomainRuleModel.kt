@@ -9,6 +9,9 @@ enum class DomainListType(val endpointSegment: String, val label: String, val la
     ALLOWLIST("allowlist", "Allowlist (Izinkan)", "Allowlist (Allow)");
 
     fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else label
+
+    fun shortLabel(@Suppress("UNUSED_PARAMETER") isEnglish: Boolean = false): String =
+        if (this == DENYLIST) "Denylist" else "Allowlist"
 }
 
 data class DomainRule(

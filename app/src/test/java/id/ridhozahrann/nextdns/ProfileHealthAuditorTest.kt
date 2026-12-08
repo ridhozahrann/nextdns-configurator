@@ -1,15 +1,19 @@
 package id.ridhozahrann.nextdns
 
 import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
+import id.ridhozahrann.nextdns.core.util.AndroidPrivateDnsStatus
+import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.HealthFixAction
 import id.ridhozahrann.nextdns.data.model.HealthSeverity
+import id.ridhozahrann.nextdns.data.model.NextDnsProfile
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
 import id.ridhozahrann.nextdns.data.model.PrivacyConfig
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.data.model.SettingsConfig
+import id.ridhozahrann.nextdns.data.model.resolveDeviceDnsVerificationState
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -391,5 +395,85 @@ class ProfileHealthAuditorTest {
             assertEquals(100, report.score)
             assertTrue(report.items.none { it.id == "sec_nrd_info" })
         }
+    }
+
+    @Test
+    fun `resolveDeviceDnsVerificationState distinguishes all device verification outcomes`() {
+        val active = NextDnsProfile(id = "abc123", name = "Phone", fingerprint = "fp001122334455")
+        val other = NextDnsProfile(id = "xyz789", name = "Laptop", fingerprint = "fp998877665544")
+
+        assertEquals(
+            DeviceDnsVerificationState.Checking,
+            resolveDeviceDnsVerificationState(active, null, null, isTesting = true, error = null),
+        )
+        assertEquals(
+            DeviceDnsVerificationState.VerifiedActiveProfile,
+            resolveDeviceDnsVerificationState(
+                active,
+                DnsConnectionTestResult(status = "ok", profileId = "fp001122334455"),
+                AndroidPrivateDnsStatus(isSupported = true, isPrivateDnsActive = true, serverHostname = "Phone-abc123.dns.nextdns.io"),
+                isTesting = false,
+                error = null,
+            ),
+        )
+        assertEquals(
+            DeviceDnsVerificationState.ReversedHostname,
+            resolveDeviceDnsVerificationState(
+                active,
+                null,
+                AndroidPrivateDnsStatus(isSupported = true, isPrivateDnsActive = true, serverHostname = "abc123-Phone.dns.nextdns.io"),
+                isTesting = false,
+                error = null,
+            ),
+        )
+        assertEquals(
+            DeviceDnsVerificationState.DifferentProfile("xyz789"),
+            resolveDeviceDnsVerificationState(
+                active,
+                null,
+                AndroidPrivateDnsStatus(isSupported = true, isPrivateDnsActive = true, serverHostname = "xyz789.dns.nextdns.io"),
+                isTesting = false,
+                error = null,
+            ),
+        )
+        assertEquals(
+            DeviceDnsVerificationState.DifferentProfile("Laptop (xyz789)"),
+            resolveDeviceDnsVerificationState(
+                active,
+                DnsConnectionTestResult(status = "ok", profileId = "fp998877665544"),
+                null,
+                isTesting = false,
+                error = null,
+                allProfiles = listOf(active, other),
+            ),
+        )
+        assertEquals(
+            DeviceDnsVerificationState.PrivateDnsOff,
+            resolveDeviceDnsVerificationState(
+                active,
+                null,
+                AndroidPrivateDnsStatus(isSupported = true, isPrivateDnsActive = false, serverHostname = null),
+                isTesting = false,
+                error = null,
+            ),
+        )
+        assertEquals(
+            DeviceDnsVerificationState.NotUsingNextDns,
+            resolveDeviceDnsVerificationState(
+                active,
+                DnsConnectionTestResult(status = "unconfigured"),
+                null,
+                isTesting = false,
+                error = null,
+            ),
+        )
+        assertEquals(
+            DeviceDnsVerificationState.CheckFailed,
+            resolveDeviceDnsVerificationState(active, null, null, isTesting = false, error = "Timeout"),
+        )
+        assertEquals(
+            DeviceDnsVerificationState.Unverified,
+            resolveDeviceDnsVerificationState(active, null, null, isTesting = false, error = null),
+        )
     }
 }

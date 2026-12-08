@@ -51,6 +51,9 @@ interface PreferencesStore {
     var regionalBlocklistCode: String?
         get() = null
         set(_) {}
+    var lastUpdateCheckMillis: Long?
+        get() = null
+        set(_) {}
     fun readProfileSnapshotsJson(profileId: String): String? = null
     fun writeProfileSnapshotsJson(profileId: String, json: String?) {}
 }
@@ -167,6 +170,20 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
             }
         }
 
+    override var lastUpdateCheckMillis: Long?
+        get() = if (prefs.contains("last_update_check_millis")) {
+            prefs.getLong("last_update_check_millis", 0L).takeIf { it > 0L }
+        } else {
+            null
+        }
+        set(value) {
+            if (value == null) {
+                prefs.edit().remove("last_update_check_millis").apply()
+            } else {
+                prefs.edit().putLong("last_update_check_millis", value).apply()
+            }
+        }
+
     override fun readProfileSnapshotsJson(profileId: String): String? =
         prefs.getString("profile_snapshots_$profileId", null)
 
@@ -194,6 +211,7 @@ class InMemoryPreferencesStore(
     override var khanhGuideEtag: String? = null,
     override var khanhGuideSyncedAtMillis: Long? = null,
     override var regionalBlocklistCode: String? = null,
+    override var lastUpdateCheckMillis: Long? = null,
 ) : PreferencesStore {
     private val snapshotsByProfile = mutableMapOf<String, String>()
 

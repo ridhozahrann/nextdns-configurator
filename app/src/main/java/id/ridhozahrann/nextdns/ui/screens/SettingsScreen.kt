@@ -23,9 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Dns
@@ -33,9 +35,11 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Http
+import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
@@ -76,11 +80,13 @@ import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
+import id.ridhozahrann.nextdns.core.util.GitHubAppUpdateChecker
 import id.ridhozahrann.nextdns.core.util.UpdateCheckState
 import id.ridhozahrann.nextdns.core.util.buildDohUrl
 import id.ridhozahrann.nextdns.core.util.buildPrivateDnsHostname
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
+import id.ridhozahrann.nextdns.data.model.DnsRewrite
 import id.ridhozahrann.nextdns.data.model.ProfileFullConfig
 import id.ridhozahrann.nextdns.data.model.RecreationWindow
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
@@ -132,6 +138,8 @@ fun SettingsScreen(
     onApplyRecreationPresets: (Map<String, RecreationWindow>) -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
     onSelectRegionalBlocklistCode: (String?) -> Unit = {},
+    onAddRewrite: (name: String, content: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
+    onDeleteRewrite: (DnsRewrite) -> Unit = {},
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -584,6 +592,19 @@ fun SettingsScreen(
                         subtitle = "$retention · $location",
                         onClick = { activeCategory = ProfileControlCategory.NEXTDNS_SETTINGS },
                     )
+                    GroupDivider()
+
+                    val rewritesSummary = String.format(
+                        Locale.ROOT,
+                        strings.rewritesSummaryFormat,
+                        state.rewrites.size,
+                    )
+                    ProfileControlRow(
+                        icon = Icons.Rounded.SwapHoriz,
+                        title = strings.controlRewrites,
+                        subtitle = rewritesSummary,
+                        onClick = { activeCategory = ProfileControlCategory.REWRITES },
+                    )
                 }
             }
         }
@@ -736,7 +757,7 @@ fun SettingsScreen(
                                 onClick = onCheckForUpdates,
                                 enabled = state.updateCheckState !is UpdateCheckState.Checking,
                             ) {
-                                Text(strings.reload)
+                                Text(strings.checkAction)
                             }
                         }
 
@@ -880,6 +901,61 @@ fun SettingsScreen(
                             }
                         }
                     }
+
+                    GroupDivider()
+
+                    fun openExternalUrl(url: String) {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }
+                    }
+
+                    AboutLinkRow(
+                        icon = Icons.Rounded.Code,
+                        title = strings.aboutRepoTitle,
+                        subtitle = strings.aboutRepoSubtitle,
+                        onClick = { openExternalUrl("https://github.com/ridhozahrann/nextdns-configurator") },
+                    )
+                    GroupDivider()
+                    AboutLinkRow(
+                        icon = Icons.AutoMirrored.Rounded.MenuBook,
+                        title = strings.aboutWikiTitle,
+                        subtitle = strings.aboutWikiSubtitle,
+                        onClick = { openExternalUrl("https://ridhozahrann.github.io/nextdns-configurator/") },
+                    )
+                    GroupDivider()
+                    AboutLinkRow(
+                        icon = Icons.Rounded.History,
+                        title = strings.aboutChangelogTitle,
+                        subtitle = strings.aboutChangelogSubtitle,
+                        onClick = { openExternalUrl(GitHubAppUpdateChecker.DEFAULT_RELEASES_PAGE_URL) },
+                    )
+                    GroupDivider()
+                    AboutLinkRow(
+                        icon = Icons.Rounded.Policy,
+                        title = strings.aboutLicenseTitle,
+                        subtitle = strings.aboutLicenseSubtitle,
+                        onClick = { openExternalUrl("https://github.com/ridhozahrann/nextdns-configurator/blob/main/LICENSE") },
+                    )
+                    GroupDivider()
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = strings.aboutPrivacyNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = strings.aboutAffiliationDisclaimer,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -907,6 +983,9 @@ fun SettingsScreen(
             onUpdateRecreationTimezone = onUpdateRecreationTimezone,
             onApplyRecreationPresets = onApplyRecreationPresets,
             onSelectRegionalBlocklistCode = onSelectRegionalBlocklistCode,
+            onAddRewrite = onAddRewrite,
+            onDeleteRewrite = onDeleteRewrite,
+            onCopyText = onCopyHostname,
             onDismiss = { activeCategory = null },
         )
     }
@@ -944,6 +1023,7 @@ fun SettingsScreen(
                 settings = state.settings,
                 denylist = state.denylist,
                 allowlist = state.allowlist,
+                rewrites = state.rewrites,
             )
         }
         val diffSummary = remember(parsed, currentConfig, selectedSections) {
@@ -1030,6 +1110,9 @@ fun SettingsScreen(
                                 }
                                 if ("allowlist" in parsed.includedSections) {
                                     add("allowlist" to "Allowlist (${parsed.config.allowlist.size})")
+                                }
+                                if ("rewrites" in parsed.includedSections) {
+                                    add("rewrites" to "${strings.controlRewrites} (${parsed.config.rewrites.size})")
                                 }
                             }
                         }
@@ -1128,6 +1211,11 @@ fun SettingsScreen(
                                             if (diffSummary.allowlistAdds + diffSummary.allowlistRemoves + diffSummary.allowlistToggles > 0) {
                                                 add(
                                                     "Allowlist: +${diffSummary.allowlistAdds} / -${diffSummary.allowlistRemoves} / ~${diffSummary.allowlistToggles}",
+                                                )
+                                            }
+                                            if (diffSummary.rewriteAdds + diffSummary.rewriteRemoves > 0) {
+                                                add(
+                                                    "${strings.controlRewrites}: +${diffSummary.rewriteAdds} / -${diffSummary.rewriteRemoves}",
                                                 )
                                             }
                                         }
@@ -1319,6 +1407,47 @@ private fun ProfileControlRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
                 alpha = if (enabled) 1f else 0.5f,
             ),
+        )
+    }
+}
+
+@Composable
+private fun AboutLinkRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
         )
     }
 }

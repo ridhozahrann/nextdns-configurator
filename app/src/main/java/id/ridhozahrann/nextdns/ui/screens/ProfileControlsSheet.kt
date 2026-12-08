@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -65,7 +66,9 @@ import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
 import id.ridhozahrann.nextdns.core.util.validateDomain
+import id.ridhozahrann.nextdns.core.util.validateRewriteTarget
 import id.ridhozahrann.nextdns.data.guide.RegionalBlocklistRegistry
+import id.ridhozahrann.nextdns.data.model.DnsRewrite
 import id.ridhozahrann.nextdns.data.model.FeatureMetadata
 import id.ridhozahrann.nextdns.data.model.RecreationWindow
 import id.ridhozahrann.nextdns.ui.components.BetaBadge
@@ -90,6 +93,7 @@ enum class ProfileControlCategory {
     PRIVACY,
     PARENTAL,
     NEXTDNS_SETTINGS,
+    REWRITES,
 }
 
 private data class PendingConfirm(
@@ -158,6 +162,9 @@ fun ProfileControlsSheet(
     onUpdateRecreationTimezone: (String) -> Unit = {},
     onApplyRecreationPresets: (Map<String, RecreationWindow>) -> Unit = {},
     onSelectRegionalBlocklistCode: (String?) -> Unit = {},
+    onAddRewrite: (name: String, content: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
+    onDeleteRewrite: (DnsRewrite) -> Unit = {},
+    onCopyText: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
@@ -199,6 +206,7 @@ fun ProfileControlsSheet(
         ProfileControlCategory.PRIVACY -> strings.controlPrivacy
         ProfileControlCategory.PARENTAL -> strings.controlParental
         ProfileControlCategory.NEXTDNS_SETTINGS -> strings.controlNextDnsSettings
+        ProfileControlCategory.REWRITES -> strings.controlRewrites
     }
 
     fun requestFeatureToggle(
@@ -243,7 +251,7 @@ fun ProfileControlsSheet(
                         IconButton(onClick = onDismiss) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = strings.close,
+                                contentDescription = strings.navigateBack,
                             )
                         }
                     },
@@ -1015,7 +1023,7 @@ fun ProfileControlsSheet(
                     val unknown = state.settings.unknownBooleanKeys(
                         state.catalog.knownKeysForSection("settings"),
                     ).associateWith { state.settings.valueFor(it) }
-                    if (unknown.isNotEmpty()) {
+                        if (unknown.isNotEmpty()) {
                         item {
                             DynamicFallbackSection(
                                 title = strings.experimentalSectionTitle,
@@ -1026,6 +1034,155 @@ fun ProfileControlsSheet(
                                 },
                                 enabled = canEdit,
                             )
+                        }
+                    }
+                }
+
+                ProfileControlCategory.REWRITES -> {
+                    item {
+                        var domainInput by remember { mutableStateOf("") }
+                        var targetInput by remember { mutableStateOf("") }
+                        var rewriteError by remember { mutableStateOf<String?>(null) }
+
+                        SectionHeader(
+                            title = strings.controlRewrites,
+                            subtitle = strings.rewritesSubtitle,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        if (canEdit) {
+                            TonalGroup {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(
+                                        text = strings.addRewriteTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    OutlinedTextField(
+                                        value = domainInput,
+                                        onValueChange = {
+                                            domainInput = it
+                                            rewriteError = null
+                                        },
+                                        label = { Text(strings.rewriteDomainLabel) },
+                                        placeholder = { Text(strings.rewriteDomainPlaceholder) },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    OutlinedTextField(
+                                        value = targetInput,
+                                        onValueChange = {
+                                            targetInput = it
+                                            rewriteError = null
+                                        },
+                                        label = { Text(strings.rewriteTargetLabel) },
+                                        placeholder = { Text(strings.rewriteTargetPlaceholder) },
+                                        singleLine = true,
+                                        isError = rewriteError != null,
+                                        supportingText = rewriteError?.let { msg -> { Text(msg) } },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    Button(
+                                        onClick = {
+                                            val domErr = validateDomain(domainInput, isEnglish = isEnglish, allowBareTld = false)
+                                            val tgtErr = validateRewriteTarget(targetInput, isEnglish = isEnglish)
+                                            if (domErr != null) {
+                                                rewriteError = domErr
+                                            } else if (tgtErr != null) {
+                                                rewriteError = tgtErr
+                                            } else {
+                                                onAddRewrite(
+                                                    domainInput,
+                                                    targetInput,
+                                                    { err -> rewriteError = err },
+                                                    {
+                                                        domainInput = ""
+                                                        targetInput = ""
+                                                        rewriteError = null
+                                                    },
+                                                )
+                                            }
+                                        },
+                                        enabled = domainInput.isNotBlank() && targetInput.isNotBlank(),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(modifier = Modifier.size(6.dp))
+                                        Text(strings.addAction)
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
+                        }
+
+                        if (state.rewrites.isEmpty()) {
+                            TonalGroup {
+                                Text(
+                                    text = strings.emptyRewritesHint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        } else {
+                            TonalGroup {
+                                state.rewrites.forEachIndexed { idx, rw ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onCopyText(rw.name) }
+                                            .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = rw.name,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "→ ${rw.content}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontFamily = FontFamily.Monospace,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (canEdit) {
+                                            IconButton(onClick = { onDeleteRewrite(rw) }) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = strings.deleteRewriteDesc,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (idx < state.rewrites.lastIndex) {
+                                        GroupDivider()
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -3,6 +3,7 @@ package id.ridhozahrann.nextdns
 import id.ridhozahrann.nextdns.core.backup.ProfileBackupManager
 import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotRecord
 import id.ridhozahrann.nextdns.core.errors.NextDnsException
+import id.ridhozahrann.nextdns.data.model.DnsRewrite
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
 import id.ridhozahrann.nextdns.data.model.PrivacyConfig
@@ -12,6 +13,7 @@ import id.ridhozahrann.nextdns.data.model.RecreationWindow
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.data.model.SettingsConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -233,5 +235,33 @@ class ProfileBackupManagerTest {
                 revertMissingWhenTargetEmpty = true,
             ),
         )
+    }
+
+    @Test
+    fun `export, parse, and diff support rewrites and remain backward compatible when rewrites are absent`() {
+        val withRewrites = ProfileFullConfig(
+            security = SecurityConfig.EMPTY,
+            privacy = PrivacyConfig.EMPTY,
+            parentalControl = ParentalControlConfig.EMPTY,
+            settings = SettingsConfig.EMPTY,
+            denylist = emptyList(),
+            allowlist = emptyList(),
+            rewrites = listOf(DnsRewrite(id = "rw1", name = "nas.local", content = "192.168.1.10")),
+        )
+        val exported = ProfileBackupManager.exportToJson("Home", "abc123", withRewrites)
+        val parsed = ProfileBackupManager.parseBackupJson(exported).getOrThrow()
+        assertTrue("rewrites" in parsed.includedSections)
+        assertEquals(1, parsed.config.rewrites.size)
+        assertEquals("nas.local", parsed.config.rewrites[0].name)
+
+        val currentWithoutRewrites = withRewrites.copy(rewrites = emptyList())
+        val diff = ProfileBackupManager.computeDiffSummary(currentWithoutRewrites, parsed.config, parsed.includedSections)
+        assertEquals(1, diff.rewriteAdds)
+        assertEquals(0, diff.rewriteRemoves)
+
+        val legacyJson = """{"version":1,"denylist":[{"id":"ads.example.com","active":true}]}"""
+        val legacyParsed = ProfileBackupManager.parseBackupJson(legacyJson).getOrThrow()
+        assertFalse("rewrites" in legacyParsed.includedSections)
+        assertTrue(legacyParsed.config.rewrites.isEmpty())
     }
 }

@@ -25,6 +25,7 @@ import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DetailedAnalytics
 import id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
+import id.ridhozahrann.nextdns.data.model.DnsRewrite
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
@@ -1804,6 +1805,267 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `addDomainsBulk adds multiple domains, skips active duplicates, and validates invalid entries`() = runTest {
+        val repo = FakeRepository().apply {
+            initialDenylist = listOf(DomainRule("existing.com", active = true))
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        var validationErr: String? = null
+        var succeeded = false
+        vm.addDomainsBulk(
+            type = DomainListType.DENYLIST,
+            rawInput = "existing.com\n*.ads.one.com\ntracker.two.com",
+            onValidationError = { validationErr = it },
+            onSuccess = { succeeded = true },
+        )
+        advanceUntilIdle()
+
+        assertNull(validationErr)
+        assertTrue(succeeded)
+        assertEquals(
+            listOf(
+                DomainListType.DENYLIST to "ads.one.com",
+                DomainListType.DENYLIST to "tracker.two.com",
+            ),
+            repo.addedDomains,
+        )
+        assertEquals(3, vm.uiState.value.denylist.size)
+
+        var badErr: String? = null
+        vm.addDomainsBulk(
+            type = DomainListType.DENYLIST,
+            rawInput = "valid.com\nexample.123",
+            onValidationError = { badErr = it },
+        )
+        assertTrue(badErr?.contains("example.123") == true)
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `addRewrite and deleteRewrite support optimistic removal, undo, and error rollback`() = runTest {
+        val repo = FakeRepository().apply {
+            initialRewrites = listOf(DnsRewrite(id = "rw0", name = "old.local", content = "192.168.1.2"))
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(appLanguage = AppLanguage.EN),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        val events = mutableListOf<UiEvent>()
+        val collectJob = launch { vm.events.collect { events += it } }
+        advanceUntilIdle()
+
+        assertEquals(1, vm.uiState.value.rewrites.size)
+
+        var addedOk = false
+        vm.addRewrite("nas.local", "192.168.1.10", onSuccess = { addedOk = true })
+        advanceUntilIdle()
+        assertTrue(addedOk)
+        assertEquals(2, vm.uiState.value.rewrites.size)
+        assertEquals("nas.local", vm.uiState.value.rewrites.first().name)
+
+        // Delete with undo
+        val target = vm.uiState.value.rewrites.first()
+        vm.deleteRewrite(target)
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.rewrites.size)
+        val undoEvent = events.last() as UiEvent.ShowSnackbar
+        assertEquals("Undo", undoEvent.actionLabel)
+        undoEvent.onAction?.invoke()
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.rewrites.size)
+
+        // Delete failure restores rewrite
+        repo.failNextRewriteDelete = true
+        vm.deleteRewrite(vm.uiState.value.rewrites.first())
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.rewrites.size)
+
+        collectJob.cancel()
+        vm.dispose()
+    }
+
+    @Test
+    fun `silent auto update check runs only when stale and ignores failures quietly`() = runTest {
+        val sampleRelease = AppReleaseInfo(
+            tagName = "v1.9.0",
+            versionName = "1.9.0",
+            releaseName = "1.9.0",
+            htmlUrl = "https://github.com/ridhozahrann/nextdns-configurator/releases/tag/v1.9.0",
+            apkDownloadUrl = null,
+            apkName = null,
+            expectedSha256 = null,
+            notesPreview = null,
+            publishedAt = null,
+        )
+        var checkCalls = 0
+        var nextResult: UpdateCheckResult = UpdateCheckResult.Failed("Err", "Err")
+        val checker = object : AppUpdateChecker {
+            override suspend fun checkLatestRelease(currentVersion: String): UpdateCheckResult {
+                checkCalls++
+                return nextResult
+            }
+        }
+        val prefs = InMemoryPreferencesStore(lastUpdateCheckMillis = System.currentTimeMillis())
+        val vmFresh = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            updateChecker = checker,
+            enableAutoUpdateCheck = true,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertEquals(0, checkCalls)
+        vmFresh.dispose()
+
+        // Stale timestamp triggers silent check; failure stays Idle
+        prefs.lastUpdateCheckMillis = 1L
+        val vmStaleFail = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            updateChecker = checker,
+            enableAutoUpdateCheck = true,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertEquals(1, checkCalls)
+        assertEquals(UpdateCheckState.Idle, vmStaleFail.uiState.value.updateCheckState)
+        vmStaleFail.dispose()
+
+        // Stale timestamp with UpdateAvailable surfaces UpdateAvailable state
+        prefs.lastUpdateCheckMillis = 1L
+        nextResult = UpdateCheckResult.UpdateAvailable(sampleRelease)
+        val vmStaleUpdate = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            updateChecker = checker,
+            enableAutoUpdateCheck = true,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertEquals(2, checkCalls)
+        assertEquals(UpdateCheckState.UpdateAvailable(sampleRelease), vmStaleUpdate.uiState.value.updateCheckState)
+        vmStaleUpdate.dispose()
+    }
+
+    @Test
+    fun `refresh failure after initial load preserves stale data and timestamp while exposing configError`() = runTest {
+        var now = 1_700_000_000_000L
+        val repo = FakeRepository()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+            clockMillis = { now },
+        )
+
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasLoadedProfileData)
+        assertEquals(now, vm.uiState.value.lastLoadedAtMillis)
+        assertNull(vm.uiState.value.configError)
+
+        now += 120_000L
+        repo.failGetSecurity = true
+        vm.refreshProfileData()
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.hasLoadedProfileData)
+        assertEquals(1_700_000_000_000L, vm.uiState.value.lastLoadedAtMillis)
+        assertTrue(!vm.uiState.value.configError.isNullOrBlank())
+        assertTrue(vm.uiState.value.security.valueFor("threatIntelligenceFeeds"))
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `partial logs or analytics failure sets partialLoadWarning while keeping profile loaded`() = runTest {
+        val repo = FakeRepository().apply { failAnalytics = true }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasLoadedProfileData)
+        assertNull(vm.uiState.value.configError)
+        assertTrue(!vm.uiState.value.partialLoadWarning.isNullOrBlank())
+
+        repo.failAnalytics = false
+        vm.refreshProfileData()
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.partialLoadWarning)
+        vm.dispose()
+    }
+
+    @Test
+    fun `checkDnsConnectionIfStale skips recent checks and re-runs once stale`() = runTest {
+        var now = 1_700_000_000_000L
+        val repo = FakeRepository().apply {
+            dnsConnectionResult = DnsConnectionTestResult(status = "ok", profileId = "prof1")
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+            clockMillis = { now },
+        )
+
+        advanceUntilIdle()
+        assertEquals(0, repo.dnsConnectionTestCalls)
+
+        vm.checkDnsConnectionIfStale()
+        advanceUntilIdle()
+        assertEquals(1, repo.dnsConnectionTestCalls)
+        assertEquals(now, vm.uiState.value.dnsConnectionCheckedAtMillis)
+
+        now += 2L * 60L * 1000L
+        vm.checkDnsConnectionIfStale()
+        advanceUntilIdle()
+        assertEquals(1, repo.dnsConnectionTestCalls)
+
+        now += 4L * 60L * 1000L
+        vm.checkDnsConnectionIfStale()
+        advanceUntilIdle()
+        assertEquals(2, repo.dnsConnectionTestCalls)
+        assertEquals(now, vm.uiState.value.dnsConnectionCheckedAtMillis)
+
+        vm.dispose()
+    }
+
     private open class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var initialPrivacy = PrivacyConfig.EMPTY
@@ -1811,6 +2073,8 @@ class MainViewModelTest {
         var initialSettings = SettingsConfig.EMPTY
         var initialDenylist = emptyList<DomainRule>()
         var initialAllowlist = emptyList<DomainRule>()
+        var initialRewrites = emptyList<DnsRewrite>()
+        var failNextRewriteDelete = false
         var dnsConnectionResult = id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult(status = "unconfigured")
         var logsEntries = emptyList<DnsLogEntry>()
         var analyticsSummary = AnalyticsStatusSummary.EMPTY
@@ -1834,7 +2098,9 @@ class MainViewModelTest {
         val securityDelayByProfile = mutableMapOf<String, Long>()
         var tldDelayMs = 0L
         var failNextSecurityPatch = false
+        var failGetSecurity = false
         var failingBlocklistId: String? = null
+        var dnsConnectionTestCalls = 0
 
         override suspend fun getProfiles(apiKey: String) = profiles
 
@@ -1855,6 +2121,9 @@ class MainViewModelTest {
         }
 
         override suspend fun getSecurity(apiKey: String, profileId: String): SecurityConfig {
+            if (failGetSecurity) {
+                throw NextDnsException(statusCode = 503, userMessage = "Server error")
+            }
             val delayMs = securityDelayByProfile[profileId] ?: 0L
             if (delayMs > 0) delay(delayMs)
             return if (profileId == "prof2") {
@@ -1916,6 +2185,19 @@ class MainViewModelTest {
         }
         override suspend fun deleteDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) {
             deletedDomains.add(type to domain)
+        }
+        override suspend fun getRewrites(apiKey: String, profileId: String): List<DnsRewrite> = initialRewrites
+        override suspend fun addRewrite(apiKey: String, profileId: String, name: String, content: String): DnsRewrite {
+            val created = DnsRewrite(id = "rw_${initialRewrites.size + 1}", name = name, content = content)
+            initialRewrites = listOf(created) + initialRewrites
+            return created
+        }
+        override suspend fun deleteRewrite(apiKey: String, profileId: String, rewriteId: String) {
+            if (failNextRewriteDelete) {
+                failNextRewriteDelete = false
+                throw NextDnsException(statusCode = 500, userMessage = "Server error")
+            }
+            initialRewrites = initialRewrites.filterNot { it.id == rewriteId }
         }
         override suspend fun getSettings(apiKey: String, profileId: String) = initialSettings
         override suspend fun patchSettingsKey(apiKey: String, profileId: String, key: String, value: Boolean) {
@@ -1981,6 +2263,9 @@ class MainViewModelTest {
             return id.ridhozahrann.nextdns.data.model.DetailedAnalytics(range = range)
         }
 
-        override suspend fun testDnsConnection() = dnsConnectionResult
+        override suspend fun testDnsConnection(): DnsConnectionTestResult {
+            dnsConnectionTestCalls++
+            return dnsConnectionResult
+        }
     }
 }

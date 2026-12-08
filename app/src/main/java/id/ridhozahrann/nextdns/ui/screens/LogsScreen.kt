@@ -2,7 +2,9 @@ package id.ridhozahrann.nextdns.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
@@ -54,6 +58,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,12 +76,18 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
+import id.ridhozahrann.nextdns.core.util.formatClockTime
 import id.ridhozahrann.nextdns.core.util.formatCompactCount
 import id.ridhozahrann.nextdns.core.util.formatLogTimestamp
 import id.ridhozahrann.nextdns.data.model.AnalyticsMetricItem
@@ -127,6 +138,7 @@ fun LogsScreen(
     val semantic = NextDnsThemeTokens.semantic
     val canEdit = state.activeProfile?.canEditSettings != false
     var liveMode by rememberSaveable { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val activeAllowDomains = remember(state.allowlist) {
         state.allowlist.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
@@ -152,10 +164,14 @@ fun LogsScreen(
         }
     }
 
-    LaunchedEffect(liveMode, state.activeProfile?.id) {
-        while (liveMode) {
-            delay(5_000L)
-            onSilentRefresh()
+    LaunchedEffect(liveMode, state.activeProfile?.id, lifecycleOwner) {
+        if (liveMode) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(5_000L)
+                    onSilentRefresh()
+                }
+            }
         }
     }
 
@@ -205,25 +221,32 @@ fun LogsScreen(
             }
 
             item(key = "logs_status_chips") {
-                FlowRow(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    LogStatusFilter.entries.forEach { filter ->
-                        FilterChip(
-                            selected = state.logStatusFilter == filter,
-                            onClick = { onSelectStatus(filter) },
-                            label = {
-                                Text(
-                                    text = filter.localizedLabel(isEnglish),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                        )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LogStatusFilter.entries.forEach { filter ->
+                            FilterChip(
+                                selected = state.logStatusFilter == filter,
+                                onClick = { onSelectStatus(filter) },
+                                label = {
+                                    Text(
+                                        text = filter.localizedLabel(isEnglish),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                        }
                     }
                     FilterChip(
                         selected = liveMode,
@@ -364,6 +387,7 @@ fun LogsScreen(
                     Box(modifier = Modifier.padding(bottom = 14.dp)) {
                         AnalyticsSummaryGroup(
                             analytics = state.analytics,
+                            lastLoadedAtMillis = state.lastLoadedAtMillis,
                             isExpanded = state.isDetailedAnalyticsExpanded,
                             range = state.analyticsRange,
                             detailed = state.detailedAnalytics,
@@ -372,12 +396,19 @@ fun LogsScreen(
                             detailedError = state.detailedAnalyticsError,
                             activeDeviceId = state.logDeviceFilterId,
                             activeReasonId = state.logReasonFilter?.id,
+                            activeAllowDomains = activeAllowDomains,
+                            canEdit = canEdit,
                             strings = strings,
                             onToggleExpanded = onToggleDetailedAnalytics,
                             onSelectRange = onSelectAnalyticsRange,
                             onSelectReason = onSelectReasonFilter,
                             onSelectDevice = onSelectDeviceFilter,
                             onRetryDetailed = onRetryDetailedAnalytics,
+                            onSearchDomain = onSearchChange,
+                            onAllowTopDomain = { domain ->
+                                onQuickAddDomain(DomainListType.ALLOWLIST, domain)
+                            },
+                            onCopyTopDomain = onCopyDomain,
                         )
                     }
                 }
@@ -595,6 +626,7 @@ fun LogsScreen(
 @Composable
 private fun AnalyticsSummaryGroup(
     analytics: AnalyticsStatusSummary,
+    lastLoadedAtMillis: Long?,
     isExpanded: Boolean,
     range: AnalyticsRange,
     detailed: DetailedAnalytics,
@@ -603,12 +635,17 @@ private fun AnalyticsSummaryGroup(
     detailedError: String?,
     activeDeviceId: String?,
     activeReasonId: String?,
+    activeAllowDomains: Set<String>,
+    canEdit: Boolean,
     strings: AppStrings,
     onToggleExpanded: () -> Unit,
     onSelectRange: (AnalyticsRange) -> Unit,
     onSelectReason: (LogReason) -> Unit,
     onSelectDevice: (deviceId: String?, deviceLabel: String?) -> Unit,
     onRetryDetailed: () -> Unit,
+    onSearchDomain: (String) -> Unit,
+    onAllowTopDomain: (String) -> Unit,
+    onCopyTopDomain: (String) -> Unit,
 ) {
     val isEnglish = strings.isEnglish
     val fmt = remember(isEnglish) {
@@ -628,6 +665,9 @@ private fun AnalyticsSummaryGroup(
         ) {
             SectionHeader(
                 title = strings.querySummaryTitle,
+                subtitle = formatClockTime(lastLoadedAtMillis)?.let {
+                    String.format(Locale.ROOT, strings.lastUpdatedTimeFormat, it)
+                },
                 modifier = Modifier.weight(1f),
             )
             TextButton(
@@ -648,26 +688,53 @@ private fun AnalyticsSummaryGroup(
         }
 
         TonalGroup {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                MetricCol(
-                    label = strings.totalQueriesLabel,
-                    value = fmt.format(displaySummary.totalQueries),
-                )
-                MetricCol(
-                    label = strings.blockedCountLabel,
-                    value = "${fmt.format(displaySummary.blockedQueries)} (${displaySummary.blockedPercent}%)",
-                    valueColor = MaterialTheme.colorScheme.error,
-                )
-                MetricCol(
-                    label = strings.allowedNormalLabel,
-                    value = fmt.format(displaySummary.allowedQueries + displaySummary.defaultQueries),
-                    valueColor = NextDnsThemeTokens.semantic.success,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MetricCol(
+                        label = strings.totalQueriesLabel,
+                        value = fmt.format(displaySummary.totalQueries),
+                        modifier = Modifier.weight(1f),
+                    )
+                    MetricCol(
+                        label = strings.blockedCountLabel,
+                        value = "${fmt.format(displaySummary.blockedQueries)} (${displaySummary.blockedPercent}%)",
+                        valueColor = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1.25f),
+                    )
+                    MetricCol(
+                        label = strings.allowedNormalLabel,
+                        value = fmt.format(displaySummary.allowedQueries + displaySummary.defaultQueries),
+                        valueColor = NextDnsThemeTokens.semantic.success,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                if (displaySummary.totalQueries > 0L) {
+                    val blockedFraction = (displaySummary.blockedQueries.toFloat() / displaySummary.totalQueries.toFloat())
+                        .coerceIn(0.02f, 1f)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(NextDnsThemeTokens.semantic.success.copy(alpha = 0.45f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(blockedFraction)
+                                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.85f)),
+                        )
+                    }
+                }
             }
 
             if (displaySummary.topBlockedDomains.isNotEmpty()) {
@@ -684,24 +751,65 @@ private fun AnalyticsSummaryGroup(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     displaySummary.topBlockedDomains.take(3).forEach { top ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = top.domain,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "${fmt.format(top.queries)}×",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        var topMenuExpanded by remember(top.domain) { mutableStateOf(false) }
+                        val isAlreadyAllowed = top.domain.lowercase(Locale.ROOT) in activeAllowDomains
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { topMenuExpanded = true }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = top.domain,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "${fmt.format(top.queries)}×",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = topMenuExpanded,
+                                onDismissRequest = { topMenuExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(strings.searchInLogsAction) },
+                                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                    onClick = {
+                                        topMenuExpanded = false
+                                        onSearchDomain(top.domain)
+                                    },
+                                )
+                                if (canEdit && !isAlreadyAllowed) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.allowInAllowlist) },
+                                        leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
+                                        onClick = {
+                                            topMenuExpanded = false
+                                            onAllowTopDomain(top.domain)
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(strings.copy) },
+                                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                                    onClick = {
+                                        topMenuExpanded = false
+                                        onCopyTopDomain(top.domain)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -1007,8 +1115,22 @@ private fun AnalyticsTimelineChart(
     val blockedColor = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
     val allowedColor = NextDnsThemeTokens.semantic.success.copy(alpha = 0.85f)
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
+    val strings = LocalStrings.current
+    val totalQueries = remember(series) { series.sumOf { it.total } }
+    val blockedQueries = remember(series) { series.sumOf { it.blockedCount } }
+    val chartDesc = String.format(
+        Locale.ROOT,
+        strings.chartActivityA11yFormat,
+        series.size,
+        totalQueries,
+        blockedQueries,
+    )
 
-    Canvas(modifier = modifier) {
+    Canvas(
+        modifier = modifier.semantics {
+            contentDescription = chartDesc
+        },
+    ) {
         if (series.isEmpty()) return@Canvas
         val maxTotal = series.maxOfOrNull { it.total }?.coerceAtLeast(1L) ?: 1L
         val count = series.size
@@ -1251,13 +1373,19 @@ private fun TopDomainsByReasonGroup(
 private fun MetricCol(
     label: String,
     value: String,
+    modifier: Modifier = Modifier,
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = value,
@@ -1265,6 +1393,8 @@ private fun MetricCol(
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.SemiBold,
             color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -1337,14 +1467,14 @@ private fun LogEntryRow(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     text = entry.domain,
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 val metaParts = listOfNotNull(
@@ -1359,10 +1489,11 @@ private fun LogEntryRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (reasonDetails.isNotEmpty()) {
+                val showInlineAllow = canEdit && entry.isBlocked && !isAlreadyAllowed
+                if (reasonDetails.isNotEmpty() || showInlineAllow) {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         reasonDetails.forEach { reason ->
                             Surface(
@@ -1373,6 +1504,7 @@ private fun LogEntryRow(
                                     MaterialTheme.colorScheme.surfaceContainerHigh
                                 },
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable { onSelectReason(reason) },
                             ) {
@@ -1386,26 +1518,43 @@ private fun LogEntryRow(
                                     },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 )
                             }
                         }
+                        if (showInlineAllow) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onQuickAllow()
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircleOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Text(
+                                        text = strings.allow,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
+                            }
+                        }
                     }
-                }
-            }
-
-            if (canEdit && entry.isBlocked && !isAlreadyAllowed) {
-                FilledTonalButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onQuickAllow()
-                    },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = strings.allow,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
                 }
             }
 

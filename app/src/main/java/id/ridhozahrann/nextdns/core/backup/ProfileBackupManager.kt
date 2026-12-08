@@ -1,5 +1,6 @@
 package id.ridhozahrann.nextdns.core.backup
 
+import id.ridhozahrann.nextdns.data.model.DnsRewrite
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
 import id.ridhozahrann.nextdns.data.model.PrivacyConfig
@@ -70,13 +71,16 @@ data class ProfileConfigDiffSummary(
     val allowlistAdds: Int = 0,
     val allowlistRemoves: Int = 0,
     val allowlistToggles: Int = 0,
+    val rewriteAdds: Int = 0,
+    val rewriteRemoves: Int = 0,
 ) {
     val totalChanges: Int
         get() = securityToggleChanges + tldAdds + tldRemoves +
             privacyToggleChanges + blocklistAdds + blocklistRemoves + nativeAdds + nativeRemoves +
             parentalChanges + settingsChanges +
             denylistAdds + denylistRemoves + denylistToggles +
-            allowlistAdds + allowlistRemoves + allowlistToggles
+            allowlistAdds + allowlistRemoves + allowlistToggles +
+            rewriteAdds + rewriteRemoves
 }
 
 /**
@@ -118,6 +122,9 @@ object ProfileBackupManager {
             put("settings", buildSettingsJson(config.settings))
             put("denylist", buildDomainArray(config.denylist))
             put("allowlist", buildDomainArray(config.allowlist))
+            if (config.rewrites.isNotEmpty()) {
+                put("rewrites", buildRewritesArray(config.rewrites))
+            }
         }
         return prettyJson.encodeToString(JsonObject.serializer(), root)
     }
@@ -140,6 +147,7 @@ object ProfileBackupManager {
             "settings",
             "denylist",
             "allowlist",
+            "rewrites",
         )
         val included = obj.keys.filterTo(linkedSetOf()) { it in sectionKeys }
         require(included.isNotEmpty()) { "No NextDNS configuration sections found in JSON." }
@@ -211,6 +219,7 @@ object ProfileBackupManager {
         val hasSet = "settings" in includedSections
         val hasDeny = "denylist" in includedSections
         val hasAllow = "allowlist" in includedSections
+        val hasRewrites = "rewrites" in includedSections
 
         val secToggleChanges = if (hasSec) {
             computeToggleDiff(
@@ -259,6 +268,12 @@ object ProfileBackupManager {
         val targetDenyByLower = target.denylist.associateBy { it.id.lowercase(Locale.ROOT) }
         val prevAllowByLower = current.allowlist.associateBy { it.id.lowercase(Locale.ROOT) }
         val targetAllowByLower = target.allowlist.associateBy { it.id.lowercase(Locale.ROOT) }
+        val prevRewriteKeys = current.rewrites.map {
+            it.name.lowercase(Locale.ROOT) to it.content.lowercase(Locale.ROOT)
+        }.toSet()
+        val targetRewriteKeys = target.rewrites.map {
+            it.name.lowercase(Locale.ROOT) to it.content.lowercase(Locale.ROOT)
+        }.toSet()
 
         return ProfileConfigDiffSummary(
             securityToggleChanges = secToggleChanges,
@@ -287,6 +302,8 @@ object ProfileBackupManager {
                     p != null && p.active != t.active
                 }
             } else 0,
+            rewriteAdds = if (hasRewrites) (targetRewriteKeys - prevRewriteKeys).size else 0,
+            rewriteRemoves = if (hasRewrites) (prevRewriteKeys - targetRewriteKeys).size else 0,
         )
     }
 
@@ -438,6 +455,17 @@ object ProfileBackupManager {
                 buildJsonObject {
                     put("id", rule.id)
                     put("active", rule.active)
+                },
+            )
+        }
+    }
+
+    private fun buildRewritesArray(rewrites: List<DnsRewrite>): JsonArray = buildJsonArray {
+        rewrites.forEach { rw ->
+            add(
+                buildJsonObject {
+                    put("name", rw.name)
+                    put("content", rw.content)
                 },
             )
         }

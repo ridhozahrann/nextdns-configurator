@@ -438,6 +438,53 @@ interface AppStrings {
     val regionalSectionTitle: String
     val regionalSectionSubtitle: String
     val regionalOtherActiveHeader: String
+    // UI polish, Bulk Add, Troubleshooter, DNS Rewrites & Auto-Update badge
+    val checkAction: String
+    val changesCountFormat: String // %d
+    val blockRateLabel: String
+    val searchInLogsAction: String
+    val bulkAddHint: String
+    val bulkDomainsDetectedFormat: String // %d
+    val troubleshooterSearchPlaceholder: String
+    val troubleshooterAllDevices: String
+    val tapToExpandOrCopyHint: String
+    val controlRewrites: String
+    val rewritesSummaryFormat: String // %d
+    val rewritesSubtitle: String
+    val addRewriteTitle: String
+    val rewriteDomainLabel: String
+    val rewriteDomainPlaceholder: String
+    val rewriteTargetLabel: String
+    val rewriteTargetPlaceholder: String
+    val emptyRewritesHint: String
+    val deleteRewriteDesc: String
+    val updateBadgeDesc: String
+    // Sprint 1: Trust & clarity
+    val navigateBack: String
+    val thisDeviceLabel: String
+    val deviceStatusVerified: String
+    val deviceStatusChecking: String
+    val deviceStatusDifferentProfile: String
+    val deviceStatusReversedHostname: String
+    val deviceStatusPrivateDnsOff: String
+    val deviceStatusNotUsingNextDns: String
+    val deviceStatusCheckFailed: String
+    val deviceStatusUnverified: String
+    val checkedTimePrefix: String
+    val lastUpdatedTimeFormat: String // %s = clock time
+    val staleRefreshBannerPrefix: String
+    val showingDataFromFormat: String // %s = clock time
+    val chartActivityA11yFormat: String // %d buckets, %d total, %d blocked
+    val aboutRepoTitle: String
+    val aboutRepoSubtitle: String
+    val aboutWikiTitle: String
+    val aboutWikiSubtitle: String
+    val aboutChangelogTitle: String
+    val aboutChangelogSubtitle: String
+    val aboutLicenseTitle: String
+    val aboutLicenseSubtitle: String
+    val aboutPrivacyNote: String
+    val aboutAffiliationDisclaimer: String
 
     companion object {
         val En: AppStrings = object : AppStrings {
@@ -485,18 +532,18 @@ interface AppStrings {
             override val selectProfileSubtitle = "Changes apply directly to the selected cloud profile."
             override val openPhoneDnsSettings = "Open Android Network Settings"
             override val copiedPrefix = "Copied"
-            override val statusProtected = "Protected"
+            override val statusProtected = "Matches preset"
             override val statusCustom = "Custom setup"
             override val queriesLabel = "Queries"
             override val blockedLabel = "Blocked"
-            override val dailyAppsSafe = "WhatsApp, notifications & banking: unobstructed"
+            override val dailyAppsSafe = "No rules known to break common daily apps"
             override val dailyAppsCheckWarningPrefix = "May affect apps"
             override val protectionLevelHeader = "Protection level"
             override val protectionLevelSubtitle = "Referenced from yokoffing/NextDNS-Config"
             override val applyPresetPrefix = "Apply"
             override val profileAlreadyMatches = "Profile matches this preset"
             override val applyingPreset = "Applying preset..."
-            override val reviewGuideDetails = "Review individual settings & packs"
+            override val reviewGuideDetails = "Review settings & packs"
             override val guideSyncedCaptionPrefix = "Yokoffing Guide"
             override val troubleshooterTitle = "Something not loading?"
             override val troubleshooterSubtitle = "Inspect recently blocked domains and allow them in one tap."
@@ -671,8 +718,8 @@ interface AppStrings {
             override val blocklistSampleDomainsLabel = "Example blocked domains"
             override val blocklistOpenSource = "View full upstream list"
             override val blocklistTapToInspectHint = "Tap any blocklist to inspect coverage, consequences & sample domains"
-            override val healthCheckEntryTitle = "Health check"
-            override val healthCheckSheetTitle = "Configuration health check"
+            override val healthCheckEntryTitle = "Configuration score"
+            override val healthCheckSheetTitle = "Configuration & device check"
             override val healthCheckSheetSubtitle = "Verify this phone is actively using this profile and review daily-app safety."
             override val healthScoreGoodLabel = "Great & safe"
             override val healthScoreFairLabel = "Good, minor tips"
@@ -835,12 +882,12 @@ interface AppStrings {
             override val sectionAboutAndUpdates = "About & Updates"
             override val appVersionLabel = "Installed version"
             override val checkForUpdatesTitle = "Check for app updates"
-            override val checkForUpdatesSubtitle = "Check latest GitHub Release & verify official SHA-256"
+            override val checkForUpdatesSubtitle = "Check latest GitHub Release & view official SHA-256 for manual verification"
             override val checkingUpdates = "Checking GitHub Releases..."
             override val appUpToDateMessage = "You are on the latest release."
             override val updateAvailableTitleFormat = "Update available: %s"
             override val downloadUpdateAction = "Download APK / Open Release"
-            override val updateSha256Label = "Official APK SHA-256"
+            override val updateSha256Label = "Official APK SHA-256 (for manual verification)"
             override val regionalSelectorAuto = "Auto (Device)"
             override val regionalSelectorGlobal = "Global (None)"
             override val regionalSelectorButtonPrefix = "Region"
@@ -853,6 +900,51 @@ interface AppStrings {
             override val regionalSectionTitle = "Regional Ad Filters"
             override val regionalSectionSubtitle = "Optional local lists (no GPS or IP tracking)"
             override val regionalOtherActiveHeader = "Other active regional lists"
+            override val checkAction = "Check"
+            override val changesCountFormat = "%d changes"
+            override val blockRateLabel = "Blocked rate"
+            override val searchInLogsAction = "Search in Logs"
+            override val bulkAddHint = "Paste one or multiple domains (one per line)"
+            override val bulkDomainsDetectedFormat = "%d domains ready to add"
+            override val troubleshooterSearchPlaceholder = "Filter blocked domains..."
+            override val troubleshooterAllDevices = "All devices"
+            override val tapToExpandOrCopyHint = "Tap domain to inspect & copy"
+            override val controlRewrites = "DNS Rewrites"
+            override val rewritesSummaryFormat = "%d custom rules"
+            override val rewritesSubtitle = "Map custom or local domains to an IP address or hostname"
+            override val addRewriteTitle = "Add DNS rewrite"
+            override val rewriteDomainLabel = "Domain"
+            override val rewriteDomainPlaceholder = "nas.local"
+            override val rewriteTargetLabel = "IP address or target domain"
+            override val rewriteTargetPlaceholder = "192.168.1.10"
+            override val emptyRewritesHint = "No DNS rewrites yet. Useful for local servers, NAS, or homelab services."
+            override val deleteRewriteDesc = "Delete rewrite"
+            override val updateBadgeDesc = "App update available"
+            override val navigateBack = "Back"
+            override val thisDeviceLabel = "This device"
+            override val deviceStatusVerified = "Private DNS verified"
+            override val deviceStatusChecking = "Verifying this device..."
+            override val deviceStatusDifferentProfile = "Using a different profile"
+            override val deviceStatusReversedHostname = "Private DNS format reversed"
+            override val deviceStatusPrivateDnsOff = "Private DNS is off"
+            override val deviceStatusNotUsingNextDns = "Not using NextDNS"
+            override val deviceStatusCheckFailed = "Verification failed · Tap to retry"
+            override val deviceStatusUnverified = "Not verified yet · Tap to check"
+            override val checkedTimePrefix = "Checked"
+            override val lastUpdatedTimeFormat = "Updated %s"
+            override val staleRefreshBannerPrefix = "Refresh failed."
+            override val showingDataFromFormat = "Showing data from %s."
+            override val chartActivityA11yFormat = "Query activity chart: %d intervals, %d total queries, %d blocked"
+            override val aboutRepoTitle = "GitHub Repository"
+            override val aboutRepoSubtitle = "Source code, issues & contributions"
+            override val aboutWikiTitle = "Documentation & Wiki"
+            override val aboutWikiSubtitle = "Setup guides, FAQ & architecture"
+            override val aboutChangelogTitle = "Changelog & Releases"
+            override val aboutChangelogSubtitle = "Release history & official APK checksums"
+            override val aboutLicenseTitle = "MIT License"
+            override val aboutLicenseSubtitle = "Open-source license terms"
+            override val aboutPrivacyNote = "Privacy: No telemetry or analytics SDKs. Your API key is encrypted locally with Android Keystore and sent only to api.nextdns.io."
+            override val aboutAffiliationDisclaimer = "Independent open-source client. Not affiliated with or endorsed by NextDNS, Inc."
         }
 
         val Id: AppStrings = object : AppStrings {
@@ -900,18 +992,18 @@ interface AppStrings {
             override val selectProfileSubtitle = "Perubahan diterapkan langsung ke profil cloud yang dipilih."
             override val openPhoneDnsSettings = "Buka Setelan Jaringan HP"
             override val copiedPrefix = "Disalin"
-            override val statusProtected = "Terlindungi"
+            override val statusProtected = "Sesuai preset"
             override val statusCustom = "Setelan kustom"
             override val queriesLabel = "Kueri"
             override val blockedLabel = "Diblokir"
-            override val dailyAppsSafe = "WhatsApp, notifikasi & perbankan: aman dan lancar"
+            override val dailyAppsSafe = "Tidak ada aturan yang diketahui mengganggu aplikasi umum"
             override val dailyAppsCheckWarningPrefix = "Perlu perhatian"
             override val protectionLevelHeader = "Tingkat perlindungan"
             override val protectionLevelSubtitle = "Berdasarkan panduan referensi"
             override val applyPresetPrefix = "Terapkan"
             override val profileAlreadyMatches = "Profil sudah sesuai preset ini"
             override val applyingPreset = "Menerapkan preset..."
-            override val reviewGuideDetails = "Lihat rincian setelan & paket"
+            override val reviewGuideDetails = "Tinjau setelan & paket"
             override val guideSyncedCaptionPrefix = "Panduan"
             override val troubleshooterTitle = "Ada aplikasi tidak bisa memuat?"
             override val troubleshooterSubtitle = "Cek domain yang baru diblokir dan izinkan dalam satu ketukan."
@@ -1086,8 +1178,8 @@ interface AppStrings {
             override val blocklistSampleDomainsLabel = "Contoh domain yang diblokir"
             override val blocklistOpenSource = "Lihat daftar resmi lengkap"
             override val blocklistTapToInspectHint = "Ketuk blocklist untuk lihat cakupan, konsekuensi & contoh domain"
-            override val healthCheckEntryTitle = "Kesehatan profil"
-            override val healthCheckSheetTitle = "Cek kesehatan konfigurasi"
+            override val healthCheckEntryTitle = "Skor konfigurasi"
+            override val healthCheckSheetTitle = "Cek konfigurasi & perangkat"
             override val healthCheckSheetSubtitle = "Pastikan HP ini benar-benar memakai profil aktif dan aman untuk aplikasi harian."
             override val healthScoreGoodLabel = "Bagus & aman"
             override val healthScoreFairLabel = "Bagus, ada saran ringan"
@@ -1250,12 +1342,12 @@ interface AppStrings {
             override val sectionAboutAndUpdates = "Tentang & Pembaruan"
             override val appVersionLabel = "Versi terpasang"
             override val checkForUpdatesTitle = "Cek pembaruan aplikasi"
-            override val checkForUpdatesSubtitle = "Periksa rilis terbaru GitHub & cek SHA-256 resmi"
+            override val checkForUpdatesSubtitle = "Periksa rilis terbaru GitHub & tampilkan SHA-256 resmi untuk verifikasi manual"
             override val checkingUpdates = "Memeriksa rilis GitHub..."
             override val appUpToDateMessage = "Anda sudah memakai versi terbaru."
             override val updateAvailableTitleFormat = "Pembaruan tersedia: %s"
             override val downloadUpdateAction = "Unduh APK / Buka Rilis"
-            override val updateSha256Label = "SHA-256 APK resmi"
+            override val updateSha256Label = "SHA-256 APK resmi (untuk verifikasi manual)"
             override val regionalSelectorAuto = "Otomatis (Perangkat)"
             override val regionalSelectorGlobal = "Global (Tanpa regional)"
             override val regionalSelectorButtonPrefix = "Wilayah"
@@ -1268,6 +1360,51 @@ interface AppStrings {
             override val regionalSectionTitle = "Filter Iklan Regional"
             override val regionalSectionSubtitle = "Daftar lokal opsional (tanpa GPS atau pelacakan IP)"
             override val regionalOtherActiveHeader = "Daftar regional aktif lainnya"
+            override val checkAction = "Periksa"
+            override val changesCountFormat = "%d perubahan"
+            override val blockRateLabel = "Rasio blokir"
+            override val searchInLogsAction = "Cari di Log"
+            override val bulkAddHint = "Tempel satu atau banyak domain (satu per baris)"
+            override val bulkDomainsDetectedFormat = "%d domain siap ditambahkan"
+            override val troubleshooterSearchPlaceholder = "Filter domain diblokir..."
+            override val troubleshooterAllDevices = "Semua perangkat"
+            override val tapToExpandOrCopyHint = "Ketuk domain untuk melihat penuh & salin"
+            override val controlRewrites = "DNS Rewrites"
+            override val rewritesSummaryFormat = "%d aturan kustom"
+            override val rewritesSubtitle = "Arahkan domain lokal atau kustom ke alamat IP atau hostname"
+            override val addRewriteTitle = "Tambah DNS rewrite"
+            override val rewriteDomainLabel = "Domain"
+            override val rewriteDomainPlaceholder = "nas.local"
+            override val rewriteTargetLabel = "Alamat IP atau domain tujuan"
+            override val rewriteTargetPlaceholder = "192.168.1.10"
+            override val emptyRewritesHint = "Belum ada DNS rewrite. Berguna untuk server lokal, NAS, atau homelab."
+            override val deleteRewriteDesc = "Hapus rewrite"
+            override val updateBadgeDesc = "Pembaruan aplikasi tersedia"
+            override val navigateBack = "Kembali"
+            override val thisDeviceLabel = "Perangkat ini"
+            override val deviceStatusVerified = "Private DNS terverifikasi"
+            override val deviceStatusChecking = "Memeriksa perangkat ini..."
+            override val deviceStatusDifferentProfile = "Memakai profil berbeda"
+            override val deviceStatusReversedHostname = "Format Private DNS terbalik"
+            override val deviceStatusPrivateDnsOff = "Private DNS nonaktif"
+            override val deviceStatusNotUsingNextDns = "Belum memakai NextDNS"
+            override val deviceStatusCheckFailed = "Verifikasi gagal · Ketuk untuk coba lagi"
+            override val deviceStatusUnverified = "Belum diverifikasi · Ketuk untuk cek"
+            override val checkedTimePrefix = "Dicek"
+            override val lastUpdatedTimeFormat = "Diperbarui %s"
+            override val staleRefreshBannerPrefix = "Gagal menyegarkan."
+            override val showingDataFromFormat = "Menampilkan data terakhir pukul %s."
+            override val chartActivityA11yFormat = "Grafik aktivitas kueri: %d interval, %d total kueri, %d diblokir"
+            override val aboutRepoTitle = "Repositori GitHub"
+            override val aboutRepoSubtitle = "Kode sumber, laporan bug & kontribusi"
+            override val aboutWikiTitle = "Dokumentasi & Wiki"
+            override val aboutWikiSubtitle = "Panduan pengaturan, FAQ & arsitektur"
+            override val aboutChangelogTitle = "Catatan Rilis"
+            override val aboutChangelogSubtitle = "Riwayat rilis & checksum APK resmi"
+            override val aboutLicenseTitle = "Lisensi MIT"
+            override val aboutLicenseSubtitle = "Ketentuan lisensi open-source"
+            override val aboutPrivacyNote = "Privasi: Tanpa telemetri atau SDK analitik. API Key dienkripsi lokal dengan Android Keystore dan hanya dikirim ke api.nextdns.io."
+            override val aboutAffiliationDisclaimer = "Klien open-source independen. Tidak berafiliasi atau didukung oleh NextDNS, Inc."
         }
     }
 }

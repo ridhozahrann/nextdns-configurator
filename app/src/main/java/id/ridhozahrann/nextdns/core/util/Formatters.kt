@@ -14,9 +14,13 @@ private val whitespaceRegex = Regex("\\s+")
 private val labelRegex = Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 private val nonTldLabelRegex = Regex("^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$")
 private val digitsOnlyRegex = Regex("^\\d+$")
+private val ipv4Regex = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$")
+private val ipv6CharsRegex = Regex("^[0-9a-fA-F:]+$")
+private val bulkSplitRegex = Regex("[\\s,;]+")
 private val allowedDnsDeviceCharsRegex = Regex("[^A-Za-z0-9-]")
 private val logTimeFormatterId = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss", Locale.forLanguageTag("id-ID"))
 private val logTimeFormatterEn = DateTimeFormatter.ofPattern("MMM dd HH:mm:ss", Locale.ENGLISH)
+private val clockTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
 /**
  * Formats unknown API keys (camelCase, snake_case, dotted) into readable titles.
@@ -160,6 +164,71 @@ fun validateDomain(
 }
 
 /**
+ * Parses multi-line / comma- / whitespace-separated domain text into normalized,
+ * case-insensitively deduplicated domains, stripping `#` inline comments.
+ */
+fun parseBulkDomains(rawInput: String): List<String> {
+    if (rawInput.isBlank()) return emptyList()
+    return rawInput
+        .lineSequence()
+        .map { line -> line.substringBefore('#') }
+        .flatMap { line -> line.splitToSequence(bulkSplitRegex) }
+        .map { token -> normalizeDomainInput(token) }
+        .filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase(Locale.ROOT) }
+        .toList()
+}
+
+/**
+ * Validates a DNS rewrite target (`content`): accepts IPv4, IPv6, or a valid target hostname/domain.
+ * Returns a localized error message if invalid, or `null` when valid.
+ */
+fun validateRewriteTarget(
+    input: String,
+    isEnglish: Boolean = false,
+): String? {
+    val trimmed = input.trim()
+    if (trimmed.isEmpty()) {
+        return if (isEnglish) "Target IP or domain cannot be empty." else "IP atau domain tujuan tidak boleh kosong."
+    }
+    if (trimmed.any { it.isWhitespace() }) {
+        return if (isEnglish) "Target cannot contain spaces." else "Tujuan tidak boleh mengandung spasi."
+    }
+    val ipv4Match = ipv4Regex.matchEntire(trimmed)
+    if (ipv4Match != null) {
+        val allOctetsValid = ipv4Match.groupValues.drop(1).all { part ->
+            val n = part.toIntOrNull()
+            n != null && n in 0..255 && (part.length == 1 || !part.startsWith("0"))
+        }
+        if (allOctetsValid) return null
+        return if (isEnglish) "Invalid IPv4 address." else "Alamat IPv4 tidak valid."
+    }
+    if (':' in trimmed) {
+        if (isValidIpv6Literal(trimmed)) return null
+        return if (isEnglish) "Invalid IPv6 address." else "Alamat IPv6 tidak valid."
+    }
+    val domainErr = validateDomain(trimmed, isEnglish = isEnglish, allowBareTld = false)
+    if (domainErr == null) return null
+    return if (isEnglish) {
+        "Enter a valid IPv4, IPv6, or target domain (e.g. 192.168.1.10)."
+    } else {
+        "Masukkan IPv4, IPv6, atau domain tujuan yang valid (mis. 192.168.1.10)."
+    }
+}
+
+private fun isValidIpv6Literal(value: String): Boolean {
+    if (!ipv6CharsRegex.matches(value)) return false
+    if (value.count { it == ':' } < 2) return false
+    if (":::" in value) return false
+    val doubleColonCount = value.windowed(2).count { it == "::" }
+    if (doubleColonCount > 1) return false
+    val groups = value.split(':')
+    if (doubleColonCount == 0 && groups.size != 8) return false
+    if (doubleColonCount == 1 && groups.size > 8) return false
+    return groups.all { it.length <= 4 }
+}
+
+/**
  * Encodes a human-friendly device name for NextDNS DoT / Private DNS hostnames:
  * spaces become `--`, disallowed characters are stripped, and total DNS label length is capped at 63 chars.
  */
@@ -274,4 +343,11 @@ fun formatRelativeSyncTime(
             }.getOrDefault(if (isEnglish) "${diffSec / 86_400L}d ago" else "${diffSec / 86_400L} hari lalu")
         }
     }
+}
+
+fun formatClockTime(epochMillis: Long?): String? {
+    if (epochMillis == null || epochMillis <= 0L) return null
+    return runCatching {
+        clockTimeFormatter.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
+    }.getOrNull()
 }

@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.buildPrivateDnsHostname
+import id.ridhozahrann.nextdns.core.util.formatRelativeSyncTime
 import id.ridhozahrann.nextdns.data.model.HealthFixAction
 import id.ridhozahrann.nextdns.data.model.HealthSeverity
 import id.ridhozahrann.nextdns.data.model.ProfileHealthReport
@@ -170,6 +171,9 @@ fun HealthCheckSheet(
                 ) {
                     SectionHeader(
                         title = strings.healthConnectionHeader,
+                        subtitle = state.dnsConnectionCheckedAtMillis?.let {
+                            "${strings.checkedTimePrefix} ${formatRelativeSyncTime(it, isEnglish = isEnglish)}"
+                        },
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(

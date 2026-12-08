@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.max
 
 /**
@@ -49,6 +51,8 @@ fun Modifier.verticalLazyScrollbar(
     val coroutineScope = rememberCoroutineScope()
     val measuredHeights = remember(state) { mutableMapOf<Int, Int>() }
     var isDragging by remember(state) { mutableStateOf(false) }
+    var thumbTopPx by remember(state) { mutableFloatStateOf(0f) }
+    var thumbBottomPx by remember(state) { mutableFloatStateOf(0f) }
 
     val isActive by remember(state) {
         derivedStateOf { state.isScrollInProgress || isDragging }
@@ -158,7 +162,9 @@ fun Modifier.verticalLazyScrollbar(
 
     val dragModifier = if (draggable) {
         Modifier.pointerInput(state) {
-            val hitStripPx = 24.dp.toPx()
+            val hitStripPx = 20.dp.toPx()
+            val thumbSlopY = 28.dp.toPx()
+            val touchSlop = viewConfiguration.touchSlop
             awaitEachGesture {
                 val down = awaitFirstDown(
                     requireUnconsumed = false,
@@ -168,8 +174,11 @@ fun Modifier.verticalLazyScrollbar(
                 if (!canScroll || alphaAnim.value <= 0.05f || down.position.x < (size.width - hitStripPx)) {
                     return@awaitEachGesture
                 }
-                down.consume()
-                isDragging = true
+                if (thumbBottomPx > thumbTopPx &&
+                    (down.position.y < thumbTopPx - thumbSlopY || down.position.y > thumbBottomPx + thumbSlopY)
+                ) {
+                    return@awaitEachGesture
+                }
                 var scrollJob: Job? = null
                 try {
                     fun scrollToPointerY(y: Float) {
@@ -198,13 +207,29 @@ fun Modifier.verticalLazyScrollbar(
                         }
                     }
 
-                    scrollToPointerY(down.position.y)
+                    // Only engage scrollbar drag after vertical movement exceeds touchSlop so taps
+                    // on right-aligned buttons (menus, delete icons, switches) and horizontal back
+                    // gestures pass through untouched.
                     while (true) {
                         val event = awaitPointerEvent(pass = PointerEventPass.Initial)
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) break
-                        change.consume()
-                        scrollToPointerY(change.position.y)
+
+                        if (!isDragging) {
+                            val dx = abs(change.position.x - down.position.x)
+                            val dy = abs(change.position.y - down.position.y)
+                            if (dx > touchSlop && dx > dy) {
+                                break
+                            }
+                            if (dy >= touchSlop && dy >= dx) {
+                                isDragging = true
+                                change.consume()
+                                scrollToPointerY(change.position.y)
+                            }
+                        } else {
+                            change.consume()
+                            scrollToPointerY(change.position.y)
+                        }
                     }
                 } finally {
                     isDragging = false
@@ -226,6 +251,8 @@ fun Modifier.verticalLazyScrollbar(
         val rawThumbHeight = (est.viewportHeight / est.estimatedTotalHeight) * trackHeight
         val thumbHeight = rawThumbHeight.coerceIn(minThumbHeight.toPx().coerceAtMost(trackHeight), trackHeight)
         val thumbTop = vPadPx + est.scrollFraction * (trackHeight - thumbHeight)
+        thumbTopPx = thumbTop
+        thumbBottomPx = thumbTop + thumbHeight
 
         val widthPx = animatedWidth.toPx()
         val x = size.width - widthPx - endPadding.toPx()
