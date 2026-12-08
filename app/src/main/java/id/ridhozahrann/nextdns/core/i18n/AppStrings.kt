@@ -93,9 +93,16 @@ interface AppStrings {
     val webOnlyNote: String
     val openGitHubRepo: String
     val blocklistsHeader: String
+    val blocklistMissingPrefix: String
+    val blocklistExtraPrefix: String
     val logLocationHeader: String
     val tldPackTitlePrefix: String
     val tldPackSubtitleSuffix: String
+    val tldPackStrictSubtitleSuffix: String
+    val parentalExtraHintPrefix: String
+    val guideExtrasNotMatchedTitle: String
+    val guideExtrasNotMatchedSubtitle: String
+    val guideExtrasCleanAction: String
     val blockAll: String
     val unblockAll: String
     val nativeTrackingTitle: String
@@ -569,9 +576,16 @@ interface AppStrings {
             override val webOnlyNote = "Not exposed in NextDNS public REST API yet. Adjust in the NextDNS web dashboard."
             override val openGitHubRepo = "Open GitHub"
             override val blocklistsHeader = "Blocklists"
+            override val blocklistMissingPrefix = "Missing"
+            override val blocklistExtraPrefix = "Not in preset"
             override val logLocationHeader = "Log storage location"
             override val tldPackTitlePrefix = "High-risk TLDs"
             override val tldPackSubtitleSuffix = "Optional — skip for set-and-forget."
+            override val tldPackStrictSubtitleSuffix = "Included in Strict (PRO++) preset."
+            override val parentalExtraHintPrefix = "Disable for this preset"
+            override val guideExtrasNotMatchedTitle = "Extra active protections"
+            override val guideExtrasNotMatchedSubtitle = "This guide recommends clearing these to avoid overlap or breakage."
+            override val guideExtrasCleanAction = "Clean up"
             override val blockAll = "Block all"
             override val unblockAll = "Unblock all"
             override val nativeTrackingTitle = "Native tracking protection"
@@ -1029,9 +1043,16 @@ interface AppStrings {
             override val webOnlyNote = "Belum tersedia di REST API publik NextDNS. Atur lewat dashboard web NextDNS."
             override val openGitHubRepo = "Buka GitHub"
             override val blocklistsHeader = "Daftar blokir (Blocklists)"
+            override val blocklistMissingPrefix = "Belum aktif"
+            override val blocklistExtraPrefix = "Tidak sesuai preset"
             override val logLocationHeader = "Lokasi simpan log"
             override val tldPackTitlePrefix = "TLD rawan penyalahgunaan"
             override val tldPackSubtitleSuffix = "Opsional — lewati bila ingin set-and-forget."
+            override val tldPackStrictSubtitleSuffix = "Termasuk dalam preset Ketat (PRO++)."
+            override val parentalExtraHintPrefix = "Nonaktifkan untuk preset ini"
+            override val guideExtrasNotMatchedTitle = "Proteksi tambahan aktif"
+            override val guideExtrasNotMatchedSubtitle = "Panduan ini menyarankan menonaktifkan item berikut agar tidak tumpang tindih atau memicu gangguan."
+            override val guideExtrasCleanAction = "Bersihkan"
             override val blockAll = "Blokir semua"
             override val unblockAll = "Buka semua"
             override val nativeTrackingTitle = "Native tracking protection"

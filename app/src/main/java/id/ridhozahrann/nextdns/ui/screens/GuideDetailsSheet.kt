@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatRelativeSyncTime
@@ -95,10 +96,12 @@ internal fun GuideDetailsSheet(
     onCopyDomain: (String) -> Unit,
     onSyncGuide: () -> Unit,
     onSelectRegionalBlocklistCode: (String?) -> Unit = {},
+    onOpenCleanGuideExtras: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
     val canEdit = state.activeProfile?.canEditSettings != false
+    val semantic = NextDnsThemeTokens.semantic
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val listState = rememberLazyListState()
@@ -194,7 +197,7 @@ internal fun GuideDetailsSheet(
                     FilterChip(
                         selected = filter == GuideDetailsFilter.DIFFERS,
                         onClick = { filter = GuideDetailsFilter.DIFFERS },
-                        label = { Text("${strings.guideDetailsFilterDiff} (${evaluation.toggleDiffCount})") },
+                        label = { Text("${strings.guideDetailsFilterDiff} (${evaluation.notMatchedItemCount})") },
                     )
                     FilterChip(
                         selected = filter == GuideDetailsFilter.LISTS,
@@ -205,9 +208,8 @@ internal fun GuideDetailsSheet(
             }
 
             if (filter != GuideDetailsFilter.LISTS) {
-                if (filter == GuideDetailsFilter.DIFFERS && filteredToggles.isEmpty()) {
+                if (filter == GuideDetailsFilter.DIFFERS && evaluation.notMatchedItemCount == 0) {
                     item {
-                        val semantic = NextDnsThemeTokens.semantic
                         TonalGroup {
                             Row(
                                 modifier = Modifier
@@ -246,7 +248,7 @@ internal fun GuideDetailsSheet(
                 }
             }
 
-            if (filter != GuideDetailsFilter.DIFFERS) {
+            if (filter != GuideDetailsFilter.DIFFERS || !evaluation.isBlocklistMatched) {
                 item {
                     var blocklistsExpanded by remember(tier) { mutableStateOf(false) }
                     val catalogById = remember(state.catalog.blocklists) {
@@ -266,7 +268,10 @@ internal fun GuideDetailsSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -290,6 +295,24 @@ internal fun GuideDetailsSheet(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                if (!evaluation.isBlocklistMatched) {
+                                    if (evaluation.missingBlocklists.isNotEmpty()) {
+                                        Text(
+                                            text = "${strings.blocklistMissingPrefix}: ${evaluation.missingBlocklists.joinToString(", ")}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            lineHeight = 16.sp,
+                                            color = semantic.warning,
+                                        )
+                                    }
+                                    if (evaluation.extraManagedBlocklists.isNotEmpty()) {
+                                        Text(
+                                            text = "${strings.blocklistExtraPrefix}: ${evaluation.extraManagedBlocklists.joinToString(", ")}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            lineHeight = 16.sp,
+                                            color = semantic.warning,
+                                        )
+                                    }
+                                }
                             }
                             FilledTonalButton(
                                 onClick = { onApplyBlocklistTier(tier) },
@@ -383,112 +406,131 @@ internal fun GuideDetailsSheet(
                             }
                         }
 
-                        GroupDivider()
-                        RegionalBlocklistSection(
-                            regionalOverrideCode = state.regionalBlocklistCode,
-                            activeBlocklistIds = state.privacy.activeBlocklistIds,
-                            guideNote = evaluation.blocklistPlan.localizedRegionalNote(isEnglish),
-                            canEdit = canEdit,
-                            strings = strings,
-                            onSelectRegionCode = onSelectRegionalBlocklistCode,
-                            onToggleBlocklist = onToggleBlocklist,
-                        )
+                        if (filter != GuideDetailsFilter.DIFFERS) {
+                            GroupDivider()
+                            RegionalBlocklistSection(
+                                regionalOverrideCode = state.regionalBlocklistCode,
+                                activeBlocklistIds = state.privacy.activeBlocklistIds,
+                                guideNote = evaluation.blocklistPlan.localizedRegionalNote(isEnglish),
+                                canEdit = canEdit,
+                                strings = strings,
+                                onSelectRegionCode = onSelectRegionalBlocklistCode,
+                                onToggleBlocklist = onToggleBlocklist,
+                            )
+                        }
                     }
                 }
+            }
 
-                val targetLoc = state.yokoffingGuide.recommendedLogLocation
-                if (!targetLoc.isNullOrBlank()) {
-                    item {
-                        SectionHeader(title = strings.logLocationHeader)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        TonalGroup {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            val targetLoc = state.yokoffingGuide.recommendedLogLocation
+            if (!targetLoc.isNullOrBlank() && (filter != GuideDetailsFilter.DIFFERS || !evaluation.isLogLocationMatched)) {
+                item {
+                    SectionHeader(title = strings.logLocationHeader)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TonalGroup {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = formatLocationLabel(targetLoc, isEnglish),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = formatLocationLabel(state.settings.logLocation, isEnglish),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { onUpdateLogLocation(targetLoc) },
+                                enabled = canEdit && !evaluation.isLogLocationMatched,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = formatLocationLabel(targetLoc, isEnglish),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                    Text(
-                                        text = formatLocationLabel(state.settings.logLocation, isEnglish),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                FilledTonalButton(
-                                    onClick = { onUpdateLogLocation(targetLoc) },
-                                    enabled = canEdit && !evaluation.isLogLocationMatched,
-                                ) {
-                                    Text(
-                                        if (evaluation.isLogLocationMatched) strings.matchedStatus else strings.apply,
-                                    )
-                                }
+                                Text(
+                                    if (evaluation.isLogLocationMatched) strings.matchedStatus else strings.apply,
+                                )
                             }
                         }
                     }
                 }
+            }
 
-                val targetRet = state.yokoffingGuide.recommendedLogRetention
-                if (targetRet != null) {
-                    item {
-                        SectionHeader(title = strings.logRetentionHeader)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        TonalGroup {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            val targetRet = state.yokoffingGuide.recommendedLogRetention
+            if (targetRet != null && (filter != GuideDetailsFilter.DIFFERS || !evaluation.isLogRetentionMatched)) {
+                item {
+                    SectionHeader(title = strings.logRetentionHeader)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TonalGroup {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = formatRetentionLabel(targetRet, isEnglish),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = formatRetentionLabel(state.settings.logRetention, isEnglish),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { onUpdateLogRetention(targetRet) },
+                                enabled = canEdit && !evaluation.isLogRetentionMatched,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = formatRetentionLabel(targetRet, isEnglish),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                    Text(
-                                        text = formatRetentionLabel(state.settings.logRetention, isEnglish),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                FilledTonalButton(
-                                    onClick = { onUpdateLogRetention(targetRet) },
-                                    enabled = canEdit && !evaluation.isLogRetentionMatched,
-                                ) {
-                                    Text(
-                                        if (evaluation.isLogRetentionMatched) strings.matchedStatus else strings.apply,
-                                    )
-                                }
+                                Text(
+                                    if (evaluation.isLogRetentionMatched) strings.matchedStatus else strings.apply,
+                                )
                             }
                         }
                     }
                 }
+            }
 
-                val recCats = state.yokoffingGuide.parentalCategoriesFor(tier)
-                if (recCats.isNotEmpty()) {
-                    item {
-                        val catLookup = remember(state.catalog) {
-                            state.catalog.parentalCategories.associateBy { it.id }
-                        }
-                        SectionHeader(title = strings.parentalCategoriesHeader)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        TonalGroup {
+            val recCats = state.yokoffingGuide.parentalCategoriesFor(tier)
+            val displayCats = (recCats + evaluation.extraManagedParentalCategories).distinct()
+            if (displayCats.isNotEmpty() && (filter != GuideDetailsFilter.DIFFERS || !evaluation.isParentalCategoriesMatched)) {
+                item {
+                    val catLookup = remember(state.catalog) {
+                        state.catalog.parentalCategories.associateBy { it.id }
+                    }
+                    SectionHeader(title = strings.parentalCategoriesHeader)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TonalGroup {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (evaluation.extraManagedParentalCategories.isNotEmpty()) {
+                                val extraLabels = evaluation.extraManagedParentalCategories.map { catId ->
+                                    catLookup[catId]?.name
+                                        ?: catId.replace('-', ' ').replaceFirstChar { it.uppercase(Locale.ROOT) }
+                                }
+                                Text(
+                                    text = "${strings.parentalExtraHintPrefix}: ${extraLabels.joinToString(", ")}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    lineHeight = 16.sp,
+                                    color = semantic.warning,
+                                )
+                            }
                             FlowRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                recCats.forEach { catId ->
+                                displayCats.forEach { catId ->
                                     val isActive = state.parentalControl.categories[catId] == true
                                     val label = catLookup[catId]?.name
                                         ?: catId.replace('-', ' ').replaceFirstChar { it.uppercase(Locale.ROOT) }
@@ -503,62 +545,116 @@ internal fun GuideDetailsSheet(
                         }
                     }
                 }
+            }
 
-                val recTlds = state.yokoffingGuide.recommendedTlds
-                if (recTlds.isNotEmpty()) {
-                    item {
-                        val blockedSet = state.security.normalizedTldSet()
-                        val activeCount = recTlds.count { it in blockedSet }
-                        SectionHeader(
-                            title = "${strings.tldPackTitlePrefix} (${recTlds.size})",
-                            subtitle = "$activeCount/${recTlds.size} ${strings.tldPackSubtitleSuffix}",
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        TonalGroup {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilledTonalButton(
-                                        onClick = { onApplyTldPack(recTlds, true) },
-                                        enabled = canEdit && activeCount < recTlds.size && !state.isApplyingGuidePreset,
-                                    ) {
-                                        Text(strings.blockAll)
-                                    }
-                                    TextButton(
-                                        onClick = { onApplyTldPack(recTlds, false) },
-                                        enabled = canEdit && activeCount > 0 && !state.isApplyingGuidePreset,
-                                    ) {
-                                        Text(strings.unblockAll)
-                                    }
-                                }
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+            val recTlds = state.yokoffingGuide.recommendedTlds
+            if (recTlds.isNotEmpty() && (filter != GuideDetailsFilter.DIFFERS || !evaluation.isRequiredTldPackMatched)) {
+                item {
+                    val blockedSet = state.security.normalizedTldSet()
+                    val activeCount = recTlds.count { it in blockedSet }
+                    val tldHint = if (evaluation.requiresTldPack) {
+                        strings.tldPackStrictSubtitleSuffix
+                    } else {
+                        strings.tldPackSubtitleSuffix
+                    }
+                    SectionHeader(
+                        title = "${strings.tldPackTitlePrefix} (${recTlds.size})",
+                        subtitle = "$activeCount/${recTlds.size} · $tldHint",
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TonalGroup {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilledTonalButton(
+                                    onClick = { onApplyTldPack(recTlds, true) },
+                                    enabled = canEdit && activeCount < recTlds.size && !state.isApplyingGuidePreset,
                                 ) {
-                                    recTlds.forEach { tld ->
-                                        val isBlocked = tld in blockedSet
-                                        FilterChip(
-                                            selected = isBlocked,
-                                            enabled = canEdit,
-                                            onClick = { onToggleTld(tld, !isBlocked) },
-                                            label = {
-                                                Text(
-                                                    text = ".$tld",
-                                                    fontFamily = FontFamily.Monospace,
-                                                )
-                                            },
-                                        )
-                                    }
+                                    Text(strings.blockAll)
+                                }
+                                TextButton(
+                                    onClick = { onApplyTldPack(recTlds, false) },
+                                    enabled = canEdit && activeCount > 0 && !state.isApplyingGuidePreset,
+                                ) {
+                                    Text(strings.unblockAll)
+                                }
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                recTlds.forEach { tld ->
+                                    val isBlocked = tld in blockedSet
+                                    FilterChip(
+                                        selected = isBlocked,
+                                        enabled = canEdit,
+                                        onClick = { onToggleTld(tld, !isBlocked) },
+                                        label = {
+                                            Text(
+                                                text = ".$tld",
+                                                fontFamily = FontFamily.Monospace,
+                                            )
+                                        },
+                                    )
                                 }
                             }
                         }
                     }
                 }
+            }
 
+            if (!evaluation.isGuideExtrasMatched) {
+                item {
+                    SectionHeader(
+                        title = strings.guideExtrasNotMatchedTitle,
+                        subtitle = strings.guideExtrasNotMatchedSubtitle,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TonalGroup {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (evaluation.extraGuideNativeIds.isNotEmpty()) {
+                                    Text(
+                                        text = "${strings.applyDialogNativeTrackerUnit}: ${evaluation.extraGuideNativeIds.joinToString(", ")}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        lineHeight = 18.sp,
+                                        color = semantic.warning,
+                                    )
+                                }
+                                if (evaluation.extraGuideParentalServiceIds.isNotEmpty()) {
+                                    Text(
+                                        text = "${strings.applyDialogParentalServiceUnit}: ${evaluation.extraGuideParentalServiceIds.joinToString(", ")}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        lineHeight = 18.sp,
+                                        color = semantic.warning,
+                                    )
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = onOpenCleanGuideExtras,
+                                enabled = canEdit && !state.isApplyingGuidePreset,
+                            ) {
+                                Text(strings.guideExtrasCleanAction)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (filter != GuideDetailsFilter.DIFFERS) {
                 if (state.yokoffingGuide.denylistPacks.isNotEmpty()) {
                     item {
                         val activeDeny = state.denylist.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()

@@ -1,5 +1,6 @@
 package id.ridhozahrann.nextdns.ui.screens
 
+import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingBlocklistTierPlan
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
@@ -21,10 +22,16 @@ internal data class GuideEvaluationSummary(
     val blocklistPlan: YokoffingBlocklistTierPlan,
     val missingBlocklists: List<String>,
     val extraManagedBlocklists: List<String>,
+    val hasRecommendedLogLocation: Boolean,
     val targetLogLocation: String?,
+    val hasRecommendedLogRetention: Boolean,
     val targetLogRetention: Int?,
+    val hasParentalCategoriesCheck: Boolean,
     val missingParentalCategories: List<String>,
     val extraManagedParentalCategories: List<String>,
+    val requiresTldPack: Boolean,
+    val missingRequiredTlds: List<String>,
+    val hasGuideExtrasCheck: Boolean,
     val extraGuideNativeIds: List<String>,
     val extraGuideParentalServiceIds: List<String>,
     val toggleDiffCount: Int,
@@ -40,6 +47,15 @@ internal data class GuideEvaluationSummary(
     val isLogRetentionMatched: Boolean
         get() = targetLogRetention == null
 
+    val isParentalCategoriesMatched: Boolean
+        get() = missingParentalCategories.isEmpty() && extraManagedParentalCategories.isEmpty()
+
+    val isRequiredTldPackMatched: Boolean
+        get() = !requiresTldPack || missingRequiredTlds.isEmpty()
+
+    val isGuideExtrasMatched: Boolean
+        get() = extraGuideNativeIds.isEmpty() && extraGuideParentalServiceIds.isEmpty()
+
     val coreDiffCount: Int
         get() = toggleDiffCount +
             missingBlocklists.size +
@@ -47,13 +63,35 @@ internal data class GuideEvaluationSummary(
             (if (targetLogLocation != null) 1 else 0) +
             (if (targetLogRetention != null) 1 else 0) +
             missingParentalCategories.size +
-            extraManagedParentalCategories.size
+            extraManagedParentalCategories.size +
+            (if (!isRequiredTldPackMatched) 1 else 0)
 
     val guideExtrasDiffCount: Int
         get() = extraGuideNativeIds.size + extraGuideParentalServiceIds.size
 
     val totalDiffCount: Int
         get() = coreDiffCount + guideExtrasDiffCount
+
+    val notMatchedItemCount: Int
+        get() = toggleDiffCount +
+            (if (!isBlocklistMatched) 1 else 0) +
+            (if (!isLogLocationMatched) 1 else 0) +
+            (if (!isLogRetentionMatched) 1 else 0) +
+            (if (!isParentalCategoriesMatched) 1 else 0) +
+            (if (!isRequiredTldPackMatched) 1 else 0) +
+            (if (!isGuideExtrasMatched) 1 else 0)
+
+    val totalCheckCount: Int
+        get() = actionableToggleCount +
+            1 +
+            (if (hasRecommendedLogLocation) 1 else 0) +
+            (if (hasRecommendedLogRetention) 1 else 0) +
+            (if (hasParentalCategoriesCheck) 1 else 0) +
+            (if (requiresTldPack) 1 else 0) +
+            (if (hasGuideExtrasCheck) 1 else 0)
+
+    val matchedCheckCount: Int
+        get() = (totalCheckCount - notMatchedItemCount).coerceAtLeast(0)
 }
 
 internal fun evaluateGuideProfile(
@@ -109,8 +147,10 @@ internal fun evaluateGuideProfile(
                 id in YokoffingGuideData.MANAGED_HAGEZI_AND_DEFAULT_BLOCKLISTS
             )
     }
+    val hasRecommendedLogLocation = !guide.recommendedLogLocation.isNullOrBlank()
     val targetLogLocation = guide.recommendedLogLocation
         ?.takeIf { !it.equals(state.settings.logLocation, ignoreCase = true) }
+    val hasRecommendedLogRetention = guide.recommendedLogRetention != null
     val targetLogRetention = guide.recommendedLogRetention
         ?.takeIf { it != state.settings.logRetention }
     val recommendedCategories = guide.parentalCategoriesFor(tier)
@@ -121,7 +161,19 @@ internal fun evaluateGuideProfile(
     val extraManagedParentalCategories = managedCategories.filter { id ->
         id !in recommendedCategories && state.parentalControl.categories[id] == true
     }
+    val hasParentalCategoriesCheck = recommendedCategories.isNotEmpty() || extraManagedParentalCategories.isNotEmpty()
 
+    val requiresTldPack = guide.repo == GuideReferenceRepo.YOKOFFING &&
+        tier == YokoffingTier.STRICT &&
+        guide.recommendedTlds.isNotEmpty()
+    val blockedTldSet = state.security.normalizedTldSet()
+    val missingRequiredTlds = if (requiresTldPack) {
+        guide.recommendedTlds.filterNot { it in blockedTldSet }
+    } else {
+        emptyList()
+    }
+
+    val hasGuideExtrasCheck = guide.clearNativeTrackingWhenApplying || guide.clearParentalServicesWhenApplying
     val extraGuideNativeIds = if (guide.clearNativeTrackingWhenApplying) {
         state.privacy.activeNativeIds.sorted()
     } else {
@@ -138,10 +190,16 @@ internal fun evaluateGuideProfile(
         blocklistPlan = blocklistPlan,
         missingBlocklists = missingBlocklists,
         extraManagedBlocklists = extraManagedBlocklists,
+        hasRecommendedLogLocation = hasRecommendedLogLocation,
         targetLogLocation = targetLogLocation,
+        hasRecommendedLogRetention = hasRecommendedLogRetention,
         targetLogRetention = targetLogRetention,
+        hasParentalCategoriesCheck = hasParentalCategoriesCheck,
         missingParentalCategories = missingParentalCategories,
         extraManagedParentalCategories = extraManagedParentalCategories,
+        requiresTldPack = requiresTldPack,
+        missingRequiredTlds = missingRequiredTlds,
+        hasGuideExtrasCheck = hasGuideExtrasCheck,
         extraGuideNativeIds = extraGuideNativeIds,
         extraGuideParentalServiceIds = extraGuideParentalServiceIds,
         toggleDiffCount = diffToggles,

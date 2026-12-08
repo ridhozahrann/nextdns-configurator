@@ -143,6 +143,7 @@ fun HomeScreen(
 
     var showApplyDialog by remember { mutableStateOf(false) }
     var defaultCleanListsInDialog by remember { mutableStateOf(false) }
+    var defaultCleanGuideExtrasInDialog by remember { mutableStateOf(false) }
     var showTroubleshooterSheet by remember { mutableStateOf(false) }
     var showGuideDetailsSheet by remember { mutableStateOf(false) }
     var showHealthSheet by remember { mutableStateOf(false) }
@@ -284,10 +285,12 @@ fun HomeScreen(
                             onSelectTier = onSelectTier,
                             onApplyClick = {
                                 defaultCleanListsInDialog = false
+                                defaultCleanGuideExtrasInDialog = false
                                 showApplyDialog = true
                             },
                             onOpenCleanListsClick = {
                                 defaultCleanListsInDialog = true
+                                defaultCleanGuideExtrasInDialog = false
                                 showApplyDialog = true
                             },
                             onOpenDetails = { showGuideDetailsSheet = true },
@@ -328,6 +331,7 @@ fun HomeScreen(
             extraNativeCount = extraNativeCount,
             extraParentalServiceCount = extraParentalServiceCount,
             defaultCleanLists = defaultCleanListsInDialog,
+            defaultCleanGuideExtras = defaultCleanGuideExtrasInDialog,
             isEnglish = isEnglish,
             strings = strings,
             onDismiss = { showApplyDialog = false },
@@ -374,6 +378,12 @@ fun HomeScreen(
             onCopyDomain = onCopyDomain,
             onSyncGuide = onSyncGuide,
             onSelectRegionalBlocklistCode = onSelectRegionalBlocklistCode,
+            onOpenCleanGuideExtras = {
+                showGuideDetailsSheet = false
+                defaultCleanListsInDialog = false
+                defaultCleanGuideExtrasInDialog = true
+                showApplyDialog = true
+            },
             onDismiss = { showGuideDetailsSheet = false },
         )
     }
@@ -1163,22 +1173,22 @@ private fun ProtectionLevelSection(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val allTogglesMatched = evaluation.actionableToggleCount > 0 &&
-                    evaluation.matchedToggleCount == evaluation.actionableToggleCount
+                val allChecksMatched = evaluation.totalCheckCount > 0 &&
+                    evaluation.matchedCheckCount == evaluation.totalCheckCount
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (allTogglesMatched) {
+                    color = if (allChecksMatched) {
                         semantic.success.copy(alpha = 0.12f)
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerHigh
                     },
                 ) {
                     Text(
-                        text = "${evaluation.matchedToggleCount}/${evaluation.actionableToggleCount}",
+                        text = "${evaluation.matchedCheckCount}/${evaluation.totalCheckCount}",
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (allTogglesMatched) {
+                        color = if (allChecksMatched) {
                             semantic.success
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant

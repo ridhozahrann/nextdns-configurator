@@ -60,6 +60,7 @@ internal fun ApplyYokoffingDialog(
     extraNativeCount: Int,
     extraParentalServiceCount: Int,
     defaultCleanLists: Boolean = false,
+    defaultCleanGuideExtras: Boolean = false,
     isEnglish: Boolean,
     strings: AppStrings,
     onDismiss: () -> Unit,
@@ -81,8 +82,8 @@ internal fun ApplyYokoffingDialog(
     var cleanExtraLists by remember(repo, tier, defaultCleanLists, hasExtraLists) {
         mutableStateOf(defaultCleanLists && hasExtraLists)
     }
-    var cleanGuideExtras by remember(repo, tier, defaultCleanLists, hasGuideExtras, evaluation.coreDiffCount) {
-        mutableStateOf(hasGuideExtras && ((defaultCleanLists && !hasExtraLists) || evaluation.coreDiffCount == 0))
+    var cleanGuideExtras by remember(repo, tier, defaultCleanLists, defaultCleanGuideExtras, hasGuideExtras, evaluation.coreDiffCount) {
+        mutableStateOf(hasGuideExtras && (defaultCleanGuideExtras || (defaultCleanLists && !hasExtraLists) || evaluation.coreDiffCount == 0))
     }
     var showDiffPreview by remember { mutableStateOf(false) }
 
