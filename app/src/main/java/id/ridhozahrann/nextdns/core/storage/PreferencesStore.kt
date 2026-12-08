@@ -59,6 +59,10 @@ interface PreferencesStore {
         set(_) {}
     fun readProfileSnapshotsJson(profileId: String): String? = null
     fun writeProfileSnapshotsJson(profileId: String, json: String?) {}
+    fun readActiveProfileIdForAccount(accountId: String): String? = activeProfileId
+    fun writeActiveProfileIdForAccount(accountId: String, profileId: String?) {
+        activeProfileId = profileId
+    }
 }
 
 class SharedPreferencesStore(context: Context) : PreferencesStore {
@@ -208,6 +212,20 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
             prefs.edit().putString(key, json).apply()
         }
     }
+
+    override fun readActiveProfileIdForAccount(accountId: String): String? =
+        prefs.getString("active_profile_id_$accountId", null)
+            ?: if (accountId == LEGACY_ACCOUNT_ID) activeProfileId else null
+
+    override fun writeActiveProfileIdForAccount(accountId: String, profileId: String?) {
+        val key = "active_profile_id_$accountId"
+        if (profileId.isNullOrBlank()) {
+            prefs.edit().remove(key).apply()
+        } else {
+            prefs.edit().putString(key, profileId).apply()
+            activeProfileId = profileId
+        }
+    }
 }
 
 class InMemoryPreferencesStore(
@@ -228,6 +246,7 @@ class InMemoryPreferencesStore(
     override var homeQueryRangeId: String? = null,
 ) : PreferencesStore {
     private val snapshotsByProfile = mutableMapOf<String, String>()
+    private val activeProfileByAccount = mutableMapOf<String, String>()
 
     override fun readProfileSnapshotsJson(profileId: String): String? =
         snapshotsByProfile[profileId]
@@ -237,6 +256,19 @@ class InMemoryPreferencesStore(
             snapshotsByProfile.remove(profileId)
         } else {
             snapshotsByProfile[profileId] = json
+        }
+    }
+
+    override fun readActiveProfileIdForAccount(accountId: String): String? =
+        activeProfileByAccount[accountId]
+            ?: if (accountId == LEGACY_ACCOUNT_ID) activeProfileId else null
+
+    override fun writeActiveProfileIdForAccount(accountId: String, profileId: String?) {
+        if (profileId.isNullOrBlank()) {
+            activeProfileByAccount.remove(accountId)
+        } else {
+            activeProfileByAccount[accountId] = profileId
+            activeProfileId = profileId
         }
     }
 }

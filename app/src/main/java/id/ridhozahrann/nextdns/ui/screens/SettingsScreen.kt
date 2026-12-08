@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,16 +27,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Http
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Security
@@ -47,6 +54,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -80,6 +89,7 @@ import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
+import id.ridhozahrann.nextdns.core.storage.StoredAccountSummary
 import id.ridhozahrann.nextdns.core.util.GitHubAppUpdateChecker
 import id.ridhozahrann.nextdns.core.util.UpdateCheckState
 import id.ridhozahrann.nextdns.core.util.buildDohUrl
@@ -90,10 +100,14 @@ import id.ridhozahrann.nextdns.data.model.DnsRewrite
 import id.ridhozahrann.nextdns.data.model.ProfileFullConfig
 import id.ridhozahrann.nextdns.data.model.RecreationWindow
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
+import id.ridhozahrann.nextdns.ui.components.AddAccountDialog
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
+import id.ridhozahrann.nextdns.ui.components.RemoveAccountConfirmDialog
+import id.ridhozahrann.nextdns.ui.components.RenameAccountDialog
 import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
+import id.ridhozahrann.nextdns.ui.components.accountDisplayLabel
 import id.ridhozahrann.nextdns.ui.components.openNetworkSettings
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
@@ -132,6 +146,10 @@ fun SettingsScreen(
     onRestoreSnapshot: (snapshotId: String, onDone: () -> Unit) -> Unit = { _, _ -> },
     onDeleteSnapshot: (snapshotId: String) -> Unit = {},
     onLogout: () -> Unit,
+    onSwitchAccount: (String) -> Unit = {},
+    onAddAccount: (label: String, apiKey: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
+    onRenameAccount: (accountId: String, label: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
+    onRemoveAccount: (String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     events: SharedFlow<UiEvent>? = null,
     onUpdateRecreationTimezone: (String) -> Unit = {},
@@ -150,6 +168,9 @@ fun SettingsScreen(
 
     var activeCategory by remember { mutableStateOf<ProfileControlCategory?>(null) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showAddAccountDialog by remember { mutableStateOf(false) }
+    var renamingAccount by remember { mutableStateOf<Pair<StoredAccountSummary, String>?>(null) }
+    var removingAccount by remember { mutableStateOf<Pair<StoredAccountSummary, String>?>(null) }
     var showRollbackSheet by remember { mutableStateOf(false) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
     var showPasteJsonDialog by remember { mutableStateOf(false) }
@@ -666,32 +687,158 @@ fun SettingsScreen(
         // 5. Account
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeader(title = strings.sectionAccount)
+                SectionHeader(
+                    title = strings.sectionAccount,
+                    subtitle = strings.accountsEncryptedNote,
+                )
                 TonalGroup {
+                    state.accounts.forEachIndexed { index, account ->
+                        val isActive = account.id == state.activeAccountId
+                        val label = accountDisplayLabel(account, index, state.accounts.size, strings)
+                        var menuExpanded by remember(account.id) { mutableStateOf(false) }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !isActive && !state.isSwitchingAccount) {
+                                    onSwitchAccount(account.id)
+                                }
+                                .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (isActive) Icons.Rounded.CheckCircle else Icons.Rounded.Key,
+                                contentDescription = null,
+                                tint = if (isActive) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (isActive) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                        ) {
+                                            Text(
+                                                text = strings.activeAccountBadge,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = account.maskedKeyHint,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Box {
+                                IconButton(
+                                    onClick = { menuExpanded = true },
+                                    enabled = !state.isSwitchingAccount,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MoreVert,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = menuExpanded,
+                                    onDismissRequest = { menuExpanded = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.renameAccountAction) },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.Edit, contentDescription = null)
+                                        },
+                                        onClick = {
+                                            menuExpanded = false
+                                            renamingAccount = account to label
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = strings.removeAccountAction,
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.DeleteOutline,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error,
+                                            )
+                                        },
+                                        onClick = {
+                                            menuExpanded = false
+                                            removingAccount = account to label
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        GroupDivider()
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = strings.manageApiKeyTitle,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
+                        TextButton(
+                            onClick = { showAddAccountDialog = true },
+                            enabled = !state.isSwitchingAccount,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
                             )
-                            Text(
-                                text = strings.manageApiKeySubtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.addAccountAction)
                         }
-                        TextButton(onClick = { showLogoutDialog = true }) {
-                            Text(
-                                text = strings.replaceOrRemove,
-                                color = MaterialTheme.colorScheme.error,
-                            )
+
+                        if (state.accounts.isNotEmpty()) {
+                            TextButton(
+                                onClick = { showLogoutDialog = true },
+                                enabled = !state.isSwitchingAccount,
+                            ) {
+                                Text(
+                                    text = if (state.accounts.size > 1) {
+                                        strings.removeAllAccountsAction
+                                    } else {
+                                        strings.replaceOrRemove
+                                    },
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         }
                     }
                 }
@@ -1302,10 +1449,11 @@ fun SettingsScreen(
     }
 
     if (showLogoutDialog) {
+        val isMulti = state.accounts.size > 1
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
-            title = { Text(strings.logoutDialogTitle) },
-            text = { Text(strings.logoutDialogMessage) },
+            title = { Text(if (isMulti) strings.removeAllAccountsTitle else strings.logoutDialogTitle) },
+            text = { Text(if (isMulti) strings.removeAllAccountsMessage else strings.logoutDialogMessage) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1317,13 +1465,48 @@ fun SettingsScreen(
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
                 ) {
-                    Text(strings.logoutConfirm)
+                    Text(if (isMulti) strings.removeAllAccountsAction else strings.logoutConfirm)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showLogoutDialog = false }) {
                     Text(strings.cancel)
                 }
+            },
+        )
+    }
+
+    if (showAddAccountDialog) {
+        AddAccountDialog(
+            isBusy = state.isSwitchingAccount,
+            onDismiss = { showAddAccountDialog = false },
+            onConfirm = onAddAccount,
+        )
+    }
+
+    renamingAccount?.let { (target, displayLabel) ->
+        RenameAccountDialog(
+            initialLabel = target.label.ifBlank { displayLabel },
+            isBusy = state.isSwitchingAccount,
+            onDismiss = { renamingAccount = null },
+            onConfirm = { newLabel, onErr, onDone ->
+                onRenameAccount(target.id, newLabel, onErr) {
+                    renamingAccount = null
+                    onDone()
+                }
+            },
+        )
+    }
+
+    removingAccount?.let { (target, displayLabel) ->
+        RemoveAccountConfirmDialog(
+            accountLabel = displayLabel,
+            isLastAccount = state.accounts.size <= 1,
+            isBusy = state.isSwitchingAccount,
+            onDismiss = { removingAccount = null },
+            onConfirm = {
+                removingAccount = null
+                onRemoveAccount(target.id)
             },
         )
     }

@@ -184,6 +184,28 @@ interface AppStrings {
     val logoutDialogTitle: String
     val logoutDialogMessage: String
     val logoutConfirm: String
+    val defaultAccountLabel: String
+    val accountLabelPrefix: String
+    val accountLabelField: String
+    val accountLabelOptionalField: String
+    val accountLabelPlaceholder: String
+    val accountLabelEmptyError: String
+    val addAccountAction: String
+    val addAccountChipLabel: String
+    val addAccountTitle: String
+    val addAccountSubtitle: String
+    val renameAccountAction: String
+    val renameAccountTitle: String
+    val removeAccountAction: String
+    val removeAccountTitle: String
+    val removeAccountMessage: String
+    val removeLastAccountMessage: String
+    val removeAllAccountsAction: String
+    val removeAllAccountsTitle: String
+    val removeAllAccountsMessage: String
+    val activeAccountBadge: String
+    val accountsHeader: String
+    val accountsEncryptedNote: String
     // Profile Controls Editor
     val experimentalSectionTitle: String
     val experimentalSectionSubtitle: String
@@ -666,6 +688,28 @@ interface AppStrings {
             override val logoutDialogTitle = "Remove API key?"
             override val logoutDialogMessage = "X-Api-Key will be removed from this device's encrypted storage. You can sign back in anytime."
             override val logoutConfirm = "Remove & sign out"
+            override val defaultAccountLabel = "Main account"
+            override val accountLabelPrefix = "Account"
+            override val accountLabelField = "Account label"
+            override val accountLabelOptionalField = "Account label (optional)"
+            override val accountLabelPlaceholder = "e.g. Phone, Laptop, Work"
+            override val accountLabelEmptyError = "Enter an account label."
+            override val addAccountAction = "Add account"
+            override val addAccountChipLabel = "Add"
+            override val addAccountTitle = "Add NextDNS account"
+            override val addAccountSubtitle = "Save another X-Api-Key so you can switch accounts without signing out."
+            override val renameAccountAction = "Rename account"
+            override val renameAccountTitle = "Rename account"
+            override val removeAccountAction = "Remove account"
+            override val removeAccountTitle = "Remove account?"
+            override val removeAccountMessage = "This API key will be removed from encrypted storage on this device. You can add it again anytime."
+            override val removeLastAccountMessage = "This is your only saved account. Removing it will sign you out of the app."
+            override val removeAllAccountsAction = "Sign out all accounts"
+            override val removeAllAccountsTitle = "Sign out of all accounts?"
+            override val removeAllAccountsMessage = "All saved X-Api-Keys will be removed from this device's encrypted storage."
+            override val activeAccountBadge = "Active"
+            override val accountsHeader = "Accounts"
+            override val accountsEncryptedNote = "Encrypted in Android Keystore. Tap an account to switch instantly."
             override val experimentalSectionTitle = "Newly detected API toggles"
             override val experimentalSectionSubtitle = "New boolean keys returned by the NextDNS API can be toggled right away."
             override val newBadge = "NEW"
@@ -1135,6 +1179,28 @@ interface AppStrings {
             override val logoutDialogTitle = "Hapus API Key?"
             override val logoutDialogMessage = "X-Api-Key akan dihapus dari penyimpanan terenkripsi perangkat ini. Anda bisa masuk kembali kapan saja."
             override val logoutConfirm = "Hapus & keluar"
+            override val defaultAccountLabel = "Akun Utama"
+            override val accountLabelPrefix = "Akun"
+            override val accountLabelField = "Nama akun"
+            override val accountLabelOptionalField = "Label akun (opsional)"
+            override val accountLabelPlaceholder = "Contoh: HP, Laptop, Kantor"
+            override val accountLabelEmptyError = "Masukkan nama akun."
+            override val addAccountAction = "Tambah akun"
+            override val addAccountChipLabel = "Tambah"
+            override val addAccountTitle = "Tambah akun NextDNS"
+            override val addAccountSubtitle = "Simpan X-Api-Key lain agar bisa pindah akun tanpa perlu keluar."
+            override val renameAccountAction = "Ubah nama akun"
+            override val renameAccountTitle = "Ubah nama akun"
+            override val removeAccountAction = "Hapus akun"
+            override val removeAccountTitle = "Hapus akun?"
+            override val removeAccountMessage = "API Key ini akan dihapus dari penyimpanan terenkripsi perangkat ini. Anda bisa menambahkannya lagi kapan saja."
+            override val removeLastAccountMessage = "Ini satu-satunya akun yang tersimpan. Menghapusnya akan mengeluarkan Anda dari aplikasi."
+            override val removeAllAccountsAction = "Keluar semua akun"
+            override val removeAllAccountsTitle = "Keluar dari semua akun?"
+            override val removeAllAccountsMessage = "Semua X-Api-Key yang tersimpan akan dihapus dari penyimpanan terenkripsi perangkat ini."
+            override val activeAccountBadge = "Aktif"
+            override val accountsHeader = "Akun"
+            override val accountsEncryptedNote = "Terenkripsi di Android Keystore. Ketuk akun untuk berpindah langsung."
             override val experimentalSectionTitle = "Toggle API baru terdeteksi"
             override val experimentalSectionSubtitle = "Key boolean baru dari API NextDNS dapat langsung dikontrol."
             override val newBadge = "BARU"

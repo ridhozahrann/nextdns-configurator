@@ -135,10 +135,13 @@ class MainActivity : ComponentActivity() {
                             AuthStage.NO_PROFILES -> {
                                 NoProfilesScreen(
                                     statusMessage = state.authError,
-                                    isBusy = state.isMutatingProfile || state.isAuthenticating,
+                                    isBusy = state.isMutatingProfile || state.isAuthenticating || state.isSwitchingAccount,
                                     appLanguage = state.appLanguage,
                                     onSelectLanguage = viewModel::setAppLanguage,
                                     events = viewModel.events,
+                                    accounts = state.accounts,
+                                    activeAccountId = state.activeAccountId,
+                                    onSwitchAccount = { id -> viewModel.switchAccount(id) },
                                     onCreateProfile = viewModel::createProfile,
                                     onReload = viewModel::restoreSession,
                                     onLogout = viewModel::logout,

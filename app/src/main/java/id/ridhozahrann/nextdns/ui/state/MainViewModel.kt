@@ -11,6 +11,7 @@ import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotSummary
 import id.ridhozahrann.nextdns.core.errors.NextDnsException
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.stringsFor
+import id.ridhozahrann.nextdns.core.storage.AccountsReadResult
 import id.ridhozahrann.nextdns.core.storage.AndroidKeystoreApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.ApiKeyReadResult
 import id.ridhozahrann.nextdns.core.storage.ApiKeyStore
@@ -18,6 +19,8 @@ import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.core.storage.PreferencesStore
 import id.ridhozahrann.nextdns.core.storage.SharedPreferencesStore
+import id.ridhozahrann.nextdns.core.storage.StoredAccountSummary
+import id.ridhozahrann.nextdns.core.storage.StoredApiAccount
 import id.ridhozahrann.nextdns.core.util.AndroidConnectivityPrivateDnsInspector
 import id.ridhozahrann.nextdns.core.util.AndroidPrivateDnsStatus
 import id.ridhozahrann.nextdns.core.util.AppUpdateChecker
@@ -83,6 +86,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 enum class AuthStage {
@@ -110,7 +114,10 @@ sealed interface UiEvent {
 data class AppUiState(
     val authStage: AuthStage = AuthStage.INITIALIZING,
     val isAuthenticating: Boolean = false,
+    val isSwitchingAccount: Boolean = false,
     val authError: String? = null,
+    val accounts: List<StoredAccountSummary> = emptyList(),
+    val activeAccountId: String? = null,
     val profiles: List<NextDnsProfile> = emptyList(),
     val activeProfile: NextDnsProfile? = null,
     val isMutatingProfile: Boolean = false,
@@ -175,7 +182,10 @@ data class AppUiState(
     val partialLoadWarning: String? = null,
     val updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
     val regionalBlocklistCode: String? = null,
-)
+) {
+    val activeAccount: StoredAccountSummary?
+        get() = accounts.firstOrNull { it.id == activeAccountId } ?: accounts.firstOrNull()
+}
 
 class MainViewModel(
     private val repository: NextDnsRepository,
@@ -196,6 +206,8 @@ class MainViewModel(
     private val pendingBaselines = mutableMapOf<String, Boolean>()
 
     private var currentApiKey: String? = null
+    private var storedAccounts: List<StoredApiAccount> = emptyList()
+    private var accountSwitchJob: Job? = null
     private var profileSessionId: Long = 0L
     private var logsQueryVersion: Long = 0L
     private var syncClearJob: Job? = null
@@ -240,28 +252,126 @@ class MainViewModel(
     fun restoreSession() {
         scope.launch {
             _uiState.update { it.copy(authStage = AuthStage.INITIALIZING, authError = null) }
-            when (val read = keyStore.readApiKeyDetailed()) {
-                is ApiKeyReadResult.Found -> {
-                    authenticateAndLoad(read.apiKey, persistKey = false)
+            when (val read = keyStore.readAccountsDetailed()) {
+                is AccountsReadResult.Found -> {
+                    storedAccounts = read.accounts
+                    val primary = read.accounts.firstOrNull { it.id == read.activeAccountId }
+                        ?: read.accounts.first()
+                    _uiState.update {
+                        it.copy(
+                            accounts = accountSummaries(),
+                            activeAccountId = primary.id,
+                        )
+                    }
+                    try {
+                        val profiles = repository.getProfiles(primary.apiKey)
+                        activateAccountSession(primary, profiles, isInitialLoad = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: NextDnsException) {
+                        if (e.isUnauthorized) {
+                            if (storedAccounts.size <= 1) {
+                                keyStore.deleteApiKey()
+                                storedAccounts = emptyList()
+                                currentApiKey = null
+                                _uiState.update {
+                                    it.copy(
+                                        authStage = AuthStage.UNAUTHENTICATED,
+                                        isAuthenticating = false,
+                                        accounts = emptyList(),
+                                        activeAccountId = null,
+                                        authError = e.localizedMessage(isEn()),
+                                    )
+                                }
+                            } else {
+                                var recovered: Pair<StoredApiAccount, List<NextDnsProfile>>? = null
+                                for (candidate in storedAccounts.filterNot { it.id == primary.id }) {
+                                    val candidateProfiles = runCatchingCancellable {
+                                        repository.getProfiles(candidate.apiKey)
+                                    }.getOrNull()
+                                    if (candidateProfiles != null) {
+                                        recovered = candidate to candidateProfiles
+                                        break
+                                    }
+                                }
+                                if (recovered != null) {
+                                    val (fallback, fallbackProfiles) = recovered
+                                    keyStore.saveAccounts(storedAccounts, fallback.id)
+                                    activateAccountSession(fallback, fallbackProfiles, isInitialLoad = true)
+                                    _events.tryEmit(
+                                        UiEvent.ShowSnackbar(
+                                            if (isEn()) {
+                                                "API key for \"${displayNameFor(primary)}\" was unauthorized. Switched to \"${displayNameFor(fallback)}\"."
+                                            } else {
+                                                "API Key akun \"${displayNameFor(primary)}\" tidak valid. Beralih ke \"${displayNameFor(fallback)}\"."
+                                            },
+                                        ),
+                                    )
+                                } else {
+                                    _uiState.update {
+                                        it.copy(
+                                            authStage = AuthStage.UNAUTHENTICATED,
+                                            isAuthenticating = false,
+                                            authError = e.localizedMessage(isEn()),
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            _uiState.update {
+                                it.copy(
+                                    authStage = AuthStage.UNAUTHENTICATED,
+                                    isAuthenticating = false,
+                                    authError = e.localizedMessage(isEn()),
+                                )
+                            }
+                        }
+                    } catch (_: Exception) {
+                        _uiState.update {
+                            it.copy(
+                                authStage = AuthStage.UNAUTHENTICATED,
+                                isAuthenticating = false,
+                                authError = if (isEn()) {
+                                    "Could not verify API key. Check your internet connection."
+                                } else {
+                                    "Gagal memverifikasi API Key. Periksa koneksi Anda."
+                                },
+                            )
+                        }
+                    }
                 }
 
-                ApiKeyReadResult.NotFound -> {
-                    _uiState.update { it.copy(authStage = AuthStage.UNAUTHENTICATED, authError = null) }
-                }
-
-                ApiKeyReadResult.CorruptedOrReset -> {
+                AccountsReadResult.NotFound -> {
+                    storedAccounts = emptyList()
                     _uiState.update {
                         it.copy(
                             authStage = AuthStage.UNAUTHENTICATED,
+                            accounts = emptyList(),
+                            activeAccountId = null,
+                            authError = null,
+                        )
+                    }
+                }
+
+                AccountsReadResult.CorruptedOrReset -> {
+                    storedAccounts = emptyList()
+                    _uiState.update {
+                        it.copy(
+                            authStage = AuthStage.UNAUTHENTICATED,
+                            accounts = emptyList(),
+                            activeAccountId = null,
                             authError = s().authKeystoreCorrupted,
                         )
                     }
                 }
 
-                ApiKeyReadResult.TransientError -> {
+                AccountsReadResult.TransientError -> {
+                    storedAccounts = emptyList()
                     _uiState.update {
                         it.copy(
                             authStage = AuthStage.UNAUTHENTICATED,
+                            accounts = emptyList(),
+                            activeAccountId = null,
                             authError = s().authKeystoreTransientError,
                         )
                     }
@@ -270,8 +380,9 @@ class MainViewModel(
         }
     }
 
-    fun loginWithApiKey(rawKey: String) {
+    fun loginWithApiKey(rawKey: String, rawLabel: String = "") {
         val cleaned = rawKey.filterNot { it.isWhitespace() }
+        val cleanedLabel = rawLabel.trim().take(32)
         if (cleaned.isEmpty()) {
             _uiState.update {
                 it.copy(
@@ -282,7 +393,292 @@ class MainViewModel(
         }
         scope.launch {
             _uiState.update { it.copy(isAuthenticating = true, authError = null) }
-            authenticateAndLoad(cleaned, persistKey = true)
+            try {
+                val profiles = repository.getProfiles(cleaned)
+                val existing = storedAccounts.firstOrNull { it.apiKey == cleaned }
+                val targetAccount = if (existing != null) {
+                    val updated = if (cleanedLabel.isNotEmpty()) existing.copy(label = cleanedLabel) else existing
+                    storedAccounts = storedAccounts.map { if (it.id == existing.id) updated else it }
+                    updated
+                } else {
+                    val created = StoredApiAccount(
+                        id = generateAccountId(),
+                        label = cleanedLabel,
+                        apiKey = cleaned,
+                    )
+                    storedAccounts = storedAccounts + created
+                    created
+                }
+                keyStore.saveAccounts(storedAccounts, targetAccount.id)
+                activateAccountSession(targetAccount, profiles, isInitialLoad = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NextDnsException) {
+                _uiState.update {
+                    it.copy(
+                        authStage = AuthStage.UNAUTHENTICATED,
+                        isAuthenticating = false,
+                        authError = e.localizedMessage(isEn()),
+                    )
+                }
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        authStage = AuthStage.UNAUTHENTICATED,
+                        isAuthenticating = false,
+                        authError = if (isEn()) {
+                            "Could not verify API key. Check your internet connection."
+                        } else {
+                            "Gagal memverifikasi API Key. Periksa koneksi Anda."
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    fun addAccount(
+        rawLabel: String,
+        rawApiKey: String,
+        onError: (String) -> Unit = {},
+        onSuccess: () -> Unit = {},
+    ) {
+        val cleanedKey = rawApiKey.filterNot { it.isWhitespace() }
+        val cleanedLabel = rawLabel.trim().take(32)
+        if (cleanedKey.length < 16) {
+            onError(s().authApiKeyTooShort)
+            return
+        }
+        val duplicate = storedAccounts.firstOrNull { it.apiKey == cleanedKey }
+        if (duplicate != null) {
+            val dupName = displayNameFor(duplicate)
+            onError(
+                if (isEn()) {
+                    "This API key is already saved under \"$dupName\"."
+                } else {
+                    "API Key ini sudah tersimpan pada akun \"$dupName\"."
+                },
+            )
+            return
+        }
+
+        accountSwitchJob?.cancel()
+        accountSwitchJob = scope.launch {
+            _uiState.update { it.copy(isSwitchingAccount = true) }
+            try {
+                val profiles = repository.getProfiles(cleanedKey)
+                val newAccount = StoredApiAccount(
+                    id = generateAccountId(),
+                    label = cleanedLabel,
+                    apiKey = cleanedKey,
+                )
+                storedAccounts = storedAccounts + newAccount
+                keyStore.saveAccounts(storedAccounts, newAccount.id)
+                activateAccountSession(newAccount, profiles, isInitialLoad = false)
+                onSuccess()
+                val addedName = displayNameFor(newAccount)
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Account \"$addedName\" added & active"
+                        } else {
+                            "Akun \"$addedName\" ditambahkan & aktif"
+                        },
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NextDnsException) {
+                _uiState.update { it.copy(isSwitchingAccount = false) }
+                onError(e.localizedMessage(isEn()))
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isSwitchingAccount = false) }
+                onError(
+                    if (isEn()) {
+                        "Could not verify API key. Check your internet connection."
+                    } else {
+                        "Gagal memverifikasi API Key. Periksa koneksi Anda."
+                    },
+                )
+            }
+        }
+    }
+
+    fun switchAccount(
+        accountId: String,
+        onDone: () -> Unit = {},
+    ) {
+        if (_uiState.value.activeAccountId == accountId &&
+            _uiState.value.authStage == AuthStage.AUTHENTICATED
+        ) {
+            onDone()
+            return
+        }
+        val target = storedAccounts.firstOrNull { it.id == accountId } ?: return
+        accountSwitchJob?.cancel()
+        accountSwitchJob = scope.launch {
+            _uiState.update { it.copy(isSwitchingAccount = true) }
+            try {
+                val profiles = repository.getProfiles(target.apiKey)
+                keyStore.saveAccounts(storedAccounts, target.id)
+                activateAccountSession(target, profiles, isInitialLoad = false)
+                onDone()
+                val switchedName = displayNameFor(target)
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Switched to \"$switchedName\""
+                        } else {
+                            "Beralih ke akun \"$switchedName\""
+                        },
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NextDnsException) {
+                _uiState.update { it.copy(isSwitchingAccount = false) }
+                val targetName = displayNameFor(target)
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (e.isUnauthorized) {
+                            if (isEn()) {
+                                "API key for \"$targetName\" is unauthorized or revoked."
+                            } else {
+                                "API Key akun \"$targetName\" tidak valid atau dicabut."
+                            }
+                        } else {
+                            e.localizedMessage(isEn())
+                        },
+                    ),
+                )
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isSwitchingAccount = false) }
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Could not switch account. Check your connection."
+                        } else {
+                            "Gagal berpindah akun. Periksa koneksi Anda."
+                        },
+                    ),
+                )
+            }
+        }
+    }
+
+    fun renameAccount(
+        accountId: String,
+        rawLabel: String,
+        onError: (String) -> Unit = {},
+        onSuccess: () -> Unit = {},
+    ) {
+        val cleaned = rawLabel.trim().take(32)
+        if (cleaned.isEmpty()) {
+            onError(s().accountLabelEmptyError)
+            return
+        }
+        if (storedAccounts.none { it.id == accountId }) return
+        storedAccounts = storedAccounts.map { if (it.id == accountId) it.copy(label = cleaned) else it }
+        _uiState.update { it.copy(accounts = accountSummaries()) }
+        scope.launch {
+            keyStore.saveAccounts(storedAccounts, _uiState.value.activeAccountId)
+            onSuccess()
+            _events.tryEmit(
+                UiEvent.ShowSnackbar(
+                    if (isEn()) "Account renamed to \"$cleaned\"" else "Nama akun diubah menjadi \"$cleaned\"",
+                ),
+            )
+        }
+    }
+
+    fun removeAccount(
+        accountId: String,
+        onDone: () -> Unit = {},
+    ) {
+        val target = storedAccounts.firstOrNull { it.id == accountId } ?: return
+        val removedName = displayNameFor(target)
+        val remaining = storedAccounts.filterNot { it.id == accountId }
+        val wasActive = _uiState.value.activeAccountId == accountId
+        prefsStore.writeActiveProfileIdForAccount(accountId, null)
+
+        if (remaining.isEmpty()) {
+            onDone()
+            logout()
+            return
+        }
+
+        if (!wasActive) {
+            storedAccounts = remaining
+            _uiState.update { it.copy(accounts = accountSummaries()) }
+            scope.launch {
+                keyStore.saveAccounts(remaining, _uiState.value.activeAccountId)
+                onDone()
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) "Account \"$removedName\" removed" else "Akun \"$removedName\" dihapus",
+                    ),
+                )
+            }
+            return
+        }
+
+        profileSessionId++
+        logsQueryVersion++
+        cancelActiveProfileJobs()
+        accountSwitchJob?.cancel()
+        val next = remaining.first()
+        storedAccounts = remaining
+        currentApiKey = next.apiKey
+        accountSwitchJob = scope.launch {
+            _uiState.update { it.copy(isSwitchingAccount = true) }
+            keyStore.saveAccounts(remaining, next.id)
+            try {
+                val profiles = repository.getProfiles(next.apiKey)
+                activateAccountSession(next, profiles, isInitialLoad = false)
+                onDone()
+                val nextName = displayNameFor(next)
+                _events.tryEmit(
+                    UiEvent.ShowSnackbar(
+                        if (isEn()) {
+                            "Removed \"$removedName\" · switched to \"$nextName\""
+                        } else {
+                            "Akun \"$removedName\" dihapus · beralih ke \"$nextName\""
+                        },
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NextDnsException) {
+                _uiState.update {
+                    it.copy(
+                        authStage = AuthStage.UNAUTHENTICATED,
+                        isSwitchingAccount = false,
+                        accounts = accountSummaries(),
+                        activeAccountId = next.id,
+                        profiles = emptyList(),
+                        activeProfile = null,
+                        authError = e.localizedMessage(isEn()),
+                    )
+                }
+                onDone()
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        authStage = AuthStage.UNAUTHENTICATED,
+                        isSwitchingAccount = false,
+                        accounts = accountSummaries(),
+                        activeAccountId = next.id,
+                        profiles = emptyList(),
+                        activeProfile = null,
+                        authError = if (isEn()) {
+                            "Removed \"$removedName\", but could not connect to \"${displayNameFor(next)}\"."
+                        } else {
+                            "Akun \"$removedName\" dihapus, tetapi gagal terhubung ke \"${displayNameFor(next)}\"."
+                        },
+                    )
+                }
+                onDone()
+            }
         }
     }
 
@@ -295,6 +691,18 @@ class MainViewModel(
     private fun isEn(): Boolean = _uiState.value.appLanguage.isEnglish()
     private fun apiLocale(): String = if (isEn()) "en" else "id"
     private fun s(): AppStrings = stringsFor(_uiState.value.appLanguage)
+
+    private fun accountSummaries(): List<StoredAccountSummary> = storedAccounts.map { it.toSummary() }
+
+    private fun generateAccountId(): String =
+        "acct_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+
+    private fun displayNameFor(account: StoredApiAccount): String {
+        if (account.label.isNotBlank()) return account.label
+        if (storedAccounts.size <= 1) return s().defaultAccountLabel
+        val idx = storedAccounts.indexOfFirst { it.id == account.id }.coerceAtLeast(0)
+        return "${s().accountLabelPrefix} ${idx + 1}"
+    }
 
     private fun requireEditableProfile(): NextDnsProfile? {
         val profile = _uiState.value.activeProfile ?: return null
@@ -328,72 +736,131 @@ class MainViewModel(
         activeMutationJobs.clear()
     }
 
-    private suspend fun authenticateAndLoad(apiKey: String, persistKey: Boolean) {
-        try {
-            val profiles = repository.getProfiles(apiKey)
-            if (persistKey) {
-                keyStore.writeApiKey(apiKey)
-            }
-            currentApiKey = apiKey
-            if (profiles.isEmpty()) {
-                prefsStore.activeProfileId = null
-                _uiState.update {
-                    it.copy(
-                        authStage = AuthStage.NO_PROFILES,
-                        isAuthenticating = false,
-                        authError = null,
-                        profiles = emptyList(),
-                        activeProfile = null,
-                    )
-                }
-                return
-            }
+    private fun activateAccountSession(
+        account: StoredApiAccount,
+        profiles: List<NextDnsProfile>,
+        isInitialLoad: Boolean = false,
+    ) {
+        val keepExpanded = !isInitialLoad && _uiState.value.isDetailedAnalyticsExpanded
+        cancelActiveProfileJobs()
+        profileSessionId++
+        logsQueryVersion++
+        currentApiKey = account.apiKey
 
-            val savedProfileId = prefsStore.activeProfileId
-            val selected = profiles.firstOrNull { it.id == savedProfileId } ?: profiles.first()
-            prefsStore.activeProfileId = selected.id
-            profileSessionId++
-            logsQueryVersion++
-
+        if (profiles.isEmpty()) {
+            prefsStore.writeActiveProfileIdForAccount(account.id, null)
             _uiState.update {
                 it.copy(
-                    authStage = AuthStage.AUTHENTICATED,
+                    authStage = AuthStage.NO_PROFILES,
                     isAuthenticating = false,
+                    isSwitchingAccount = false,
                     authError = null,
-                    profiles = profiles,
-                    activeProfile = selected,
-                    profileSnapshots = loadSnapshotSummariesFor(selected.id),
-                    androidPrivateDns = privateDnsInspector.inspect(),
+                    accounts = accountSummaries(),
+                    activeAccountId = account.id,
+                    profiles = emptyList(),
+                    activeProfile = null,
+                    syncStatus = SyncStatus.Idle,
+                    hasLoadedProfileData = false,
+                    lastLoadedAtMillis = null,
+                    partialLoadWarning = null,
+                    isApplyingGuidePreset = false,
+                    applyProgressLabel = null,
+                    configError = null,
+                    security = SecurityConfig.EMPTY,
+                    privacy = PrivacyConfig.EMPTY,
+                    parentalControl = ParentalControlConfig.EMPTY,
+                    settings = SettingsConfig.EMPTY,
+                    denylist = emptyList(),
+                    allowlist = emptyList(),
+                    rewrites = emptyList(),
+                    logs = emptyList(),
+                    nextCursor = null,
+                    logsLoadMoreError = null,
+                    logsCapReached = false,
+                    logDeviceFilterId = null,
+                    logDeviceFilterLabel = null,
+                    logReasonFilter = null,
+                    topDomainsByReason = emptyList(),
+                    isLoadingTopDomainsByReason = false,
+                    analytics = AnalyticsStatusSummary.EMPTY,
+                    isLoadingHomeAnalytics = false,
+                    detailedAnalytics = DetailedAnalytics.EMPTY,
+                    isLoadingDetailedAnalytics = false,
+                    hasLoadedDetailedAnalytics = false,
+                    detailedAnalyticsError = null,
+                    recentBlockedLogs = emptyList(),
+                    isLoadingRecentBlocked = false,
+                    dnsConnectionTest = null,
+                    dnsConnectionError = null,
+                    dnsConnectionCheckedAtMillis = null,
                 )
             }
-            loadAllForActiveProfile()
+            if (isInitialLoad) {
+                syncYokoffingGuideIfStale()
+                checkForAppUpdatesIfStale()
+            }
+            return
+        }
+
+        val savedProfileId = prefsStore.readActiveProfileIdForAccount(account.id)
+        val selected = profiles.firstOrNull { it.id == savedProfileId } ?: profiles.first()
+        prefsStore.writeActiveProfileIdForAccount(account.id, selected.id)
+        val nextSnapshots = loadSnapshotSummariesFor(selected.id)
+
+        _uiState.update {
+            it.copy(
+                authStage = AuthStage.AUTHENTICATED,
+                isAuthenticating = false,
+                isSwitchingAccount = false,
+                authError = null,
+                accounts = accountSummaries(),
+                activeAccountId = account.id,
+                profiles = profiles,
+                activeProfile = selected,
+                syncStatus = SyncStatus.Idle,
+                hasLoadedProfileData = false,
+                lastLoadedAtMillis = null,
+                partialLoadWarning = null,
+                isApplyingGuidePreset = false,
+                applyProgressLabel = null,
+                configError = null,
+                security = SecurityConfig.EMPTY,
+                privacy = PrivacyConfig.EMPTY,
+                parentalControl = ParentalControlConfig.EMPTY,
+                settings = SettingsConfig.EMPTY,
+                denylist = emptyList(),
+                allowlist = emptyList(),
+                rewrites = emptyList(),
+                logs = emptyList(),
+                nextCursor = null,
+                logsLoadMoreError = null,
+                logsCapReached = false,
+                logDeviceFilterId = null,
+                logDeviceFilterLabel = null,
+                logReasonFilter = null,
+                topDomainsByReason = emptyList(),
+                isLoadingTopDomainsByReason = false,
+                analytics = AnalyticsStatusSummary.EMPTY,
+                isLoadingHomeAnalytics = false,
+                detailedAnalytics = DetailedAnalytics.EMPTY,
+                isLoadingDetailedAnalytics = false,
+                hasLoadedDetailedAnalytics = false,
+                detailedAnalyticsError = null,
+                recentBlockedLogs = emptyList(),
+                isLoadingRecentBlocked = false,
+                profileSnapshots = nextSnapshots,
+                dnsConnectionTest = null,
+                dnsConnectionError = null,
+                dnsConnectionCheckedAtMillis = null,
+                androidPrivateDns = privateDnsInspector.inspect(),
+            )
+        }
+        loadAllForActiveProfile()
+        if (isInitialLoad) {
             syncYokoffingGuideIfStale()
             checkForAppUpdatesIfStale()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: NextDnsException) {
-            if (!persistKey && e.isUnauthorized) {
-                keyStore.deleteApiKey()
-            }
-            _uiState.update {
-                it.copy(
-                    authStage = AuthStage.UNAUTHENTICATED,
-                    isAuthenticating = false,
-                    authError = e.localizedMessage(isEn()),
-                )
-            }
-        } catch (_: Exception) {
-            _uiState.update {
-                it.copy(
-                    authStage = AuthStage.UNAUTHENTICATED,
-                    isAuthenticating = false,
-                    authError = if (isEn()) {
-                        "Could not verify API key. Check your internet connection."
-                    } else {
-                        "Gagal memverifikasi API Key. Periksa koneksi Anda."
-                    },
-                )
-            }
+        } else if (keepExpanded) {
+            loadDetailedAnalytics()
         }
     }
 
@@ -404,7 +871,12 @@ class MainViewModel(
         profileSessionId++
         logsQueryVersion++
         cancelActiveProfileJobs()
-        prefsStore.activeProfileId = profile.id
+        val currentAccId = _uiState.value.activeAccountId
+        if (currentAccId != null) {
+            prefsStore.writeActiveProfileIdForAccount(currentAccId, profile.id)
+        } else {
+            prefsStore.activeProfileId = profile.id
+        }
         val keepExpanded = _uiState.value.isDetailedAnalyticsExpanded
         val nextSnapshots = loadSnapshotSummariesFor(profile.id)
         _uiState.update {
@@ -589,7 +1061,12 @@ class MainViewModel(
                     profileSessionId++
                     logsQueryVersion++
                     cancelActiveProfileJobs()
-                    prefsStore.activeProfileId = null
+                    val currentAccId = _uiState.value.activeAccountId
+                    if (currentAccId != null) {
+                        prefsStore.writeActiveProfileIdForAccount(currentAccId, null)
+                    } else {
+                        prefsStore.activeProfileId = null
+                    }
                     onSuccess()
                     _uiState.update {
                         AppUiState(
@@ -599,15 +1076,19 @@ class MainViewModel(
                             } else {
                                 "Keluar dari profil bersama \"${profile.name}\". Akun ini belum memiliki profil lain."
                             },
+                            accounts = it.accounts,
+                            activeAccountId = it.activeAccountId,
                             privateDnsDeviceName = it.privateDnsDeviceName,
                             isAdvancedMode = it.isAdvancedMode,
                             showBetaFeatures = it.showBetaFeatures,
                             themeMode = it.themeMode,
                             appLanguage = it.appLanguage,
+                            homeQueryRange = it.homeQueryRange,
                             catalog = it.catalog,
                             selectedGuideRepo = it.selectedGuideRepo,
                             yokoffingGuide = it.yokoffingGuide,
                             selectedYokoffingTier = it.selectedYokoffingTier,
+                            regionalBlocklistCode = it.regionalBlocklistCode,
                         )
                     }
                     return@launch
@@ -660,11 +1141,15 @@ class MainViewModel(
         profileSessionId++
         logsQueryVersion++
         cancelActiveProfileJobs()
+        accountSwitchJob?.cancel()
         guideSyncJob?.cancel()
+        val accountsToClear = storedAccounts
+        storedAccounts = emptyList()
+        currentApiKey = null
         scope.launch {
             keyStore.deleteApiKey()
+            accountsToClear.forEach { prefsStore.writeActiveProfileIdForAccount(it.id, null) }
             prefsStore.activeProfileId = null
-            currentApiKey = null
             _uiState.update {
                 AppUiState(
                     authStage = AuthStage.UNAUTHENTICATED,
@@ -678,6 +1163,7 @@ class MainViewModel(
                     selectedGuideRepo = it.selectedGuideRepo,
                     yokoffingGuide = it.yokoffingGuide,
                     selectedYokoffingTier = it.selectedYokoffingTier,
+                    regionalBlocklistCode = it.regionalBlocklistCode,
                 )
             }
         }

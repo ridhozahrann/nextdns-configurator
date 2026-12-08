@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -22,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Key
@@ -67,7 +70,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.storage.AppLanguage
+import id.ridhozahrann.nextdns.core.storage.StoredAccountSummary
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
+import id.ridhozahrann.nextdns.ui.components.accountDisplayLabel
 import id.ridhozahrann.nextdns.ui.state.UiEvent
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -81,13 +86,14 @@ fun AuthScreen(
     errorMessage: String?,
     appLanguage: AppLanguage = AppLanguage.SYSTEM,
     onSelectLanguage: (AppLanguage) -> Unit = {},
-    onSubmitApiKey: (String) -> Unit,
+    onSubmitApiKey: (apiKey: String, accountLabel: String) -> Unit,
     onClearError: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
+    var accountLabelInput by rememberSaveable { mutableStateOf("") }
     var apiKeyInput by rememberSaveable { mutableStateOf("") }
     var showKey by rememberSaveable { mutableStateOf(false) }
     var localValidationError by remember { mutableStateOf<String?>(null) }
@@ -100,7 +106,7 @@ fun AuthScreen(
         }
         localValidationError = null
         apiKeyInput = cleaned
-        onSubmitApiKey(cleaned)
+        onSubmitApiKey(cleaned, accountLabelInput.trim())
     }
 
     Scaffold { innerPadding ->
@@ -198,6 +204,32 @@ fun AuthScreen(
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
+
+                        OutlinedTextField(
+                            value = accountLabelInput,
+                            onValueChange = {
+                                accountLabelInput = it.filterNot { ch -> ch == '\n' || ch == '\r' }.take(32)
+                            },
+                            label = {
+                                Text(
+                                    text = strings.accountLabelOptionalField,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            placeholder = {
+                                Text(
+                                    text = strings.accountLabelPlaceholder,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            singleLine = true,
+                            enabled = !isLoading,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
 
                         OutlinedTextField(
                             value = apiKeyInput,
@@ -363,6 +395,9 @@ fun NoProfilesScreen(
     appLanguage: AppLanguage = AppLanguage.SYSTEM,
     onSelectLanguage: (AppLanguage) -> Unit = {},
     events: SharedFlow<UiEvent>? = null,
+    accounts: List<StoredAccountSummary> = emptyList(),
+    activeAccountId: String? = null,
+    onSwitchAccount: (String) -> Unit = {},
     onCreateProfile: (name: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit,
     onReload: () -> Unit,
     onLogout: () -> Unit,
@@ -453,6 +488,37 @@ fun NoProfilesScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+
+                if (accounts.size > 1) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        itemsIndexed(accounts, key = { _, acc -> acc.id }) { index, acc ->
+                            val selected = acc.id == activeAccountId
+                            FilterChip(
+                                selected = selected,
+                                enabled = !isBusy,
+                                onClick = { onSwitchAccount(acc.id) },
+                                leadingIcon = if (selected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                label = {
+                                    Text(
+                                        text = accountDisplayLabel(acc, index, accounts.size, strings),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                        }
+                    }
                 }
 
                 if (!statusMessage.isNullOrBlank()) {
