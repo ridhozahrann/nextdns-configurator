@@ -1,0 +1,5 @@
+v1.10.0:
+- Multi-account management: save, label, rename, switch, or remove multiple NextDNS API key accounts in encrypted Android Keystore
+- Biometric & screen-lock security overlay with configurable timeout and Recent Apps privacy protection
+- Flexible Home query analytics ranges (24h, 7d, 30d, this month, 3 months, all time)
+- Cleaner Home screen navigation with dedicated preset details sheet and safe non-Home Back navigation

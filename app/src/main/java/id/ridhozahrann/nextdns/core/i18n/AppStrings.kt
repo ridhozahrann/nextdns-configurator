@@ -539,6 +539,60 @@ interface AppStrings {
     val aboutLicenseSubtitle: String
     val aboutPrivacyNote: String
     val aboutAffiliationDisclaimer: String
+    // Why blocked inspector
+    val whyBlockedAction: String
+    val whyBlockedMenuTitle: String
+    val queryDetailsMenuTitle: String
+    val whyBlockedSubtitle: String
+    val whyBlockedNoReasonHint: String
+    val whyBlockedAllowExactFormat: String // %s = exact domain
+    val whyBlockedAllowRootFormat: String // %s = root domain
+    val whyBlockedRootNote: String
+    val whyBlockedAlreadyAllowed: String
+    val whyBlockedFilterByReason: String
+    val whyBlockedCategoryBlocklist: String
+    val whyBlockedCategorySecurity: String
+    val whyBlockedCategoryNative: String
+    val whyBlockedCategoryParental: String
+    val whyBlockedCategoryDenylist: String
+    val whyBlockedCategoryRule: String
+    // Onboarding setup wizard
+    val onboardingTitle: String
+    val onboardingStepFormat: String // %d = current step (1..3)
+    val onboardingSkip: String
+    val onboardingNext: String
+    val onboardingBack: String
+    val onboardingFinish: String
+    val onboardingStep1Title: String
+    val onboardingStep1Body: String
+    val onboardingStep2Title: String
+    val onboardingStep2Body: String
+    val onboardingStep2Instructions: String
+    val onboardingStep3Title: String
+    val onboardingStep3Body: String
+    val onboardingReplayTitle: String
+    val onboardingReplaySubtitle: String
+    // Cross-profile comparison
+    val compareProfilesAction: String
+    val compareProfilesTitle: String
+    val compareProfilesSubtitle: String
+    val compareLeftProfileLabel: String
+    val compareRightProfileLabel: String
+    val compareSwapProfilesDesc: String
+    val compareIdenticalTitle: String
+    val compareIdenticalSubtitle: String
+    val compareDiffCountFormat: String // %d = count
+    val compareLoadingMessage: String
+    val compareNeedTwoProfiles: String
+    val compareAllFilter: String
+    val compareOnlyInFormat: String // %s = profile name
+    val compareSectionSecurity: String
+    val compareSectionPrivacy: String
+    val compareSectionParental: String
+    val compareSectionSettings: String
+    val compareSectionDenylist: String
+    val compareSectionAllowlist: String
+    val compareSectionRewrites: String
 
     companion object {
         val En: AppStrings = object : AppStrings {
@@ -1052,6 +1106,57 @@ interface AppStrings {
             override val aboutLicenseSubtitle = "Open-source license terms"
             override val aboutPrivacyNote = "Privacy: No telemetry or analytics SDKs. Your API key is encrypted locally with Android Keystore and sent only to api.nextdns.io."
             override val aboutAffiliationDisclaimer = "Independent open-source client. Not affiliated with or endorsed by NextDNS, Inc."
+            override val whyBlockedAction = "Why?"
+            override val whyBlockedMenuTitle = "Why was this blocked?"
+            override val queryDetailsMenuTitle = "Query details"
+            override val whyBlockedSubtitle = "Matched rules & blocklists for this query"
+            override val whyBlockedNoReasonHint = "NextDNS did not attach a specific blocklist reason to this query record."
+            override val whyBlockedAllowExactFormat = "Allow exact: %s"
+            override val whyBlockedAllowRootFormat = "Allow root: %s"
+            override val whyBlockedRootNote = "Allowing the root domain covers all its subdomains in NextDNS."
+            override val whyBlockedAlreadyAllowed = "Already in Allowlist"
+            override val whyBlockedFilterByReason = "Filter logs by this rule"
+            override val whyBlockedCategoryBlocklist = "Blocklist"
+            override val whyBlockedCategorySecurity = "Security"
+            override val whyBlockedCategoryNative = "Native Tracker"
+            override val whyBlockedCategoryParental = "Parental Control"
+            override val whyBlockedCategoryDenylist = "Denylist"
+            override val whyBlockedCategoryRule = "Rule"
+            override val onboardingTitle = "Quick Setup"
+            override val onboardingStepFormat = "Step %d of 3"
+            override val onboardingSkip = "Skip"
+            override val onboardingNext = "Next"
+            override val onboardingBack = "Back"
+            override val onboardingFinish = "Finish"
+            override val onboardingStep1Title = "Profile connected"
+            override val onboardingStep1Body = "Your account is signed in. Optionally label this phone below so it appears clearly in NextDNS Logs."
+            override val onboardingStep2Title = "Enable Private DNS"
+            override val onboardingStep2Body = "Copy your hostname below, then set Android Private DNS to Private DNS provider hostname."
+            override val onboardingStep2Instructions = "Settings -> Network & internet -> Private DNS -> Private DNS provider hostname"
+            override val onboardingStep3Title = "Verify live connection"
+            override val onboardingStep3Body = "Check that queries from this device are routing through your active NextDNS profile."
+            override val onboardingReplayTitle = "Quick setup guide"
+            override val onboardingReplaySubtitle = "Walk through Private DNS setup and live verification again"
+            override val compareProfilesAction = "Compare profiles"
+            override val compareProfilesTitle = "Compare Profiles"
+            override val compareProfilesSubtitle = "Spot configuration differences between two profiles"
+            override val compareLeftProfileLabel = "Profile A"
+            override val compareRightProfileLabel = "Profile B"
+            override val compareSwapProfilesDesc = "Swap profiles"
+            override val compareIdenticalTitle = "Profiles match"
+            override val compareIdenticalSubtitle = "No configuration differences found between these two profiles."
+            override val compareDiffCountFormat = "%d differences"
+            override val compareLoadingMessage = "Loading profile configuration..."
+            override val compareNeedTwoProfiles = "Create or connect at least 2 profiles to compare."
+            override val compareAllFilter = "All"
+            override val compareOnlyInFormat = "Only in %s"
+            override val compareSectionSecurity = "Security"
+            override val compareSectionPrivacy = "Privacy"
+            override val compareSectionParental = "Parental"
+            override val compareSectionSettings = "Settings"
+            override val compareSectionDenylist = "Denylist"
+            override val compareSectionAllowlist = "Allowlist"
+            override val compareSectionRewrites = "DNS Rewrites"
         }
 
         val Id: AppStrings = object : AppStrings {
@@ -1565,6 +1670,57 @@ interface AppStrings {
             override val aboutLicenseSubtitle = "Ketentuan lisensi open-source"
             override val aboutPrivacyNote = "Privasi: Tanpa telemetri atau SDK analitik. API Key dienkripsi lokal dengan Android Keystore dan hanya dikirim ke api.nextdns.io."
             override val aboutAffiliationDisclaimer = "Klien open-source independen. Tidak berafiliasi atau didukung oleh NextDNS, Inc."
+            override val whyBlockedAction = "Kenapa?"
+            override val whyBlockedMenuTitle = "Kenapa diblokir?"
+            override val queryDetailsMenuTitle = "Detail kueri"
+            override val whyBlockedSubtitle = "Aturan & blocklist yang cocok untuk kueri ini"
+            override val whyBlockedNoReasonHint = "NextDNS tidak menyertakan alasan blocklist spesifik pada catatan kueri ini."
+            override val whyBlockedAllowExactFormat = "Izinkan persis: %s"
+            override val whyBlockedAllowRootFormat = "Izinkan root: %s"
+            override val whyBlockedRootNote = "Mengizinkan domain root otomatis mencakup semua subdomain-nya di NextDNS."
+            override val whyBlockedAlreadyAllowed = "Sudah di Allowlist"
+            override val whyBlockedFilterByReason = "Filter log berdasarkan aturan ini"
+            override val whyBlockedCategoryBlocklist = "Blocklist"
+            override val whyBlockedCategorySecurity = "Keamanan"
+            override val whyBlockedCategoryNative = "Pelacak Bawaan"
+            override val whyBlockedCategoryParental = "Kontrol Orang Tua"
+            override val whyBlockedCategoryDenylist = "Denylist"
+            override val whyBlockedCategoryRule = "Aturan"
+            override val onboardingTitle = "Panduan Setup Awal"
+            override val onboardingStepFormat = "Langkah %d dari 3"
+            override val onboardingSkip = "Lewati"
+            override val onboardingNext = "Lanjut"
+            override val onboardingBack = "Kembali"
+            override val onboardingFinish = "Selesai"
+            override val onboardingStep1Title = "Profil terhubung"
+            override val onboardingStep1Body = "Akun Anda sudah masuk. Beri nama perangkat di bawah (opsional) agar mudah dikenali di Log NextDNS."
+            override val onboardingStep2Title = "Aktifkan Private DNS"
+            override val onboardingStep2Body = "Salin hostname di bawah, lalu tempel di menu Private DNS Android pada opsi Hostname penyedia Private DNS."
+            override val onboardingStep2Instructions = "Setelan -> Jaringan & internet -> DNS Pribadi -> Nama host penyedia DNS pribadi"
+            override val onboardingStep3Title = "Verifikasi koneksi"
+            override val onboardingStep3Body = "Pastikan kueri dari ponsel ini sudah berjalan melalui profil NextDNS yang dipilih."
+            override val onboardingReplayTitle = "Panduan setup awal"
+            override val onboardingReplaySubtitle = "Ulangi langkah pemasangan Private DNS dan verifikasi koneksi"
+            override val compareProfilesAction = "Bandingkan profil"
+            override val compareProfilesTitle = "Bandingkan Profil"
+            override val compareProfilesSubtitle = "Lihat perbedaan konfigurasi antara dua profil"
+            override val compareLeftProfileLabel = "Profil A"
+            override val compareRightProfileLabel = "Profil B"
+            override val compareSwapProfilesDesc = "Tukar profil"
+            override val compareIdenticalTitle = "Konfigurasi sama"
+            override val compareIdenticalSubtitle = "Tidak ditemukan perbedaan konfigurasi di antara kedua profil ini."
+            override val compareDiffCountFormat = "%d perbedaan"
+            override val compareLoadingMessage = "Memuat konfigurasi profil..."
+            override val compareNeedTwoProfiles = "Buat atau hubungkan minimal 2 profil untuk membandingkan."
+            override val compareAllFilter = "Semua"
+            override val compareOnlyInFormat = "Hanya di %s"
+            override val compareSectionSecurity = "Keamanan"
+            override val compareSectionPrivacy = "Privasi"
+            override val compareSectionParental = "Orang Tua"
+            override val compareSectionSettings = "Setelan"
+            override val compareSectionDenylist = "Denylist"
+            override val compareSectionAllowlist = "Allowlist"
+            override val compareSectionRewrites = "DNS Rewrites"
         }
     }
 }

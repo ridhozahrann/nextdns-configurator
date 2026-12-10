@@ -70,6 +70,8 @@ import id.ridhozahrann.nextdns.data.model.DnsRewrite
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.data.model.ProfileRole
+import id.ridhozahrann.nextdns.ui.components.OnboardingWizardSheet
+import id.ridhozahrann.nextdns.ui.components.ProfileCompareSheet
 import id.ridhozahrann.nextdns.ui.components.ProfileSwitcherSheet
 import id.ridhozahrann.nextdns.ui.components.SyncStatusBanner
 import id.ridhozahrann.nextdns.ui.components.accountDisplayLabel
@@ -104,6 +106,7 @@ fun HomeShell(
 
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.HOME) }
     var showProfileSheet by remember { mutableStateOf(false) }
+    var showCompareSheet by remember { mutableStateOf(false) }
 
     val homeListState = rememberLazyListState()
     val logsListState = rememberLazyListState()
@@ -503,6 +506,7 @@ fun HomeShell(
                             onSelectReasonFilter = viewModel::setLogReasonFilter,
                             onClearFilters = viewModel::clearLogFilters,
                             listState = logsListState,
+                            onSelectLiveLogInterval = viewModel::setLiveLogRefreshInterval,
                             onSilentRefresh = {
                                 viewModel.reloadLogs(refreshDetailedAnalytics = false, silent = true)
                             },
@@ -599,6 +603,8 @@ fun HomeShell(
                                 viewModel.addRewrite(name, content, onValidationError = onErr, onSuccess = onSuccess)
                             },
                             onDeleteRewrite = viewModel::deleteRewrite,
+                            onOpenCompareProfiles = { showCompareSheet = true },
+                            onOpenOnboardingWizard = viewModel::openOnboardingWizard,
                         )
                     }
                 }
@@ -622,7 +628,42 @@ fun HomeShell(
             isSwitchingAccount = state.isSwitchingAccount,
             onSwitchAccount = viewModel::switchAccount,
             onAddAccount = viewModel::addAccount,
+            onCompareProfiles = {
+                showProfileSheet = false
+                showCompareSheet = true
+            },
             onDismiss = { showProfileSheet = false },
+        )
+    }
+
+    if (showCompareSheet) {
+        ProfileCompareSheet(
+            profiles = state.profiles,
+            activeProfile = state.activeProfile,
+            leftProfileId = state.compareLeftProfileId,
+            rightProfileId = state.compareRightProfileId,
+            leftConfig = state.compareLeftConfig,
+            rightConfig = state.compareRightConfig,
+            isLoading = state.isLoadingProfileComparison,
+            errorMessage = state.profileComparisonError,
+            catalog = state.catalog,
+            onSelectProfiles = { leftId, rightId ->
+                viewModel.compareProfiles(leftId, rightId)
+            },
+            onDismiss = {
+                showCompareSheet = false
+                viewModel.clearProfileComparison()
+            },
+        )
+    }
+
+    if (state.showOnboardingWizard) {
+        OnboardingWizardSheet(
+            state = state,
+            onDeviceNameChange = viewModel::setPrivateDnsDeviceName,
+            onCopyHostname = ::copyToClipboard,
+            onCheckDnsConnection = viewModel::checkDnsConnection,
+            onComplete = viewModel::completeOnboardingWizard,
         )
     }
 }

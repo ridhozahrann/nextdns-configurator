@@ -1103,8 +1103,9 @@ class NextDnsApiClient(
                         throw err
                     }
                 }
-                if (retryDelayMs != null) {
-                    delay(retryDelayMs!!)
+                val waitMs = retryDelayMs
+                if (waitMs != null) {
+                    delay(waitMs)
                     continue
                 }
             } catch (e: NextDnsException) {

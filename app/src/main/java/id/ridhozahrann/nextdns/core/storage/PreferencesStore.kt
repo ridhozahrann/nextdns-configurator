@@ -109,6 +109,9 @@ interface PreferencesStore {
     var homeQueryRangeId: String?
         get() = null
         set(_) {}
+    var liveLogRefreshIntervalId: String?
+        get() = null
+        set(_) {}
     var appLockEnabled: Boolean
         get() = false
         set(_) {}
@@ -117,6 +120,9 @@ interface PreferencesStore {
         set(_) {}
     var hideAppPreview: Boolean
         get() = true
+        set(_) {}
+    var onboardingCompleted: Boolean
+        get() = false
         set(_) {}
     fun readProfileSnapshotsJson(profileId: String): String? = null
     fun writeProfileSnapshotsJson(profileId: String, json: String?) {}
@@ -262,6 +268,16 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
             }
         }
 
+    override var liveLogRefreshIntervalId: String?
+        get() = prefs.getString("live_log_refresh_interval_id", null)
+        set(value) {
+            if (value.isNullOrBlank()) {
+                prefs.edit().remove("live_log_refresh_interval_id").apply()
+            } else {
+                prefs.edit().putString("live_log_refresh_interval_id", value.trim()).apply()
+            }
+        }
+
     override var appLockEnabled: Boolean
         get() = prefs.getBoolean("app_lock_enabled", false)
         set(value) = prefs.edit().putBoolean("app_lock_enabled", value).apply()
@@ -279,6 +295,10 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
     override var hideAppPreview: Boolean
         get() = prefs.getBoolean("hide_app_preview", true)
         set(value) = prefs.edit().putBoolean("hide_app_preview", value).apply()
+
+    override var onboardingCompleted: Boolean
+        get() = prefs.getBoolean("onboarding_completed", false)
+        set(value) = prefs.edit().putBoolean("onboarding_completed", value).apply()
 
     override fun readProfileSnapshotsJson(profileId: String): String? =
         prefs.getString("profile_snapshots_$profileId", null)
@@ -323,9 +343,11 @@ class InMemoryPreferencesStore(
     override var regionalBlocklistCode: String? = null,
     override var lastUpdateCheckMillis: Long? = null,
     override var homeQueryRangeId: String? = null,
+    override var liveLogRefreshIntervalId: String? = null,
     override var appLockEnabled: Boolean = false,
     override var appLockTimeoutId: String? = null,
     override var hideAppPreview: Boolean = true,
+    override var onboardingCompleted: Boolean = true,
 ) : PreferencesStore {
     private val snapshotsByProfile = mutableMapOf<String, String>()
     private val activeProfileByAccount = mutableMapOf<String, String>()

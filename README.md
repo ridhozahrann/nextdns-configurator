@@ -91,7 +91,7 @@ Managing NextDNS on mobile often means juggling dense web dashboards, wondering 
 
 ### 2. Logs & Analytics: Visibility & Quota Tracking
 - **Query Summary & Free-Tier 300K Quota Meter:** Track total, blocked, and allowed queries alongside your monthly free-tier quota usage.
-- **Detailed Analytics (Lazy-Loaded):** Query activity timeline (`1h`, `24h`, `7d`, `30d`), encrypted DNS & DNSSEC percentages, DNS protocol breakdown, top blocking reasons, active devices, and GAFAM traffic share.
+- **Detailed Analytics (Lazy-Loaded):** Query activity timeline (`24h`, `7d`, `30d`), encrypted DNS & DNSSEC percentages, DNS protocol breakdown, top blocking reasons, active devices, and GAFAM traffic share.
 - **Powerful Log Filtering & Live Mode:** Toggle **Live** auto-refresh mode, spot when query logging is disabled via the status banner, filter by status (`All`, `Blocked`, `Allowed`, `Error`, `Rewritten`, `Relayed`), search domains, filter by **Device** or **Blocking Reason**, inspect top blocked domains per reason, and allow/block straight from any row.
 - **Log Management:** Clear profile logs safely with confirmation and region-change warnings.
 

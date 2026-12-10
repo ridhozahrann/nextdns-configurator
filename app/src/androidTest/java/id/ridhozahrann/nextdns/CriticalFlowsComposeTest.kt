@@ -1,0 +1,363 @@
+package id.ridhozahrann.nextdns
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
+import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotSummary
+import id.ridhozahrann.nextdns.core.i18n.AppStrings
+import id.ridhozahrann.nextdns.core.i18n.LocalStrings
+import id.ridhozahrann.nextdns.core.storage.AppThemeMode
+import id.ridhozahrann.nextdns.data.model.DnsLogEntry
+import id.ridhozahrann.nextdns.data.model.FeatureCatalog
+import id.ridhozahrann.nextdns.data.model.LiveLogRefreshInterval
+import id.ridhozahrann.nextdns.data.model.LogReason
+import id.ridhozahrann.nextdns.data.model.NextDnsProfile
+import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
+import id.ridhozahrann.nextdns.data.model.PrivacyConfig
+import id.ridhozahrann.nextdns.data.model.ProfileFullConfig
+import id.ridhozahrann.nextdns.data.model.SecurityConfig
+import id.ridhozahrann.nextdns.data.model.SettingsConfig
+import id.ridhozahrann.nextdns.ui.components.OnboardingWizardSheet
+import id.ridhozahrann.nextdns.ui.components.ProfileCompareSheet
+import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
+import id.ridhozahrann.nextdns.ui.components.WhyBlockedSheet
+import id.ridhozahrann.nextdns.ui.screens.AppLockScreen
+import id.ridhozahrann.nextdns.ui.screens.AuthScreen
+import id.ridhozahrann.nextdns.ui.screens.HomeScreen
+import id.ridhozahrann.nextdns.ui.screens.LogsScreen
+import id.ridhozahrann.nextdns.ui.screens.SettingsScreen
+import id.ridhozahrann.nextdns.ui.state.AppUiState
+import id.ridhozahrann.nextdns.ui.theme.NextDnsTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class CriticalFlowsComposeTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Composable
+    private fun TestScreenHost(content: @Composable () -> Unit) {
+        CompositionLocalProvider(LocalStrings provides AppStrings.En) {
+            NextDnsTheme(themeMode = AppThemeMode.LIGHT) {
+                content()
+            }
+        }
+    }
+
+    @Test
+    fun authScreen_validatesShortApiKey_andSubmitsValidKey() {
+        var submittedKey: String? = null
+        composeRule.setContent {
+            TestScreenHost {
+                AuthScreen(
+                    isLoading = false,
+                    errorMessage = null,
+                    onSubmitApiKey = { key, _ -> submittedKey = key },
+                )
+            }
+        }
+
+        val apiKeyField = hasSetTextAction() and hasText(AppStrings.En.apiKeyLabel)
+        composeRule.onNode(apiKeyField).performTextInput("short")
+        composeRule.onNodeWithText(AppStrings.En.connectAccount).performClick()
+
+        composeRule.onNodeWithText(AppStrings.En.authApiKeyTooShort).assertIsDisplayed()
+        assertNull(submittedKey)
+
+        composeRule.onNode(apiKeyField).performTextReplacement("nextdns_valid_api_key_123456")
+        composeRule.onNodeWithText(AppStrings.En.connectAccount).performClick()
+
+        assertEquals("nextdns_valid_api_key_123456", submittedKey)
+    }
+
+    @Test
+    fun homeScreen_opensApplyPresetDialog_andConfirms() {
+        var applyConfirmed = false
+        composeRule.setContent {
+            TestScreenHost {
+                HomeScreen(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile(id = "abc123", name = "Personal"),
+                        hasLoadedProfileData = true,
+                        isLoadingConfig = false,
+                    ),
+                    onRefresh = {},
+                    onSelectTier = {},
+                    onApplyFullGuide = { _, _, _, _, _ -> applyConfirmed = true },
+                    onSyncGuide = {},
+                    onToggleSectionBoolean = { _, _, _, _ -> },
+                    onApplyBlocklistTier = {},
+                    onUpdateLogLocation = {},
+                    onApplyTldPack = { _, _ -> },
+                    onToggleTld = { _, _ -> },
+                    onApplyDomainPack = { _, _ -> },
+                    onOpenTroubleshooter = {},
+                    onAllowDomainQuick = {},
+                    onResetToSetAndForget = {},
+                )
+            }
+        }
+
+        val applyCtaMatcher = hasText(AppStrings.En.applyPresetPrefix, substring = true)
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(applyCtaMatcher)
+        composeRule.onNode(applyCtaMatcher).performClick()
+
+        val confirmButtonMatcher = hasText(AppStrings.En.applyNow, substring = true)
+        composeRule.onNode(confirmButtonMatcher).assertIsDisplayed().performClick()
+
+        assertTrue(applyConfirmed)
+    }
+
+    @Test
+    fun rollbackSnapshotsSheet_previewsDiff_andConfirmsRestore() {
+        var restoredId: String? = null
+        composeRule.setContent {
+            TestScreenHost {
+                RollbackSnapshotsSheet(
+                    snapshots = listOf(
+                        ProfileSnapshotSummary(
+                            id = "snap-1",
+                            timestampMillis = 1_700_000_000_000L,
+                            labelId = "Sebelum apply",
+                            labelEn = "Before Apply",
+                        ),
+                    ),
+                    canEdit = true,
+                    isBusy = false,
+                    onPreviewSnapshotDiff = { ProfileConfigDiffSummary(securityToggleChanges = 2) },
+                    onRestoreSnapshot = { id, onDone ->
+                        restoredId = id
+                        onDone()
+                    },
+                    onDeleteSnapshot = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Before Apply").assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.rollbackRestoreAction).performClick()
+        composeRule.onAllNodesWithText(AppStrings.En.rollbackRestoreAction).onLast().performClick()
+
+        assertEquals("snap-1", restoredId)
+    }
+
+    @Test
+    fun settingsScreen_pasteJsonDialog_validatesMalformedJson() {
+        composeRule.setContent {
+            TestScreenHost {
+                SettingsScreen(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile(id = "abc123", name = "Personal"),
+                        hasLoadedProfileData = true,
+                        settings = SettingsConfig(boolToggles = mapOf("logs.enabled" to true)),
+                    ),
+                    onSelectLanguage = {},
+                    onSetThemeMode = {},
+                    onSetShowBeta = {},
+                    onCopyHostname = {},
+                    onToggleSectionBoolean = { _, _, _, _ -> },
+                    onToggleBlocklist = { _, _, _ -> },
+                    onToggleNative = { _, _, _ -> },
+                    onToggleTld = { _, _ -> },
+                    onToggleParentalCategory = { _, _, _ -> },
+                    onToggleParentalService = { _, _, _ -> },
+                    onUpdateRecreationSchedule = { _, _ -> },
+                    onUpdateLogRetention = {},
+                    onUpdateLogLocation = {},
+                    onLogout = {},
+                )
+            }
+        }
+
+        val pasteRowMatcher = hasText(AppStrings.En.pasteJsonDialogTitle)
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(pasteRowMatcher)
+        composeRule.onNode(pasteRowMatcher).performClick()
+
+        composeRule.onNode(hasSetTextAction() and hasText(AppStrings.En.pasteJsonHint))
+            .performTextInput("{bad")
+        composeRule.onNodeWithText(AppStrings.En.rollbackRestoreAction).performClick()
+
+        composeRule.onNodeWithText(AppStrings.En.importInvalidJsonError).assertIsDisplayed()
+    }
+
+    @Test
+    fun logsScreen_liveModeToggle_showsIntervalChip_andSelectsInterval() {
+        var selectedInterval: LiveLogRefreshInterval? = null
+        composeRule.setContent {
+            TestScreenHost {
+                LogsScreen(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile(id = "abc123", name = "Personal"),
+                        hasLoadedProfileData = true,
+                        settings = SettingsConfig(boolToggles = mapOf("logs.enabled" to true)),
+                        liveLogRefreshInterval = LiveLogRefreshInterval.SEC_10,
+                    ),
+                    onSearchChange = {},
+                    onSelectStatus = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onQuickAddDomain = { _, _ -> },
+                    onCopyDomain = {},
+                    onSelectLiveLogInterval = { selectedInterval = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(AppStrings.En.liveLogToggle).performClick()
+        val tenSecLabel = LiveLogRefreshInterval.SEC_10.localizedLabel(isEnglish = true)
+        val thirtySecLabel = LiveLogRefreshInterval.SEC_30.localizedLabel(isEnglish = true)
+
+        composeRule.onNodeWithText(tenSecLabel).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(thirtySecLabel).performClick()
+
+        assertEquals(LiveLogRefreshInterval.SEC_30, selectedInterval)
+    }
+
+    @Test
+    fun appLockScreen_triggersUnlockCallback() {
+        var unlocked = false
+        composeRule.setContent {
+            TestScreenHost {
+                AppLockScreen(
+                    errorMessage = "Authentication failed",
+                    onUnlockClick = { unlocked = true },
+                    onMoveToBackground = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(AppStrings.En.appLockScreenTitle).assertIsDisplayed()
+        composeRule.onNodeWithText("Authentication failed").assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.appLockUnlockAction).performClick()
+
+        assertTrue(unlocked)
+    }
+
+    @Test
+    fun whyBlockedSheet_displaysExplanation_andOffersExactAndRootAllow() {
+        var allowedDomain: String? = null
+        val entry = DnsLogEntry(
+            domain = "ads.metrics.example.com",
+            status = "blocked",
+            timestamp = "2026-12-10T10:00:00Z",
+            reasonDetails = listOf(LogReason(id = "blocklist:oisd", name = "OISD")),
+        )
+
+        composeRule.setContent {
+            TestScreenHost {
+                WhyBlockedSheet(
+                    entry = entry,
+                    catalog = FeatureCatalog.EMPTY,
+                    activeAllowDomains = emptySet(),
+                    canEdit = true,
+                    onAllowDomain = { allowedDomain = it },
+                    onBlockDomain = {},
+                    onCopyDomain = {},
+                    onFilterByReason = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("ads.metrics.example.com").assertIsDisplayed()
+        composeRule.onNodeWithText("OISD").assertIsDisplayed()
+        composeRule.onNodeWithText("Allow exact: ads.metrics.example.com").assertIsDisplayed()
+        composeRule.onNodeWithText("Allow root: example.com").assertIsDisplayed().performClick()
+
+        assertEquals("example.com", allowedDomain)
+    }
+
+    @Test
+    fun onboardingWizardSheet_stepsThroughAndCompletes() {
+        var completed = false
+        composeRule.setContent {
+            TestScreenHost {
+                OnboardingWizardSheet(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile(id = "abc123", name = "Personal"),
+                        privateDnsDeviceName = "Pixel",
+                    ),
+                    onDeviceNameChange = {},
+                    onCopyHostname = {},
+                    onCheckDnsConnection = {},
+                    onComplete = { completed = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(AppStrings.En.onboardingStep1Title).assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.onboardingNext).performClick()
+
+        composeRule.onNodeWithText(AppStrings.En.onboardingStep2Title).assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.onboardingNext).performClick()
+
+        composeRule.onNodeWithText(AppStrings.En.onboardingStep3Title).assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.onboardingFinish).performClick()
+
+        assertTrue(completed)
+    }
+
+    @Test
+    fun profileCompareSheet_displaysSectionDifferences() {
+        val left = ProfileFullConfig(
+            security = SecurityConfig(boolToggles = mapOf("threatIntelligenceFeeds" to true)),
+            privacy = PrivacyConfig(activeBlocklistIds = setOf("oisd")),
+            parentalControl = ParentalControlConfig.EMPTY,
+            settings = SettingsConfig.EMPTY,
+            denylist = emptyList(),
+            allowlist = emptyList(),
+        )
+        val right = ProfileFullConfig(
+            security = SecurityConfig(boolToggles = mapOf("threatIntelligenceFeeds" to false)),
+            privacy = PrivacyConfig(),
+            parentalControl = ParentalControlConfig.EMPTY,
+            settings = SettingsConfig.EMPTY,
+            denylist = emptyList(),
+            allowlist = emptyList(),
+        )
+
+        composeRule.setContent {
+            TestScreenHost {
+                ProfileCompareSheet(
+                    profiles = listOf(
+                        NextDnsProfile(id = "p1", name = "Phone"),
+                        NextDnsProfile(id = "p2", name = "Home"),
+                    ),
+                    activeProfile = NextDnsProfile(id = "p1", name = "Phone"),
+                    leftProfileId = "p1",
+                    rightProfileId = "p2",
+                    leftConfig = left,
+                    rightConfig = right,
+                    isLoading = false,
+                    errorMessage = null,
+                    catalog = FeatureCatalog.EMPTY,
+                    onSelectProfiles = { _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(AppStrings.En.compareProfilesTitle).assertIsDisplayed()
+        composeRule.onNodeWithText("threatIntelligenceFeeds").assertIsDisplayed()
+        composeRule.onNodeWithText("oisd").assertIsDisplayed()
+    }
+}

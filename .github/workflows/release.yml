@@ -3,9 +3,21 @@ name: Build, Test & Auto-Release APK
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "LICENSE"
+      - "fastlane/**"
+      - "audit/**"
   push:
     branches: [main]
     tags: ["v*"]
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "LICENSE"
+      - "fastlane/**"
+      - "audit/**"
   workflow_dispatch:
 
 permissions:

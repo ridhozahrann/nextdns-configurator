@@ -1,0 +1,6 @@
+v1.11.0:
+- Sticky Logs search & filter header plus configurable Live refresh interval (10s, 15s, 30s)
+- "Why was this blocked?" domain inspector with one-tap Allow exact & Allow root actions
+- Side-by-side Profile Comparison across Security, Privacy, Parental, Settings, Lists & Rewrites
+- 3-step first-time Onboarding Setup Wizard (replayable from Settings)
+- Android 16 (SDK 36) target, modular ViewModel architecture, Compose UI tests & F-Droid readiness

@@ -1,0 +1,5 @@
+v1.10.0:
+- Manajemen multi-akun: simpan, beri label, ubah nama, tukar, atau hapus beberapa akun API key NextDNS secara terenkripsi
+- Kunci aplikasi biometrik/kunci layar dengan timeout yang dapat diatur dan perlindungan pratinjau Recent Apps
+- Rentang analitik kueri Beranda yang fleksibel (24 jam, 7 hari, 30 hari, bulan ini, 3 bulan, semua waktu)
+- Tata letak Beranda lebih ringkas dengan sheet detail panduan terpisah dan navigasi Back yang aman

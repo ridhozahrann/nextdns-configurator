@@ -1,0 +1,40 @@
+Categories:
+  - Internet
+  - System
+License: MIT
+AuthorName: ridhozahrann
+SourceCode: https://github.com/ridhozahrann/nextdns-configurator
+IssueTracker: https://github.com/ridhozahrann/nextdns-configurator/issues
+Changelog: https://github.com/ridhozahrann/nextdns-configurator/releases
+
+AutoName: NextDNS Configurator
+Summary: Native Android client for NextDNS profiles, guides, audits, and query logs
+
+Description: |-
+  NextDNS Configurator is a native Android client for managing NextDNS cloud
+  profiles via the official NextDNS REST API without running a background VPN.
+
+  Features:
+  * Live DNS verification (test.nextdns.io) & Android Private DNS status check
+  * Profile Health Audit (0-100) with safety warnings & one-tap fixes
+  * Community preset sync & diff preview (Yokoffing and khanh0209q guides)
+  * Detailed query analytics, sticky log filtering & per-domain block inspector
+  * Anti-overthinking Denylist / Allowlist & DNS Rewrites management
+  * Side-by-side profile comparison, JSON backup/restore & rollback snapshots
+  * Multi-account encrypted Android Keystore (AES-256-GCM) & biometric app lock
+
+RepoType: git
+Repo: https://github.com/ridhozahrann/nextdns-configurator.git
+
+Builds:
+  - versionName: 1.11.0
+    versionCode: 26
+    commit: v1.11.0
+    subdir: app
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
+CurrentVersion: 1.11.0
+CurrentVersionCode: 26

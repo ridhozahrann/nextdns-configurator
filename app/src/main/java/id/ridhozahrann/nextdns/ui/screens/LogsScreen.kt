@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
@@ -45,6 +47,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -96,6 +99,7 @@ import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DetailedAnalytics
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.DomainListType
+import id.ridhozahrann.nextdns.data.model.LiveLogRefreshInterval
 import id.ridhozahrann.nextdns.data.model.LogReason
 import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.data.model.StatusSeriesBucket
@@ -106,6 +110,7 @@ import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.components.StatusDot
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
+import id.ridhozahrann.nextdns.ui.components.WhyBlockedSheet
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
@@ -129,6 +134,7 @@ fun LogsScreen(
     onSelectReasonFilter: (LogReason?) -> Unit = {},
     onClearFilters: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    onSelectLiveLogInterval: (LiveLogRefreshInterval) -> Unit = {},
     onSilentRefresh: () -> Unit = {},
     onEnableLogs: () -> Unit = {},
     onRetryDetailedAnalytics: () -> Unit = {},
@@ -138,6 +144,7 @@ fun LogsScreen(
     val semantic = NextDnsThemeTokens.semantic
     val canEdit = state.activeProfile?.canEditSettings != false
     var liveMode by rememberSaveable { mutableStateOf(false) }
+    var inspectedLogEntry by remember { mutableStateOf<DnsLogEntry?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val activeAllowDomains = remember(state.allowlist) {
@@ -164,11 +171,11 @@ fun LogsScreen(
         }
     }
 
-    LaunchedEffect(liveMode, state.activeProfile?.id, lifecycleOwner) {
+    LaunchedEffect(liveMode, state.liveLogRefreshInterval, state.activeProfile?.id, lifecycleOwner) {
         if (liveMode) {
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
-                    delay(5_000L)
+                    delay(state.liveLogRefreshInterval.intervalMillis)
                     onSilentRefresh()
                 }
             }
@@ -181,20 +188,16 @@ fun LogsScreen(
         }
     }
 
-    PullToRefreshBox(
-        isRefreshing = state.isLoadingLogs && state.logs.isNotEmpty(),
-        onRefresh = onRefresh,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalLazyScrollbar(listState, draggable = true),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.Top,
+    Column(modifier = Modifier.fillMaxSize()) {
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            item(key = "logs_search") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
+            ) {
                 OutlinedTextField(
                     value = state.logSearchQuery,
                     onValueChange = onSearchChange,
@@ -218,13 +221,11 @@ fun LogsScreen(
                         .fillMaxWidth()
                         .padding(bottom = 10.dp),
                 )
-            }
 
-            item(key = "logs_status_chips") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 10.dp),
+                        .padding(bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -248,76 +249,75 @@ fun LogsScreen(
                             )
                         }
                     }
-                    FilterChip(
-                        selected = liveMode,
-                        onClick = { liveMode = !liveMode },
-                        leadingIcon = {
-                            StatusDot(
-                                color = if (liveMode) {
-                                    semantic.success
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant
-                                },
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = strings.liveLogToggle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
-                }
-            }
-
-            if (state.hasLoadedProfileData && !state.settings.valueFor("logs.enabled", fallback = true)) {
-                item(key = "logs_disabled_banner") {
-                    TonalGroup(modifier = Modifier.padding(bottom = 12.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WarningAmber,
-                                contentDescription = null,
-                                tint = semantic.warning,
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = strings.logsDisabledTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FilterChip(
+                            selected = liveMode,
+                            onClick = { liveMode = !liveMode },
+                            leadingIcon = {
+                                StatusDot(
+                                    color = if (liveMode) {
+                                        semantic.success
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
                                 )
+                            },
+                            label = {
                                 Text(
-                                    text = strings.logsDisabledSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = strings.liveLogToggle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                            }
-                            FilledTonalButton(
-                                onClick = onEnableLogs,
-                                enabled = canEdit,
-                            ) {
-                                Text(strings.enableLogsAction)
+                            },
+                        )
+                        if (liveMode) {
+                            var intervalMenuExpanded by remember { mutableStateOf(false) }
+                            Box {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { intervalMenuExpanded = true },
+                                    label = {
+                                        Text(
+                                            text = state.liveLogRefreshInterval.localizedLabel(isEnglish),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowDropDown,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                )
+                                DropdownMenu(
+                                    expanded = intervalMenuExpanded,
+                                    onDismissRequest = { intervalMenuExpanded = false },
+                                ) {
+                                    LiveLogRefreshInterval.entries.forEach { option ->
+                                        DropdownMenuItem(
+                                            text = { Text(option.localizedLabel(isEnglish)) },
+                                            onClick = {
+                                                intervalMenuExpanded = false
+                                                onSelectLiveLogInterval(option)
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            if (state.logDeviceFilterId != null || state.logReasonFilter != null) {
-                item(key = "active_context_filters") {
+                if (state.logDeviceFilterId != null || state.logReasonFilter != null) {
                     FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 10.dp),
+                            .padding(top = 4.dp, bottom = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -381,6 +381,69 @@ fun LogsScreen(
                     }
                 }
             }
+        }
+
+        if (listState.canScrollBackward) {
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            )
+        }
+
+        PullToRefreshBox(
+            isRefreshing = state.isLoadingLogs && state.logs.isNotEmpty(),
+            onRefresh = onRefresh,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalLazyScrollbar(listState, draggable = true),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.Top,
+            ) {
+                if (state.hasLoadedProfileData && !state.settings.valueFor("logs.enabled", fallback = true)) {
+                    item(key = "logs_disabled_banner") {
+                        TonalGroup(modifier = Modifier.padding(bottom = 12.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WarningAmber,
+                                    contentDescription = null,
+                                    tint = semantic.warning,
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = strings.logsDisabledTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = strings.logsDisabledSubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = onEnableLogs,
+                                    enabled = canEdit,
+                                ) {
+                                    Text(strings.enableLogsAction)
+                                }
+                            }
+                        }
+                    }
+                }
 
             if (state.analytics.totalQueries > 0L || state.isDetailedAnalyticsExpanded) {
                 item(key = "analytics_summary") {
@@ -538,6 +601,7 @@ fun LogsScreen(
                                 strings = strings,
                                 isAlreadyAllowed = entry.domain.lowercase(Locale.ROOT) in activeAllowDomains,
                                 canEdit = canEdit,
+                                onInspectEntry = { inspectedLogEntry = entry },
                                 onQuickAllow = { onQuickAddDomain(DomainListType.ALLOWLIST, entry.domain) },
                                 onQuickBlock = { onQuickAddDomain(DomainListType.DENYLIST, entry.domain) },
                                 onCopyDomain = { onCopyDomain(entry.domain) },
@@ -615,10 +679,32 @@ fun LogsScreen(
                 }
             }
 
-            item(key = "logs_bottom_spacer") {
-                Spacer(modifier = Modifier.height(12.dp))
+                item(key = "logs_bottom_spacer") {
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
             }
         }
+    }
+
+    inspectedLogEntry?.let { entry ->
+        WhyBlockedSheet(
+            entry = entry,
+            catalog = state.catalog,
+            activeAllowDomains = activeAllowDomains,
+            canEdit = canEdit,
+            onAllowDomain = { domain ->
+                onQuickAddDomain(DomainListType.ALLOWLIST, domain)
+            },
+            onBlockDomain = { domain ->
+                onQuickAddDomain(DomainListType.DENYLIST, domain)
+            },
+            onCopyDomain = onCopyDomain,
+            onFilterByReason = { reason ->
+                inspectedLogEntry = null
+                onSelectReasonFilter(reason)
+            },
+            onDismiss = { inspectedLogEntry = null },
+        )
     }
 }
 
@@ -1406,6 +1492,7 @@ private fun LogEntryRow(
     strings: AppStrings,
     isAlreadyAllowed: Boolean,
     canEdit: Boolean = true,
+    onInspectEntry: () -> Unit,
     onQuickAllow: () -> Unit,
     onQuickBlock: () -> Unit,
     onCopyDomain: () -> Unit,
@@ -1415,7 +1502,6 @@ private fun LogEntryRow(
     val isEnglish = strings.isEnglish
     val haptic = LocalHapticFeedback.current
     var menuExpanded by remember { mutableStateOf(false) }
-    var detailsExpanded by remember { mutableStateOf(false) }
 
     val semantic = NextDnsThemeTokens.semantic
     val (dotColor, statusText) = when {
@@ -1428,33 +1514,11 @@ private fun LogEntryRow(
     }
 
     val reasonDetails = remember(entry) { entry.effectiveReasonDetails() }
-    val detailParts = remember(entry, strings) {
-        buildList {
-            entry.protocol?.takeIf { it.isNotBlank() }?.let { proto ->
-                val enc = when (entry.encrypted) {
-                    true -> " (${strings.logDetailEncrypted})"
-                    false -> " (${strings.logDetailPlain})"
-                    null -> ""
-                }
-                add("${strings.logDetailProtocol}: $proto$enc")
-            }
-            entry.queryType?.takeIf { it.isNotBlank() }?.let { add("${strings.logDetailType}: $it") }
-            if (entry.dnssec == true) add("DNSSEC")
-            entry.matched?.takeIf { it.isNotBlank() && !it.equals(entry.domain, ignoreCase = true) }?.let {
-                add("${strings.logDetailMatched}: $it")
-            }
-            entry.tracker?.takeIf { it.isNotBlank() }?.let { add("${strings.logDetailTracker}: $it") }
-            entry.root?.takeIf { it.isNotBlank() && !it.equals(entry.domain, ignoreCase = true) }?.let {
-                add("${strings.logDetailRoot}: $it")
-            }
-            entry.clientIp?.takeIf { it.isNotBlank() }?.let { add("${strings.logDetailIp}: $it") }
-        }
-    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = detailParts.isNotEmpty()) { detailsExpanded = !detailsExpanded },
+            .clickable(onClick = onInspectEntry),
     ) {
         Row(
             modifier = Modifier
@@ -1490,7 +1554,7 @@ private fun LogEntryRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val showInlineAllow = canEdit && entry.isBlocked && !isAlreadyAllowed
-                if (reasonDetails.isNotEmpty() || showInlineAllow) {
+                if (reasonDetails.isNotEmpty() || showInlineAllow || entry.isBlocked) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1554,6 +1618,35 @@ private fun LogEntryRow(
                                 }
                             }
                         }
+                        if (entry.isBlocked) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onInspectEntry),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Text(
+                                        text = strings.whyBlockedAction,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1569,6 +1662,22 @@ private fun LogEntryRow(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (entry.isBlocked) {
+                                    strings.whyBlockedMenuTitle
+                                } else {
+                                    strings.queryDetailsMenuTitle
+                                },
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onInspectEntry()
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text(strings.allowInAllowlist) },
                         leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
@@ -1608,16 +1717,6 @@ private fun LogEntryRow(
                     )
                 }
             }
-        }
-
-        AnimatedVisibility(visible = detailsExpanded && detailParts.isNotEmpty()) {
-            Text(
-                text = detailParts.joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 34.dp, end = 16.dp, bottom = 12.dp),
-            )
         }
     }
 }

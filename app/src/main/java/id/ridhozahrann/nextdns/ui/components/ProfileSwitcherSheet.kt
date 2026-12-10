@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -85,6 +86,7 @@ fun ProfileSwitcherSheet(
     isSwitchingAccount: Boolean = false,
     onSwitchAccount: (accountId: String, onDone: () -> Unit) -> Unit = { _, done -> done() },
     onAddAccount: (label: String, apiKey: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
+    onCompareProfiles: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -377,6 +379,26 @@ fun ProfileSwitcherSheet(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(strings.newProfileAction)
+            }
+
+            if (profiles.size >= 2 && onCompareProfiles != null) {
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onCompareProfiles()
+                    },
+                    enabled = !isMutating,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.CompareArrows,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(strings.compareProfilesAction)
+                }
             }
 
             OutlinedButton(

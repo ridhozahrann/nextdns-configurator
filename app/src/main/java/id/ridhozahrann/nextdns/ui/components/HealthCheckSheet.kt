@@ -314,6 +314,7 @@ fun HealthCheckSheet(
                                         contentDescription = strings.healthConnectionNotUsing,
                                         tint = semantic.warning,
                                     )
+                                    val extractedProfileId = androidDns?.extractedProfileId
                                     val headline = when {
                                         androidReversed && !activeProfileId.isNullOrBlank() -> {
                                             String.format(
@@ -322,11 +323,11 @@ fun HealthCheckSheet(
                                                 activeProfileId,
                                             )
                                         }
-                                        androidMismatch && !androidDns?.extractedProfileId.isNullOrBlank() && !activeProfileId.isNullOrBlank() -> {
+                                        androidMismatch && !extractedProfileId.isNullOrBlank() && !activeProfileId.isNullOrBlank() -> {
                                             String.format(
                                                 Locale.ROOT,
                                                 strings.androidPrivateDnsMismatchFormat,
-                                                androidDns!!.extractedProfileId,
+                                                extractedProfileId,
                                                 activeProfileId,
                                             )
                                         }
@@ -413,15 +414,16 @@ fun HealthCheckSheet(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            val normalizedHostname = androidDns.normalizedHostname
                             Text(
                                 text = when {
-                                    androidDns.normalizedHostname != null -> androidDns.normalizedHostname!!
+                                    normalizedHostname != null -> normalizedHostname
                                     androidDns.isOpportunisticMode -> strings.androidPrivateDnsAutoMode
                                     androidDns.isOff -> strings.androidPrivateDnsOffMode
                                     else -> strings.androidPrivateDnsAutoOrOff
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                fontFamily = if (androidDns.normalizedHostname != null) FontFamily.Monospace else FontFamily.Default,
+                                fontFamily = if (normalizedHostname != null) FontFamily.Monospace else FontFamily.Default,
                                 fontWeight = FontWeight.Medium,
                                 color = when {
                                     androidDns.matchesProfile(activeProfileId) -> semantic.success

@@ -32,6 +32,7 @@ import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.data.model.FeatureMetadata
 import id.ridhozahrann.nextdns.data.model.HomeQueryRange
+import id.ridhozahrann.nextdns.data.model.LiveLogRefreshInterval
 import id.ridhozahrann.nextdns.data.model.LogsPage
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
@@ -2468,6 +2469,115 @@ class MainViewModelTest {
         vm.onAppForegrounded(300L, biometricStillAvailable = false)
         assertFalse(vm.uiState.value.isAppLocked)
 
+        vm.dispose()
+    }
+
+    @Test
+    fun `setLiveLogRefreshInterval persists selected interval and restores on fresh instance`() = runTest {
+        val prefs = InMemoryPreferencesStore()
+        val vm = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        assertEquals(LiveLogRefreshInterval.SEC_10, vm.uiState.value.liveLogRefreshInterval)
+
+        vm.setLiveLogRefreshInterval(LiveLogRefreshInterval.SEC_30)
+        assertEquals("30s", prefs.liveLogRefreshIntervalId)
+        assertEquals(LiveLogRefreshInterval.SEC_30, vm.uiState.value.liveLogRefreshInterval)
+        vm.dispose()
+
+        val restored = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        assertEquals(LiveLogRefreshInterval.SEC_30, restored.uiState.value.liveLogRefreshInterval)
+        restored.dispose()
+    }
+
+    @Test
+    fun `fresh login opens onboarding wizard when incomplete and completeOnboardingWizard persists flag`() = runTest {
+        val prefs = InMemoryPreferencesStore(onboardingCompleted = false)
+        val vm = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore(null),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.showOnboardingWizard)
+
+        vm.loginWithApiKey("nextdns_valid_test_key_123456")
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.showOnboardingWizard)
+        assertFalse(prefs.onboardingCompleted)
+
+        vm.completeOnboardingWizard()
+        assertFalse(vm.uiState.value.showOnboardingWizard)
+        assertTrue(prefs.onboardingCompleted)
+
+        vm.openOnboardingWizard()
+        assertTrue(vm.uiState.value.showOnboardingWizard)
+        vm.dispose()
+    }
+
+    @Test
+    fun `restoreSession silently completes onboarding for existing signed-in accounts`() = runTest {
+        val prefs = InMemoryPreferencesStore(onboardingCompleted = false)
+        val vm = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore("existing-valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.showOnboardingWizard)
+        assertTrue(prefs.onboardingCompleted)
+        vm.dispose()
+    }
+
+    @Test
+    fun `compareProfiles loads configurations for two profiles and populates comparison state`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(
+                NextDnsProfile(id = "prof1", name = "Phone"),
+                NextDnsProfile(id = "prof2", name = "Home"),
+            )
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.compareProfiles(leftProfileId = "prof1", rightProfileId = "prof2")
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertFalse(state.isLoadingProfileComparison)
+        assertNull(state.profileComparisonError)
+        assertEquals("prof1", state.compareLeftProfileId)
+        assertEquals("prof2", state.compareRightProfileId)
+        assertEquals(true, state.compareLeftConfig?.security?.valueFor("threatIntelligenceFeeds"))
+        assertEquals(false, state.compareRightConfig?.security?.valueFor("threatIntelligenceFeeds"))
+
+        vm.clearProfileComparison()
+        assertNull(vm.uiState.value.compareLeftConfig)
+        assertNull(vm.uiState.value.compareRightConfig)
         vm.dispose()
     }
 

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Http
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -172,6 +174,8 @@ fun SettingsScreen(
     onSelectRegionalBlocklistCode: (String?) -> Unit = {},
     onAddRewrite: (name: String, content: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
     onDeleteRewrite: (DnsRewrite) -> Unit = {},
+    onOpenCompareProfiles: (() -> Unit)? = null,
+    onOpenOnboardingWizard: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -292,6 +296,15 @@ fun SettingsScreen(
 
                     GroupDivider()
 
+                    ProfileControlRow(
+                        icon = Icons.Rounded.RocketLaunch,
+                        title = strings.onboardingReplayTitle,
+                        subtitle = strings.onboardingReplaySubtitle,
+                        onClick = onOpenOnboardingWizard,
+                    )
+
+                    GroupDivider()
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -408,15 +421,16 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            val normalizedHostname = androidDns.normalizedHostname
                             Text(
                                 text = when {
-                                    androidDns.normalizedHostname != null -> androidDns.normalizedHostname!!
+                                    normalizedHostname != null -> normalizedHostname
                                     androidDns.isOpportunisticMode -> strings.androidPrivateDnsAutoMode
                                     androidDns.isOff -> strings.androidPrivateDnsOffMode
                                     else -> strings.androidPrivateDnsAutoOrOff
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                fontFamily = if (androidDns.normalizedHostname != null) FontFamily.Monospace else FontFamily.Default,
+                                fontFamily = if (normalizedHostname != null) FontFamily.Monospace else FontFamily.Default,
                                 fontWeight = FontWeight.Medium,
                                 color = when {
                                     androidDns.matchesProfile(profileId) -> semantic.success
@@ -694,6 +708,15 @@ fun SettingsScreen(
                         subtitle = snapSubtitle,
                         onClick = { showRollbackSheet = true },
                     )
+                    if (state.profiles.size >= 2 && onOpenCompareProfiles != null) {
+                        GroupDivider()
+                        ProfileControlRow(
+                            icon = Icons.AutoMirrored.Rounded.CompareArrows,
+                            title = strings.compareProfilesTitle,
+                            subtitle = strings.compareProfilesSubtitle,
+                            onClick = onOpenCompareProfiles,
+                        )
+                    }
                 }
             }
         }
@@ -1104,6 +1127,15 @@ fun SettingsScreen(
 
                     GroupDivider()
 
+                    ProfileControlRow(
+                        icon = Icons.Rounded.RocketLaunch,
+                        title = strings.onboardingReplayTitle,
+                        subtitle = strings.onboardingReplaySubtitle,
+                        onClick = onOpenOnboardingWizard,
+                    )
+
+                    GroupDivider()
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1316,6 +1348,15 @@ fun SettingsScreen(
                         subtitle = strings.aboutLicenseSubtitle,
                         onClick = { openExternalUrl("https://github.com/ridhozahrann/nextdns-configurator/blob/main/LICENSE") },
                     )
+                    GroupDivider()
+
+                    ProfileControlRow(
+                        icon = Icons.Rounded.RocketLaunch,
+                        title = strings.onboardingReplayTitle,
+                        subtitle = strings.onboardingReplaySubtitle,
+                        onClick = onOpenOnboardingWizard,
+                    )
+
                     GroupDivider()
 
                     Column(

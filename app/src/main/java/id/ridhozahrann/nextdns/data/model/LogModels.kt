@@ -72,6 +72,26 @@ enum class HomeQueryRange(
     }
 }
 
+enum class LiveLogRefreshInterval(
+    val id: String,
+    val intervalMillis: Long,
+    val labelEn: String,
+    val labelId: String,
+) {
+    SEC_10("10s", 10_000L, "10s", "10 dtk"),
+    SEC_15("15s", 15_000L, "15s", "15 dtk"),
+    SEC_30("30s", 30_000L, "30s", "30 dtk");
+
+    fun localizedLabel(isEnglish: Boolean): String = if (isEnglish) labelEn else labelId
+
+    companion object {
+        val DEFAULT: LiveLogRefreshInterval = SEC_10
+
+        fun fromId(raw: String?): LiveLogRefreshInterval =
+            entries.firstOrNull { it.id.equals(raw?.trim(), ignoreCase = true) } ?: DEFAULT
+    }
+}
+
 data class LogReason(
     val id: String,
     val name: String,

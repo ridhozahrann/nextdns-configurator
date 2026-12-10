@@ -1,0 +1,6 @@
+v1.11.0:
+- Header pencarian & filter Log menempel saat scroll + interval Live refresh yang dapat diatur (10s, 15s, 30s)
+- Inspektor "Kenapa diblokir?" per domain dengan tombol cepat Izinkan persis & Izinkan root
+- Perbandingan antar profil (Bandingkan Profil) untuk Keamanan, Privasi, Kontrol Orang Tua, Setelan, Daftar & Rewrite
+- Panduan Setup Awal 3 langkah untuk pengguna baru (dapat diulang dari Setelan)
+- Target Android 16 (SDK 36), arsitektur ViewModel modular, tes UI Compose & kesiapan F-Droid

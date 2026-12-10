@@ -8,6 +8,7 @@ import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DetailedAnalytics
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.HomeQueryRange
+import id.ridhozahrann.nextdns.data.model.LiveLogRefreshInterval
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -120,5 +121,22 @@ class FeaturesAndAnalyticsTest {
         assertEquals("30d", HomeQueryRange.LAST_30D.localizedLabel(isEnglish = true))
         assertEquals("Bulan ini", HomeQueryRange.THIS_MONTH.localizedLabel(isEnglish = false))
         assertEquals("This month", HomeQueryRange.THIS_MONTH.localizedLabel(isEnglish = true))
+    }
+
+    @Test
+    fun `LiveLogRefreshInterval defaults to 10s, maps millis safely, and parses stored ids`() {
+        assertEquals(LiveLogRefreshInterval.SEC_10, LiveLogRefreshInterval.DEFAULT)
+        assertEquals(10_000L, LiveLogRefreshInterval.SEC_10.intervalMillis)
+        assertEquals(15_000L, LiveLogRefreshInterval.SEC_15.intervalMillis)
+        assertEquals(30_000L, LiveLogRefreshInterval.SEC_30.intervalMillis)
+        assertEquals(LiveLogRefreshInterval.SEC_10, LiveLogRefreshInterval.fromId(null))
+        assertEquals(LiveLogRefreshInterval.SEC_10, LiveLogRefreshInterval.fromId("unknown"))
+        assertEquals(LiveLogRefreshInterval.SEC_15, LiveLogRefreshInterval.fromId(" 15S "))
+        assertEquals(LiveLogRefreshInterval.SEC_30, LiveLogRefreshInterval.fromId("30s"))
+
+        LiveLogRefreshInterval.entries.forEach { option ->
+            assertTrue(option.localizedLabel(isEnglish = true).isNotBlank())
+            assertTrue(option.localizedLabel(isEnglish = false).isNotBlank())
+        }
     }
 }
