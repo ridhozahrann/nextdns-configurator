@@ -21,6 +21,8 @@ import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -34,6 +36,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +46,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,7 +76,10 @@ fun ProfileCompareSheet(
     isLoading: Boolean,
     errorMessage: String?,
     catalog: FeatureCatalog,
+    canEditActiveProfile: Boolean = false,
+    isSyncing: Boolean = false,
     onSelectProfiles: (leftId: String, rightId: String) -> Unit,
+    onSyncToActiveProfile: ((sourceProfile: NextDnsProfile, sourceConfig: ProfileFullConfig, onDone: () -> Unit) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
@@ -86,6 +94,7 @@ fun ProfileCompareSheet(
         ?: profiles.firstOrNull { it.id != defaultLeft }?.id
 
     var selectedSectionFilter by remember { mutableStateOf<ProfileDiffSectionId?>(null) }
+    var showSyncConfirmDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(profiles.size, defaultLeft, defaultRight) {
         if (profiles.size >= 2 && defaultLeft != null && defaultRight != null) {
@@ -139,6 +148,7 @@ fun ProfileCompareSheet(
                         text = strings.compareProfilesTitle,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
                     )
                     Text(
                         text = strings.compareProfilesSubtitle,
@@ -331,10 +341,57 @@ fun ProfileCompareSheet(
                         }
                     }
 
+                    val syncSource = remember(
+                        canEditActiveProfile,
+                        onSyncToActiveProfile,
+                        activeProfile,
+                        leftProfile,
+                        rightProfile,
+                        leftConfig,
+                        rightConfig,
+                    ) {
+                        if (!canEditActiveProfile || onSyncToActiveProfile == null || activeProfile == null) {
+                            null
+                        } else if (leftProfile?.id == activeProfile.id && rightProfile != null && rightConfig != null) {
+                            rightProfile to rightConfig
+                        } else if (rightProfile?.id == activeProfile.id && leftProfile != null && leftConfig != null) {
+                            leftProfile to leftConfig
+                        } else {
+                            null
+                        }
+                    }
+
+                    if (comparison.totalDifferences > 0 && syncSource != null && activeProfile != null) {
+                        val (srcProfile, _) = syncSource
+                        FilledTonalButton(
+                            onClick = { showSyncConfirmDialog = true },
+                            enabled = !isSyncing,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.CompareArrows,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = String.format(
+                                    Locale.ROOT,
+                                    strings.compareSyncActionFormat,
+                                    srcProfile.name,
+                                    activeProfile.name,
+                                ),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 380.dp),
+                            .heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         visibleSections.forEach { section ->
@@ -362,6 +419,46 @@ fun ProfileCompareSheet(
                                 }
                             }
                         }
+                    }
+
+                    if (showSyncConfirmDialog && syncSource != null && activeProfile != null) {
+                        val (srcProfile, srcConfig) = syncSource
+                        AlertDialog(
+                            onDismissRequest = { if (!isSyncing) showSyncConfirmDialog = false },
+                            title = { Text(strings.compareSyncDialogTitle) },
+                            text = {
+                                Text(
+                                    String.format(
+                                        Locale.ROOT,
+                                        strings.compareSyncDialogMessageFormat,
+                                        comparison.totalDifferences,
+                                        srcProfile.name,
+                                        activeProfile.name,
+                                        activeProfile.name,
+                                    ),
+                                )
+                            },
+                            confirmButton = {
+                                Button(
+                                    enabled = !isSyncing,
+                                    onClick = {
+                                        onSyncToActiveProfile?.invoke(srcProfile, srcConfig) {
+                                            showSyncConfirmDialog = false
+                                        }
+                                    },
+                                ) {
+                                    Text(strings.compareSyncConfirmAction)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    enabled = !isSyncing,
+                                    onClick = { showSyncConfirmDialog = false },
+                                ) {
+                                    Text(strings.cancel)
+                                }
+                            },
+                        )
                     }
                 }
             }

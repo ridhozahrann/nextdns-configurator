@@ -2581,6 +2581,46 @@ class MainViewModelTest {
         vm.dispose()
     }
 
+    @Test
+    fun `syncProfileFromComparison copies target config to active profile and records rollback snapshot`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(
+                NextDnsProfile(id = "prof1", name = "Phone"),
+                NextDnsProfile(id = "prof2", name = "Home"),
+            )
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        val sourceConfig = ProfileFullConfig(
+            security = SecurityConfig(boolToggles = mapOf("threatIntelligenceFeeds" to false)),
+            privacy = PrivacyConfig.EMPTY,
+            parentalControl = ParentalControlConfig.EMPTY,
+            settings = SettingsConfig.EMPTY,
+            denylist = emptyList(),
+            allowlist = emptyList(),
+        )
+        var synced = false
+        vm.syncProfileFromComparison(
+            sourceProfileId = "prof2",
+            sourceProfileName = "Home",
+            sourceConfig = sourceConfig,
+            onSuccess = { synced = true },
+        )
+        advanceUntilIdle()
+
+        assertTrue(synced)
+        assertTrue(repo.securityPatches.any { it["threatIntelligenceFeeds"] == false })
+        assertTrue(vm.uiState.value.profileSnapshots.any { it.labelEn.contains("Before copy from") })
+        vm.dispose()
+    }
+
     private open class FakeRepository : NextDnsRepository {
         var profiles = listOf(NextDnsProfile(id = "prof1", name = "Rumah"))
         var profilesByApiKey: Map<String, List<NextDnsProfile>> = emptyMap()

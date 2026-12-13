@@ -593,6 +593,23 @@ interface AppStrings {
     val compareSectionDenylist: String
     val compareSectionAllowlist: String
     val compareSectionRewrites: String
+    // Lists filter & sort
+    val listFilterAll: String
+    val listFilterActive: String
+    val listFilterPaused: String
+    val listFilterConflict: String
+    val listSortDefault: String
+    val listSortAsc: String
+    val listSortDesc: String
+    // Profile comparison sync
+    val compareSyncActionFormat: String // %s source -> %s target
+    val compareSyncDialogTitle: String
+    val compareSyncDialogMessageFormat: String // %d diffs, %s source, %s target, %s target snapshot
+    val compareSyncConfirmAction: String
+    // Settings quick search
+    val searchSettingsPlaceholder: String
+    val noSettingsMatchTitle: String
+    val noSettingsMatchHint: String
 
     companion object {
         val En: AppStrings = object : AppStrings {
@@ -1157,6 +1174,20 @@ interface AppStrings {
             override val compareSectionDenylist = "Denylist"
             override val compareSectionAllowlist = "Allowlist"
             override val compareSectionRewrites = "DNS Rewrites"
+            override val listFilterAll = "All"
+            override val listFilterActive = "Active"
+            override val listFilterPaused = "Paused"
+            override val listFilterConflict = "Conflict"
+            override val listSortDefault = "Default"
+            override val listSortAsc = "A–Z"
+            override val listSortDesc = "Z–A"
+            override val compareSyncActionFormat = "Copy %s to %s"
+            override val compareSyncDialogTitle = "Copy profile configuration?"
+            override val compareSyncDialogMessageFormat = "This will apply %d differences from \"%s\" onto \"%s\". A rollback snapshot of \"%s\" will be saved automatically first."
+            override val compareSyncConfirmAction = "Copy & apply"
+            override val searchSettingsPlaceholder = "Search settings (e.g. ECS, CNAME, biometric)..."
+            override val noSettingsMatchTitle = "No matching settings"
+            override val noSettingsMatchHint = "Try a different keyword such as DNS, blocklist, backup, or app lock."
         }
 
         val Id: AppStrings = object : AppStrings {
@@ -1721,6 +1752,20 @@ interface AppStrings {
             override val compareSectionDenylist = "Denylist"
             override val compareSectionAllowlist = "Allowlist"
             override val compareSectionRewrites = "DNS Rewrites"
+            override val listFilterAll = "Semua"
+            override val listFilterActive = "Aktif"
+            override val listFilterPaused = "Dijeda"
+            override val listFilterConflict = "Bentrok"
+            override val listSortDefault = "Bawaan"
+            override val listSortAsc = "A–Z"
+            override val listSortDesc = "Z–A"
+            override val compareSyncActionFormat = "Salin %s ke %s"
+            override val compareSyncDialogTitle = "Salin konfigurasi profil?"
+            override val compareSyncDialogMessageFormat = "Ini akan menerapkan %d perbedaan dari \"%s\" ke \"%s\". Snapshot rollback \"%s\" akan disimpan otomatis terlebih dahulu."
+            override val compareSyncConfirmAction = "Salin & terapkan"
+            override val searchSettingsPlaceholder = "Cari setelan (mis. ECS, CNAME, biometrik)..."
+            override val noSettingsMatchTitle = "Setelan tidak ditemukan"
+            override val noSettingsMatchHint = "Coba kata kunci lain seperti DNS, blocklist, backup, atau kunci aplikasi."
         }
     }
 }

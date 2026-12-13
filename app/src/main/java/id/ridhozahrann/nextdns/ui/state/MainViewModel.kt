@@ -2330,6 +2330,20 @@ class MainViewModel(
     fun clearProfileComparison() =
         backupCoordinator.clearProfileComparison()
 
+    fun syncProfileFromComparison(
+        sourceProfileId: String,
+        sourceProfileName: String,
+        sourceConfig: ProfileFullConfig,
+        onError: (String) -> Unit = {},
+        onSuccess: () -> Unit = {},
+    ) = backupCoordinator.syncProfileFromComparison(
+        sourceProfileId = sourceProfileId,
+        sourceProfileName = sourceProfileName,
+        sourceConfig = sourceConfig,
+        onError = onError,
+        onSuccess = onSuccess,
+    )
+
     fun openOnboardingWizard() {
         _uiState.update { it.copy(showOnboardingWizard = true) }
     }

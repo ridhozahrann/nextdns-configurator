@@ -1,11 +1,11 @@
-NextDNS Configurator is a calm, safe-by-default native Android client for managing your NextDNS cloud profiles via the official NextDNS REST API — without background VPN overhead.
+NextDNS Configurator is a calm, safe-by-default native Android client for managing your NextDNS cloud profiles via the official NextDNS REST API without background VPN overhead.
 
 Key Features:
 • Health & Live DNS Check (test.nextdns.io): Verify your phone is actively routing DNS through your selected profile, inspect Android system Private DNS mismatches, and copy your DoT/DoH hostname in one tap.
+• Onboarding Setup Wizard: Guided 3-step first-time setup for device naming, Private DNS configuration, and live verification (replayable anytime from Settings).
 • Profile Health Audit (0–100): Detects missing core security, daily-app breakage risks (WhatsApp, push notifications, banking), overlapping blocklists, and Denylist/Allowlist conflicts with 1-tap fixes.
 • Community Reference Presets: Switch between Yokoffing (NextDNS-Config) and khanh0209q (NextDNS-Config-Set-And-Forget) guides, preview item-by-item diffs, apply safely with per-step progress, and undo anytime.
-• Instant Troubleshooter: Inspect recently blocked domains and allow them in one tap.
-• Detailed Analytics & Query Logs: Track your 300K free-tier monthly quota, encrypted DNS %, DNSSEC %, protocols, top blocking reasons, and devices with fast filtering.
-• Anti-Overthinking Denylist & Allowlist: Real-time safety warnings before blocking daily essentials or allowing shared ad-network domains, plus non-destructive pause switches.
-• Multi-Profile & Backup/Restore: Full profile CRUD, Owner/Editor/Viewer role awareness, JSON export/import with diff preview, and automatic local rollback snapshots.
-• Privacy-First & Minimal Footprint: Encrypted X-Api-Key storage in hardware-backed Android Keystore (AES-256-GCM), HTTPS-only, bilingual (English & Bahasa Indonesia), Material You Dynamic Color & themed icon.
+• Sticky Logs, Block Inspector & Live Mode: Watch live queries (10s/15s/30s intervals), keep search & filters pinned while scrolling, track your 300K free-tier quota, and tap blocked domains for "Why was this blocked?" explanations with Allow exact & Allow root actions.
+• Anti-Overthinking Denylist & Allowlist: Sticky search, status filters (All, Active, Paused, Conflict), A–Z sorting, real-time safety guardrails, and non-destructive pause switches.
+• Multi-Account, Profile Comparison & Backup/Restore: Manage multiple encrypted accounts, compare any two profiles side by side and copy settings safely, enforce Owner/Editor/Viewer roles, and restore JSON backups with live diff preview & rollback snapshots.
+• Privacy-First Security: AES-256-GCM encrypted Android Keystore, biometric & screen-lock app lock with Recent Apps privacy protection (FLAG_SECURE), HTTPS-only, bilingual (English & Bahasa Indonesia), Material You Dynamic Color & themed icon (Android 16 / SDK 36 target).

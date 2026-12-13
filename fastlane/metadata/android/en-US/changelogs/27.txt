@@ -1,0 +1,5 @@
+v1.12.0:
+- Sticky Lists header with status filter chips (All, Active, Paused, Conflict) and A-Z sorting
+- Pinned TopAppBar scroll behavior and smooth list animations across Logs and Lists
+- Copy and apply profile configuration directly from Compare Profiles with automatic rollback snapshots
+- Settings quick search, TalkBack accessibility headings/descriptions, and updated Wiki & README

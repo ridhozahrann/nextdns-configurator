@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -65,6 +66,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -82,6 +84,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,6 +133,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.util.Locale
+
+fun settingsMatchesQuery(query: String, vararg terms: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    val tokens = q.split(Regex("\\s+")).filter { it.isNotBlank() }
+    return tokens.all { token ->
+        terms.any { it.contains(token, ignoreCase = true) }
+    }
+}
 
 @Composable
 fun SettingsScreen(
@@ -192,6 +204,7 @@ fun SettingsScreen(
     var showRollbackSheet by remember { mutableStateOf(false) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
     var showPasteJsonDialog by remember { mutableStateOf(false) }
+    var settingsQuery by rememberSaveable { mutableStateOf("") }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -249,16 +262,185 @@ fun SettingsScreen(
         buildDohUrl(it, state.privateDnsDeviceName)
     } ?: "https://dns.nextdns.io/xxxxxx"
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalLazyScrollbar(listState, draggable = true),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        // 1. Preferences
-        item {
+    val showPrefs = settingsMatchesQuery(
+        settingsQuery,
+        strings.sectionPreferences,
+        strings.languageLabel,
+        strings.appearanceLabel,
+        strings.showBetaTitle,
+        "language",
+        "theme",
+        "dark",
+        "light",
+        "beta",
+    )
+    val showDeviceDns = settingsMatchesQuery(
+        settingsQuery,
+        strings.sectionDeviceDns,
+        strings.deviceNameLabel,
+        "private dns",
+        "dot",
+        "doh",
+        "hostname",
+        "url",
+        privateDnsHostname,
+    )
+    val showControls = settingsMatchesQuery(
+        settingsQuery,
+        strings.sectionProfileControls,
+        strings.sectionProfileControlsSubtitle,
+        strings.controlSecurity,
+        strings.controlPrivacy,
+        strings.controlParental,
+        strings.controlNextDnsSettings,
+        strings.controlRewrites,
+        "security",
+        "tld",
+        "blocklist",
+        "native",
+        "parental",
+        "recreation",
+        "ecs",
+        "cname",
+        "cache",
+        "logs",
+        "retention",
+        "location",
+        "rewrite",
+    )
+    val showBackup = settingsMatchesQuery(
+        settingsQuery,
+        strings.sectionBackupAndHistory,
+        strings.exportBackupTitle,
+        strings.importBackupTitle,
+        strings.pasteJsonDialogTitle,
+        strings.rollbackHistoryTitle,
+        strings.compareProfilesTitle,
+        "backup",
+        "export",
+        "import",
+        "json",
+        "rollback",
+        "snapshot",
+        "compare",
+    )
+    val showAccount = settingsMatchesQuery(
+        settingsQuery,
+        strings.sectionAccount,
+        strings.sectionAppLock,
+        strings.appLockToggleTitle,
+        strings.appLockTimeoutTitle,
+        strings.hideAppPreviewTitle,
+        "account",
+        "api key",
+        "biometric",
+        "fingerprint",
+        "app lock",
+        "timeout",
+        "recents",
+        "hide preview",
+        "flag_secure",
+        "logout",
+        "sign out",
+    )
+    val showAbout = settingsMatchesQuery(
+        settingsQuery,
+        strings.sectionAboutAndUpdates,
+        strings.appVersionLabel,
+        strings.onboardingReplayTitle,
+        strings.checkForUpdatesTitle,
+        strings.aboutRepoTitle,
+        strings.aboutWikiTitle,
+        strings.aboutChangelogTitle,
+        strings.aboutLicenseTitle,
+        "version",
+        "onboarding",
+        "setup",
+        "wizard",
+        "update",
+        "github",
+        "wiki",
+        "changelog",
+        "sha256",
+        "license",
+        "mit",
+        "privacy",
+    )
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            OutlinedTextField(
+                value = settingsQuery,
+                onValueChange = { settingsQuery = it },
+                placeholder = { Text(strings.searchSettingsPlaceholder) },
+                leadingIcon = {
+                    Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                },
+                trailingIcon = {
+                    if (settingsQuery.isNotEmpty()) {
+                        IconButton(onClick = { settingsQuery = "" }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = strings.clearSearchDesc,
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+
+        if (listState.canScrollBackward) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalLazyScrollbar(listState, draggable = true),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            if (!showPrefs && !showDeviceDns && !showControls && !showBackup && !showAccount && !showAbout) {
+                item(key = "settings_empty_search") {
+                    TonalGroup {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = strings.noSettingsMatchTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = strings.noSettingsMatchHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            FilledTonalButton(onClick = { settingsQuery = "" }) {
+                                Text(strings.clearSearchAction)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1. Preferences
+            if (showPrefs) {
+                item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(title = strings.sectionPreferences)
                 TonalGroup {
@@ -293,15 +475,6 @@ fun SettingsScreen(
                             }
                         }
                     }
-
-                    GroupDivider()
-
-                    ProfileControlRow(
-                        icon = Icons.Rounded.RocketLaunch,
-                        title = strings.onboardingReplayTitle,
-                        subtitle = strings.onboardingReplaySubtitle,
-                        onClick = onOpenOnboardingWizard,
-                    )
 
                     GroupDivider()
 
@@ -366,9 +539,11 @@ fun SettingsScreen(
                 }
             }
         }
+            }
 
-        // 2. Device Private DNS
-        item {
+            // 2. Device Private DNS
+            if (showDeviceDns) {
+                item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(title = strings.sectionDeviceDns)
                 TonalGroup {
@@ -576,9 +751,11 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // 3. Manual Profile Controls
-        item {
+        if (showControls) {
+            item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(
                     title = strings.sectionProfileControls,
@@ -657,9 +834,11 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // 4. Backup & History
-        item {
+        if (showBackup) {
+            item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(title = strings.sectionBackupAndHistory)
                 TonalGroup {
@@ -720,9 +899,11 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // 5. Account
-        item {
+        if (showAccount) {
+            item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(
                     title = strings.sectionAccount,
@@ -1099,9 +1280,11 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // 6. About & Updates
-        item {
+        if (showAbout) {
+            item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(title = strings.sectionAboutAndUpdates)
                 TonalGroup {
@@ -1350,15 +1533,6 @@ fun SettingsScreen(
                     )
                     GroupDivider()
 
-                    ProfileControlRow(
-                        icon = Icons.Rounded.RocketLaunch,
-                        title = strings.onboardingReplayTitle,
-                        subtitle = strings.onboardingReplaySubtitle,
-                        onClick = onOpenOnboardingWizard,
-                    )
-
-                    GroupDivider()
-
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1379,9 +1553,11 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         item {
             Spacer(modifier = Modifier.height(20.dp))
+        }
         }
     }
 

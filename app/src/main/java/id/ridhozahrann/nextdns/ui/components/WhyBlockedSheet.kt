@@ -34,6 +34,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -354,6 +356,7 @@ fun WhyBlockedSheet(
                         text = if (entry.isBlocked) strings.whyBlockedMenuTitle else strings.queryDetailsMenuTitle,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
                     )
                     Text(
                         text = strings.whyBlockedSubtitle,
@@ -515,7 +518,7 @@ fun WhyBlockedSheet(
                             } else {
                                 String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain)
                             },
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -543,7 +546,7 @@ fun WhyBlockedSheet(
                             } else {
                                 String.format(Locale.ROOT, strings.whyBlockedAllowRootFormat, root)
                             },
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }

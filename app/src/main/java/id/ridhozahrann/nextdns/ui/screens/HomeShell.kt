@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -112,6 +114,7 @@ fun HomeShell(
     val logsListState = rememberLazyListState()
     val listsListState = rememberLazyListState()
     val settingsListState = rememberLazyListState()
+    val topAppBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     BackHandler(enabled = selectedTab != HomeTab.HOME) {
         selectedTab = HomeTab.HOME
@@ -155,8 +158,10 @@ fun HomeShell(
     }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
+                scrollBehavior = topAppBarScrollBehavior,
                 title = {
                     val activeProfile = state.activeProfile
                     val activeAccountLabel = if (state.accounts.size > 1) {
@@ -647,8 +652,18 @@ fun HomeShell(
             isLoading = state.isLoadingProfileComparison,
             errorMessage = state.profileComparisonError,
             catalog = state.catalog,
+            canEditActiveProfile = state.activeProfile?.canEditSettings != false,
+            isSyncing = state.isApplyingGuidePreset,
             onSelectProfiles = { leftId, rightId ->
                 viewModel.compareProfiles(leftId, rightId)
+            },
+            onSyncToActiveProfile = { sourceProfile, sourceConfig, onDone ->
+                viewModel.syncProfileFromComparison(
+                    sourceProfileId = sourceProfile.id,
+                    sourceProfileName = sourceProfile.name,
+                    sourceConfig = sourceConfig,
+                    onSuccess = onDone,
+                )
             },
             onDismiss = {
                 showCompareSheet = false

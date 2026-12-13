@@ -92,19 +92,21 @@ Managing NextDNS on mobile often means juggling dense web dashboards, wondering 
 ### 2. Logs & Analytics: Visibility & Quota Tracking
 - **Query Summary & Free-Tier 300K Quota Meter:** Track total, blocked, and allowed queries alongside your monthly free-tier quota usage.
 - **Detailed Analytics (Lazy-Loaded):** Query activity timeline (`24h`, `7d`, `30d`), encrypted DNS & DNSSEC percentages, DNS protocol breakdown, top blocking reasons, active devices, and GAFAM traffic share.
-- **Powerful Log Filtering & Live Mode:** Toggle **Live** auto-refresh mode, spot when query logging is disabled via the status banner, filter by status (`All`, `Blocked`, `Allowed`, `Error`, `Rewritten`, `Relayed`), search domains, filter by **Device** or **Blocking Reason**, inspect top blocked domains per reason, and allow/block straight from any row.
+- **Powerful Log Filtering, Live Mode & Block Inspector:** Toggle **Live** auto-refresh (`10s` / `15s` / `30s`), spot when query logging is disabled via the status banner, keep search & filters pinned via the sticky header, filter by status (`All`, `Blocked`, `Allowed`, `Error`, `Rewritten`, `Relayed`), device, or blocking reason, tap any query to inspect **"Why was this blocked?"** with **Allow exact** & **Allow root** actions, and allow/block straight from any row.
 - **Log Management:** Clear profile logs safely with confirmation and region-change warnings.
 
 ### 3. Lists: Anti-Overthinking Denylist & Allowlist
 - **Real-Time Domain Safety Guardrails:** Warns *before* you block essential daily domains (WhatsApp, Google, banking, `nextdns.io`), warns about ad trade-offs before allowing shared ad-network domains (e.g., `pubads.g.doubleclick.net`), and flags Denylist/Allowlist conflicts.
-- **Non-Destructive Pause & Conflict Badges:** Turning a switch off pauses a domain safely without deleting it; Denylist entries overridden by Allowlist display a clear `Also in Allowlist` badge.
+- **Non-Destructive Pause, Sticky Search/Filters & Conflict Badges:** Keep list search, status filters (`All`, `Active`, `Paused`, `Conflict`), and A–Z sorting pinned at the top; turning a switch off pauses a domain safely without deleting it; Denylist entries overridden by Allowlist display a clear `Also in Allowlist` badge.
 - **Expandable Curated Packs:** Expand any Allowlist or Denylist pack to inspect every domain inside, toggle individual domains, and read plain-language trade-off explanations before enabling.
 
 ### 4. Settings & Multi-Profile Management
-- **Full Profile Lifecycle & Shared Roles:** Switch, create, rename, delete, or leave shared profiles, with automatic **Owner / Editor / Viewer (read-only)** role enforcement.
+- **Multi-Account Switcher & Shared Roles:** Save, label, rename, switch, or remove multiple NextDNS API-key accounts in encrypted storage, and create, rename, delete, or leave shared profiles with automatic **Owner / Editor / Viewer (read-only)** role enforcement.
+- **Biometric App Lock & Recents Privacy:** Lock profiles and saved API keys behind Android's system fingerprint/screen-lock with configurable auto-lock delay (`Immediately`, `1m`, `5m`, `15m`) plus `FLAG_SECURE` Recents preview protection.
 - **Private DNS Device Naming:** Generate clean DoT (`<Device>--<id>.dns.nextdns.io`) and DoH URLs so your phone appears by name in Logs & Analytics.
-- **Manual Profile Controls:** Full granular access to Security, Privacy (Blocklists with coverage & sample domains + Native Tracking), Parental Control (Categories, Services, Recreation Time), and Settings (Log Retention, Storage Region, Block Page, ECS, Cache Boost, CNAME Flattening, CSAM, BAV, Web3).
-- **JSON Backup, Live Diff Preview & Rollback Snapshots:** Export your full profile configuration to a `.json` file, import via file picker or direct **Paste JSON** with live diff preview before restoring, and roll back via automatic snapshots created prior to restores.
+- **Onboarding Setup Wizard & Settings Quick Search:** Guided 3-step setup on first login (replayable anytime from Settings), plus instant Settings search (e.g. `ECS`, `CNAME`, `biometric`, `rollback`).
+- **Manual Profile Controls:** Full granular access to Security, Privacy (Blocklists with coverage & sample domains + Native Tracking), Parental Control (Categories, Services, Recreation Time), DNS Rewrites, and Settings (Log Retention, Storage Region, Block Page, ECS, Cache Boost, CNAME Flattening, CSAM, BAV, Web3).
+- **Side-by-Side Profile Comparison, Backup & Snapshots:** Compare any two profiles item-by-item, sync configurations directly with automatic rollback protection, export profiles to `.json`, and import via file picker or **Paste JSON** with live diff preview.
 - **In-App Update Checker:** Checks [GitHub Releases](https://github.com/ridhozahrann/nextdns-configurator/releases) directly from Settings with companion `.apk.sha256` verification.
 - **Bilingual & Material You:** Seamless **English** and **Bahasa Indonesia** localization, Light/Dark/System themes, Dynamic Color (Android 12+), and Material You monochrome themed launcher icon (Android 13+).
 
@@ -131,7 +133,7 @@ Choose between two community-maintained GitHub reference guides directly on the 
 3. **Apply & Verify:** Pick a reference guide & protection level on **Home**, tap **Health check** to verify `test.nextdns.io`, and paste your Private DNS hostname into Android's **Network & Internet → Private DNS** if not already configured.
 
 > [!TIP]
-> **Obtainium & Checksum Verification:** You can track and install updates automatically with [Obtainium](https://obtainium.imranr.dev/) by adding `https://github.com/ridhozahrann/nextdns-configurator`. Every release includes a companion `.apk.sha256` file for verifying APK integrity.
+> **Obtainium, F-Droid/IzzyOnDroid & Checksum Verification:** You can track and install updates automatically with [Obtainium](https://obtainium.imranr.dev/) by adding `https://github.com/ridhozahrann/nextdns-configurator`, or inspect F-Droid / IzzyOnDroid packaging metadata in [`docs/fdroid-izzyondroid.md`](docs/fdroid-izzyondroid.md). Every release includes a companion `.apk.sha256` file for verifying APK integrity.
 
 ---
 
@@ -153,7 +155,7 @@ Choose between two community-maintained GitHub reference guides directly on the 
 | UI | Jetpack Compose, Material Design 3, Dynamic Color (Android 12+) |
 | Networking & JSON | OkHttp 4, `kotlinx.serialization` |
 | Security | `AndroidKeyStore` (`AES/GCM/NoPadding`) |
-| Testing | JUnit 4, Coroutines Test, OkHttp `MockWebServer` (107 unit tests) |
+| Testing | JUnit 4, Coroutines Test, OkHttp `MockWebServer` (149 unit tests across 20 suites) + Compose UI Tests (`androidTest`) |
 | Build & CI/CD | Gradle Kotlin DSL, R8 Minification & Resource Shrinking, GitHub Actions Auto-Release |
 
 ---
@@ -163,7 +165,7 @@ Choose between two community-maintained GitHub reference guides directly on the 
 ### Local Development Build
 
 ```bash
-# Requires JDK 17 or JDK 21 and Android SDK (compileSdk 35)
+# Requires JDK 17 or JDK 21 and Android SDK (compileSdk 36)
 bash gradlew testDebugUnitTest assembleDebug
 ```
 

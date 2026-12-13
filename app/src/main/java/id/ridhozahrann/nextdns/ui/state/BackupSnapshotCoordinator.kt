@@ -205,6 +205,52 @@ internal class BackupSnapshotCoordinator(
         )
     }
 
+    fun syncProfileFromComparison(
+        sourceProfileId: String,
+        sourceProfileName: String,
+        sourceConfig: ProfileFullConfig,
+        onError: (String) -> Unit = {},
+        onSuccess: () -> Unit = {},
+    ) {
+        val activeProfile = host.requireEditableProfile()
+        if (activeProfile == null) {
+            onError(host.s().viewerReadOnlyActionBlocked)
+            return
+        }
+        val state = host.uiStateFlow.value
+        val prevLeft = state.compareLeftProfileId
+        val prevRight = state.compareRightProfileId
+        val allSections = setOf(
+            "security",
+            "privacy",
+            "parentalControl",
+            "settings",
+            "denylist",
+            "allowlist",
+            "rewrites",
+        )
+        val successMsg = if (host.isEn()) {
+            "Copied settings from \"$sourceProfileName\" to \"${activeProfile.name}\""
+        } else {
+            "Setelan dari \"$sourceProfileName\" disalin ke \"${activeProfile.name}\""
+        }
+        applyFullTargetConfig(
+            target = sourceConfig,
+            includedSections = allSections,
+            snapshotLabelId = "Sebelum salin dari \"$sourceProfileName\"",
+            snapshotLabelEn = "Before copy from \"$sourceProfileName\"",
+            successMessage = successMsg,
+            savedStatusLabel = if (host.isEn()) "Profile synced" else "Profil disinkronkan",
+            onError = onError,
+            onSuccess = {
+                val left = prevLeft ?: activeProfile.id
+                val right = prevRight ?: sourceProfileId
+                compareProfiles(left, right)
+                onSuccess()
+            },
+        )
+    }
+
     fun previewSnapshotDiff(snapshotId: String): ProfileConfigDiffSummary? {
         val state = host.uiStateFlow.value
         val profileId = state.activeProfile?.id ?: return null

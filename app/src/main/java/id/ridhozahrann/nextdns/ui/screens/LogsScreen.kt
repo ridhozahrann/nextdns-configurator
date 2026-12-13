@@ -81,6 +81,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -256,6 +257,13 @@ fun LogsScreen(
                         FilterChip(
                             selected = liveMode,
                             onClick = { liveMode = !liveMode },
+                            modifier = Modifier.semantics {
+                                stateDescription = if (liveMode) {
+                                    "${strings.liveLogToggle} ${state.liveLogRefreshInterval.localizedLabel(isEnglish)}"
+                                } else {
+                                    "Off"
+                                }
+                            },
                             leadingIcon = {
                                 StatusDot(
                                     color = if (liveMode) {
@@ -594,7 +602,9 @@ fun LogsScreen(
                         GroupedListRow(
                             index = idx,
                             count = displayedLogEntriesWithKeys.size,
-                            modifier = Modifier.padding(bottom = if (isLast) 12.dp else 0.dp),
+                            modifier = Modifier
+                                .animateItem()
+                                .padding(bottom = if (isLast) 12.dp else 0.dp),
                         ) {
                             LogEntryRow(
                                 entry = entry,

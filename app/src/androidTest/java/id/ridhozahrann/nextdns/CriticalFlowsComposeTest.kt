@@ -21,6 +21,8 @@ import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
+import id.ridhozahrann.nextdns.data.model.DomainListType
+import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.data.model.LiveLogRefreshInterval
 import id.ridhozahrann.nextdns.data.model.LogReason
@@ -37,6 +39,7 @@ import id.ridhozahrann.nextdns.ui.components.WhyBlockedSheet
 import id.ridhozahrann.nextdns.ui.screens.AppLockScreen
 import id.ridhozahrann.nextdns.ui.screens.AuthScreen
 import id.ridhozahrann.nextdns.ui.screens.HomeScreen
+import id.ridhozahrann.nextdns.ui.screens.ListsScreen
 import id.ridhozahrann.nextdns.ui.screens.LogsScreen
 import id.ridhozahrann.nextdns.ui.screens.SettingsScreen
 import id.ridhozahrann.nextdns.ui.state.AppUiState
@@ -359,5 +362,71 @@ class CriticalFlowsComposeTest {
         composeRule.onNodeWithText(AppStrings.En.compareProfilesTitle).assertIsDisplayed()
         composeRule.onNodeWithText("threatIntelligenceFeeds").assertIsDisplayed()
         composeRule.onNodeWithText("oisd").assertIsDisplayed()
+    }
+
+    @Test
+    fun listsScreen_filterAndSortChips_filterDomainRules() {
+        composeRule.setContent {
+            TestScreenHost {
+                ListsScreen(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile(id = "abc123", name = "Personal"),
+                        activeListType = DomainListType.DENYLIST,
+                        denylist = listOf(
+                            DomainRule(id = "active-ads.example", active = true),
+                            DomainRule(id = "paused-tracker.example", active = false),
+                        ),
+                    ),
+                    onSelectListType = {},
+                    onSearchChange = {},
+                    onRefresh = {},
+                    onAddDomain = { _, _, _, _ -> },
+                    onToggleDomain = { _, _, _ -> },
+                    onDeleteDomain = { _, _ -> },
+                    onApplyDomainPack = { _, _ -> },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("active-ads.example").assertIsDisplayed()
+        composeRule.onNodeWithText("paused-tracker.example").assertIsDisplayed()
+
+        composeRule.onNodeWithText(AppStrings.En.listFilterPaused).performClick()
+        composeRule.onNodeWithText("paused-tracker.example").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsScreen_quickSearch_filtersSections_andShowsEmptyState() {
+        composeRule.setContent {
+            TestScreenHost {
+                SettingsScreen(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile(id = "abc123", name = "Personal"),
+                        settings = SettingsConfig(boolToggles = mapOf("logs.enabled" to true)),
+                    ),
+                    onSelectLanguage = {},
+                    onSetThemeMode = {},
+                    onSetShowBeta = {},
+                    onCopyHostname = {},
+                    onToggleSectionBoolean = { _, _, _, _ -> },
+                    onToggleBlocklist = { _, _, _ -> },
+                    onToggleNative = { _, _, _ -> },
+                    onToggleTld = { _, _ -> },
+                    onToggleParentalCategory = { _, _, _ -> },
+                    onToggleParentalService = { _, _, _ -> },
+                    onUpdateRecreationSchedule = { _, _ -> },
+                    onUpdateLogRetention = {},
+                    onUpdateLogLocation = {},
+                    onLogout = {},
+                )
+            }
+        }
+
+        val searchBox = hasSetTextAction() and hasText(AppStrings.En.searchSettingsPlaceholder)
+        composeRule.onNode(searchBox).performTextInput("zzzz_nomatch_xyz")
+        composeRule.onNodeWithText(AppStrings.En.noSettingsMatchTitle).assertIsDisplayed()
+
+        composeRule.onNodeWithText(AppStrings.En.clearSearchAction).performClick()
+        composeRule.onNodeWithText(AppStrings.En.sectionPreferences).assertIsDisplayed()
     }
 }

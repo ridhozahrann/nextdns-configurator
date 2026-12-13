@@ -2,6 +2,7 @@ package id.ridhozahrann.nextdns.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -26,14 +28,18 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,9 +58,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,6 +93,48 @@ import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 import java.util.Locale
 
+enum class ListRuleFilter {
+    ALL,
+    ACTIVE,
+    PAUSED,
+    CONFLICT,
+}
+
+enum class ListRuleSort {
+    DEFAULT,
+    NAME_ASC,
+    NAME_DESC,
+}
+
+fun filterAndSortDomainRules(
+    rules: List<DomainRule>,
+    query: String,
+    filter: ListRuleFilter,
+    sort: ListRuleSort,
+    listType: DomainListType,
+    oppositeActiveLower: Set<String>,
+): List<DomainRule> {
+    val q = query.trim()
+    val filtered = rules.filter { rule ->
+        val matchesQuery = q.isEmpty() || rule.id.contains(q, ignoreCase = true)
+        val matchesFilter = when (filter) {
+            ListRuleFilter.ALL -> true
+            ListRuleFilter.ACTIVE -> rule.active
+            ListRuleFilter.PAUSED -> !rule.active
+            ListRuleFilter.CONFLICT ->
+                listType == DomainListType.DENYLIST &&
+                    rule.active &&
+                    rule.id.lowercase(Locale.ROOT) in oppositeActiveLower
+        }
+        matchesQuery && matchesFilter
+    }
+    return when (sort) {
+        ListRuleSort.DEFAULT -> filtered
+        ListRuleSort.NAME_ASC -> filtered.sortedBy { it.id.lowercase(Locale.ROOT) }
+        ListRuleSort.NAME_DESC -> filtered.sortedByDescending { it.id.lowercase(Locale.ROOT) }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListsScreen(
@@ -108,14 +159,30 @@ fun ListsScreen(
     var packsExpanded by remember { mutableStateOf(false) }
 
     val activeType = state.activeListType
+    var activeFilter by rememberSaveable(activeType) { mutableStateOf(ListRuleFilter.ALL) }
+    var activeSort by rememberSaveable { mutableStateOf(ListRuleSort.DEFAULT) }
+
     val allRules = if (activeType == DomainListType.DENYLIST) state.denylist else state.allowlist
     val oppositeRules = if (activeType == DomainListType.DENYLIST) state.allowlist else state.denylist
     val oppositeActiveLower = remember(oppositeRules) {
         oppositeRules.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
     }
-    val filteredRules = remember(allRules, state.listSearchQuery) {
-        val q = state.listSearchQuery.trim()
-        if (q.isEmpty()) allRules else allRules.filter { it.id.contains(q, ignoreCase = true) }
+    val conflictCount = remember(allRules, activeType, oppositeActiveLower) {
+        if (activeType != DomainListType.DENYLIST) {
+            0
+        } else {
+            allRules.count { it.active && it.id.lowercase(Locale.ROOT) in oppositeActiveLower }
+        }
+    }
+    val filteredRules = remember(allRules, state.listSearchQuery, activeFilter, activeSort, activeType, oppositeActiveLower) {
+        filterAndSortDomainRules(
+            rules = allRules,
+            query = state.listSearchQuery,
+            filter = activeFilter,
+            sort = activeSort,
+            listType = activeType,
+            oppositeActiveLower = oppositeActiveLower,
+        )
     }
     val relevantPacks = remember(state.yokoffingGuide, activeType) {
         if (activeType == DomainListType.DENYLIST) {
@@ -151,50 +218,51 @@ fun ListsScreen(
             }
         },
     ) { innerPadding ->
-        PullToRefreshBox(
-            isRefreshing = state.isLoadingLists && allRules.isNotEmpty(),
-            onRefresh = onRefresh,
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalLazyScrollbar(listState, draggable = true),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.Top,
+            Surface(
+                color = MaterialTheme.colorScheme.background,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                item(key = "lists_segmented") {
-                    Column(
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val types = DomainListType.entries
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        types.forEachIndexed { idx, type ->
+                            val count = if (type == DomainListType.DENYLIST) {
+                                state.denylist.size
+                            } else {
+                                state.allowlist.size
+                            }
+                            SegmentedButton(
+                                shape = SegmentedButtonDefaults.itemShape(idx, types.size),
+                                selected = activeType == type,
+                                onClick = { onSelectListType(type) },
+                                label = {
+                                    Text(
+                                        text = "${type.shortLabel(isEnglish)} · $count",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                        }
+                    }
+
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val types = DomainListType.entries
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            types.forEachIndexed { idx, type ->
-                                val count = if (type == DomainListType.DENYLIST) {
-                                    state.denylist.size
-                                } else {
-                                    state.allowlist.size
-                                }
-                                SegmentedButton(
-                                    shape = SegmentedButtonDefaults.itemShape(idx, types.size),
-                                    selected = activeType == type,
-                                    onClick = { onSelectListType(type) },
-                                    label = {
-                                        Text(
-                                            text = "${type.shortLabel(isEnglish)} · $count",
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                )
-                            }
-                        }
                         Text(
                             text = if (activeType == DomainListType.DENYLIST) {
                                 strings.listsExplainerDenylist
@@ -203,20 +271,20 @@ fun ListsScreen(
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                         formatClockTime(state.lastLoadedAtMillis)?.let { clockTime ->
                             Text(
                                 text = String.format(Locale.ROOT, strings.lastUpdatedTimeFormat, clockTime),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 4.dp),
+                                modifier = Modifier.padding(start = 8.dp),
                             )
                         }
                     }
-                }
 
-                item(key = "lists_search") {
                     OutlinedTextField(
                         value = state.listSearchQuery,
                         onValueChange = onSearchChange,
@@ -238,12 +306,77 @@ fun ListsScreen(
                         },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                    )
-                }
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val filterOptions = buildList {
+                            add(ListRuleFilter.ALL to strings.listFilterAll)
+                            add(ListRuleFilter.ACTIVE to strings.listFilterActive)
+                            add(ListRuleFilter.PAUSED to strings.listFilterPaused)
+                            if (conflictCount > 0) {
+                                add(ListRuleFilter.CONFLICT to "${strings.listFilterConflict} ($conflictCount)")
+                            }
+                        }
+                        filterOptions.forEach { (option, label) ->
+                            FilterChip(
+                                selected = activeFilter == option,
+                                onClick = { activeFilter = option },
+                                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            )
+                        }
 
+                        val sortLabel = when (activeSort) {
+                            ListRuleSort.DEFAULT -> strings.listSortDefault
+                            ListRuleSort.NAME_ASC -> strings.listSortAsc
+                            ListRuleSort.NAME_DESC -> strings.listSortDesc
+                        }
+                        AssistChip(
+                            onClick = {
+                                activeSort = when (activeSort) {
+                                    ListRuleSort.DEFAULT -> ListRuleSort.NAME_ASC
+                                    ListRuleSort.NAME_ASC -> ListRuleSort.NAME_DESC
+                                    ListRuleSort.NAME_DESC -> ListRuleSort.DEFAULT
+                                }
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.SwapVert,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            label = { Text(sortLabel, maxLines = 1) },
+                        )
+                    }
+                }
+            }
+
+            if (listState.canScrollBackward) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
+
+            PullToRefreshBox(
+                isRefreshing = state.isLoadingLists && allRules.isNotEmpty(),
+                onRefresh = onRefresh,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalLazyScrollbar(listState, draggable = true),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.Top,
+                ) {
                 if (relevantPacks.isNotEmpty()) {
                     item(key = "lists_packs") {
                         TonalGroup(modifier = Modifier.padding(bottom = 14.dp)) {
@@ -331,18 +464,24 @@ fun ListsScreen(
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Medium,
                                     )
+                                    val hasFilterOrSearch = state.listSearchQuery.isNotBlank() || activeFilter != ListRuleFilter.ALL
                                     Text(
                                         text = when {
-                                            state.listSearchQuery.isNotBlank() -> strings.noDomainMatch
+                                            hasFilterOrSearch -> strings.noDomainMatch
                                             activeType == DomainListType.DENYLIST -> strings.emptyDenylistHint
                                             else -> strings.emptyAllowlistHint
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    if (state.listSearchQuery.isNotBlank()) {
-                                        FilledTonalButton(onClick = { onSearchChange("") }) {
-                                            Text(strings.clearSearchAction)
+                                    if (hasFilterOrSearch) {
+                                        FilledTonalButton(
+                                            onClick = {
+                                                onSearchChange("")
+                                                activeFilter = ListRuleFilter.ALL
+                                            },
+                                        ) {
+                                            Text(strings.clearFiltersAction)
                                         }
                                     } else if (canEdit) {
                                         FilledTonalButton(onClick = { showAddDialog = true }) {
@@ -363,7 +502,11 @@ fun ListsScreen(
                             val hasConflict = activeType == DomainListType.DENYLIST &&
                                 rule.active &&
                                 rule.id.lowercase(Locale.ROOT) in oppositeActiveLower
-                            GroupedListRow(index = idx, count = filteredRules.size) {
+                            GroupedListRow(
+                                index = idx,
+                                count = filteredRules.size,
+                                modifier = Modifier.animateItem(),
+                            ) {
                                 DomainRuleRow(
                                     rule = rule,
                                     listType = activeType,
@@ -384,6 +527,7 @@ fun ListsScreen(
                     Spacer(modifier = Modifier.height(72.dp))
                 }
             }
+        }
         }
     }
 
@@ -423,22 +567,25 @@ private fun DomainRuleRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        val statusDesc = when {
+            !rule.active -> strings.pausedNotDeleted
+            listType == DomainListType.DENYLIST -> strings.activeBlocked
+            else -> strings.activeAllowed
+        }
         Box(modifier = Modifier.weight(1f)) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    stateDescription = statusDesc
+                },
             ) {
                 Text(
                     text = rule.id,
                     style = MaterialTheme.typography.bodyLarge,
                     fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val statusDesc = when {
-                    !rule.active -> strings.pausedNotDeleted
-                    listType == DomainListType.DENYLIST -> strings.activeBlocked
-                    else -> strings.activeAllowed
-                }
                 Text(
                     text = statusDesc,
                     style = MaterialTheme.typography.labelSmall,

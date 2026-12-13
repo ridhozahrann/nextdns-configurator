@@ -1,0 +1,5 @@
+v1.12.0:
+- Header tab Daftar menempel saat scroll dengan filter status (Semua, Aktif, Dijeda, Bentrok) & urut A-Z
+- Transisi halus TopAppBar saat digulir serta animasi item pada daftar Log & Daftar
+- Salin dan terapkan konfigurasi antar profil langsung dari Bandingkan Profil dengan snapshot rollback otomatis
+- Pencarian cepat di Setelan, peningkatan aksesibilitas TalkBack & pembaruan Wiki/README
