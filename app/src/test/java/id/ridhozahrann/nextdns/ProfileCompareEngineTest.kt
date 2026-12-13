@@ -103,4 +103,58 @@ class ProfileCompareEngineTest {
         val denylistSection = result.sections.first { it.id.name == "DENYLIST" }
         assertTrue(denylistSection.items.any { it.label == "shared.com" && it.leftValue == "Active" && it.rightValue == "Paused" })
     }
+
+    @Test
+    fun `compare formats log location and log retention into human-readable localized labels`() {
+        val left = ProfileFullConfig(
+            security = SecurityConfig(),
+            privacy = PrivacyConfig(),
+            parentalControl = ParentalControlConfig(),
+            settings = SettingsConfig(logLocation = "ch", logRetention = 86400),
+            denylist = emptyList(),
+            allowlist = emptyList(),
+        )
+        val right = ProfileFullConfig(
+            security = SecurityConfig(),
+            privacy = PrivacyConfig(),
+            parentalControl = ParentalControlConfig(),
+            settings = SettingsConfig(logLocation = "eu", logRetention = 604800),
+            denylist = emptyList(),
+            allowlist = emptyList(),
+        )
+
+        val enResult = ProfileCompareEngine.compare(left, right, FeatureCatalog.EMPTY, isEnglish = true)
+        val enSettings = enResult.sections.first { it.id.name == "SETTINGS" }.items
+        assertTrue(
+            enSettings.any {
+                it.label == "Log storage region" &&
+                    it.leftValue == "Switzerland (CH)" &&
+                    it.rightValue == "European Union (EU)"
+            },
+        )
+        assertTrue(
+            enSettings.any {
+                it.label == "Log retention" &&
+                    it.leftValue == "1 Day (24 Hours)" &&
+                    it.rightValue == "7 Days"
+            },
+        )
+
+        val idResult = ProfileCompareEngine.compare(left, right, FeatureCatalog.EMPTY, isEnglish = false)
+        val idSettings = idResult.sections.first { it.id.name == "SETTINGS" }.items
+        assertTrue(
+            idSettings.any {
+                it.label == "Lokasi penyimpanan log" &&
+                    it.leftValue == "Swiss (CH)" &&
+                    it.rightValue == "Eropa (EU)"
+            },
+        )
+        assertTrue(
+            idSettings.any {
+                it.label == "Retensi log" &&
+                    it.leftValue == "1 Hari (24 Jam)" &&
+                    it.rightValue == "7 Hari"
+            },
+        )
+    }
 }

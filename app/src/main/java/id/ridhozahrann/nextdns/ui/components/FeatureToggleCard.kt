@@ -44,7 +44,11 @@ fun FeatureToggleCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics(mergeDescendants = true) {
-                    stateDescription = if (checked) "ON" else "OFF"
+                    stateDescription = if (checked) {
+                        if (isEnglish) "On" else "Aktif"
+                    } else {
+                        if (isEnglish) "Off" else "Nonaktif"
+                    }
                 }
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -155,6 +159,7 @@ fun DynamicFallbackSection(
     enabled: Boolean = true,
 ) {
     val strings = LocalStrings.current
+    val isEnglish = strings.isEnglish
     if (unknownBooleans.isEmpty()) return
 
     Column(
@@ -169,7 +174,11 @@ fun DynamicFallbackSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .semantics(mergeDescendants = true) {
-                            stateDescription = if (value) "ON" else "OFF"
+                            stateDescription = if (value) {
+                                if (isEnglish) "On" else "Aktif"
+                            } else {
+                                if (isEnglish) "Off" else "Nonaktif"
+                            }
                         }
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,

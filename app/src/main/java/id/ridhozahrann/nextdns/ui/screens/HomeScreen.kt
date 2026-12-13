@@ -328,6 +328,7 @@ fun HomeScreen(
             guide = state.yokoffingGuide,
             tier = selectedTier,
             evaluation = evaluation,
+            catalog = state.catalog,
             recommendedTldCount = state.yokoffingGuide.recommendedTlds.size,
             tldsToAdd = tldsToAdd,
             allowToAddOrActivate = allowToAddOrActivate,

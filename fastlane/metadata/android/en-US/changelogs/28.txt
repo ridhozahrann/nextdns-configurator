@@ -1,0 +1,6 @@
+v1.12.1:
+- Localized Parental Control categories, blocklist warnings, and preset diff preview labels
+- Fixed stale Profile Compare state on account switch or profile deletion and prevented picker crash
+- Closed comparison sync confirmation dialog cleanly on error
+- Formatted log retention and storage region cleanly in Profile Compare
+- Localized Indonesian TalkBack toggle states and added Android 8-11 backup exclusion rules

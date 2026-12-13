@@ -1,5 +1,7 @@
 package id.ridhozahrann.nextdns.core.backup
 
+import id.ridhozahrann.nextdns.core.util.formatLocationLabel
+import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
@@ -379,21 +381,21 @@ object ProfileCompareEngine {
                 )
             }
         }
-        val lLoc = left.logLocation?.takeIf { it.isNotBlank() } ?: absentLabel
-        val rLoc = right.logLocation?.takeIf { it.isNotBlank() } ?: absentLabel
-        if (!lLoc.equals(rLoc, ignoreCase = true)) {
+        val lLocNorm = left.logLocation?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val rLocNorm = right.logLocation?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (lLocNorm != rLocNorm) {
             items += ProfileDiffItem(
                 label = if (isEnglish) "Log storage region" else "Lokasi penyimpanan log",
-                leftValue = lLoc.uppercase(Locale.ROOT),
-                rightValue = rLoc.uppercase(Locale.ROOT),
+                leftValue = formatLocationLabel(left.logLocation, isEnglish),
+                rightValue = formatLocationLabel(right.logLocation, isEnglish),
                 kind = ProfileDiffKind.CHANGED,
             )
         }
         if (left.logRetention != right.logRetention) {
             items += ProfileDiffItem(
-                label = if (isEnglish) "Log retention (sec)" else "Retensi log (detik)",
-                leftValue = left.logRetention?.toString() ?: absentLabel,
-                rightValue = right.logRetention?.toString() ?: absentLabel,
+                label = if (isEnglish) "Log retention" else "Retensi log",
+                leftValue = formatRetentionLabel(left.logRetention, isEnglish),
+                rightValue = formatRetentionLabel(right.logRetention, isEnglish),
                 kind = ProfileDiffKind.CHANGED,
             )
         }

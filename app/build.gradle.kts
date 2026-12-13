@@ -13,8 +13,8 @@ android {
         applicationId = "id.ridhozahrann.nextdns"
         minSdk = 26
         targetSdk = 36
-        versionCode = 27
-        versionName = "1.12.0"
+        versionCode = 28
+        versionName = "1.12.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

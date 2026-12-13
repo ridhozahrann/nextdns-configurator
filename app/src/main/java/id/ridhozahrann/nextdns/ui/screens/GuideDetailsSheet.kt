@@ -297,16 +297,22 @@ internal fun GuideDetailsSheet(
                                 )
                                 if (!evaluation.isBlocklistMatched) {
                                     if (evaluation.missingBlocklists.isNotEmpty()) {
+                                        val missingNames = evaluation.missingBlocklists.joinToString(", ") { id ->
+                                            catalogById[id]?.localizedName(isEnglish) ?: id
+                                        }
                                         Text(
-                                            text = "${strings.blocklistMissingPrefix}: ${evaluation.missingBlocklists.joinToString(", ")}",
+                                            text = "${strings.blocklistMissingPrefix}: $missingNames",
                                             style = MaterialTheme.typography.labelSmall,
                                             lineHeight = 16.sp,
                                             color = semantic.warning,
                                         )
                                     }
                                     if (evaluation.extraManagedBlocklists.isNotEmpty()) {
+                                        val extraNames = evaluation.extraManagedBlocklists.joinToString(", ") { id ->
+                                            catalogById[id]?.localizedName(isEnglish) ?: id
+                                        }
                                         Text(
-                                            text = "${strings.blocklistExtraPrefix}: ${evaluation.extraManagedBlocklists.joinToString(", ")}",
+                                            text = "${strings.blocklistExtraPrefix}: $extraNames",
                                             style = MaterialTheme.typography.labelSmall,
                                             lineHeight = 16.sp,
                                             color = semantic.warning,
@@ -516,7 +522,7 @@ internal fun GuideDetailsSheet(
                         ) {
                             if (evaluation.extraManagedParentalCategories.isNotEmpty()) {
                                 val extraLabels = evaluation.extraManagedParentalCategories.map { catId ->
-                                    catLookup[catId]?.name
+                                    catLookup[catId]?.localizedName(isEnglish)
                                         ?: catId.replace('-', ' ').replaceFirstChar { it.uppercase(Locale.ROOT) }
                                 }
                                 Text(
@@ -532,7 +538,7 @@ internal fun GuideDetailsSheet(
                             ) {
                                 displayCats.forEach { catId ->
                                     val isActive = state.parentalControl.categories[catId] == true
-                                    val label = catLookup[catId]?.name
+                                    val label = catLookup[catId]?.localizedName(isEnglish)
                                         ?: catId.replace('-', ' ').replaceFirstChar { it.uppercase(Locale.ROOT) }
                                     FilterChip(
                                         selected = isActive,

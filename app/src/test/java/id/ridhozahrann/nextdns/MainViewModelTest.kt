@@ -2576,8 +2576,124 @@ class MainViewModelTest {
         assertEquals(false, state.compareRightConfig?.security?.valueFor("threatIntelligenceFeeds"))
 
         vm.clearProfileComparison()
+        assertNull(vm.uiState.value.compareLeftProfileId)
+        assertNull(vm.uiState.value.compareRightProfileId)
         assertNull(vm.uiState.value.compareLeftConfig)
         assertNull(vm.uiState.value.compareRightConfig)
+        vm.dispose()
+    }
+
+    @Test
+    fun `deleting compared profile clears stale comparison state`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(
+                NextDnsProfile(id = "prof1", name = "Phone"),
+                NextDnsProfile(id = "prof2", name = "Home"),
+                NextDnsProfile(id = "prof3", name = "Office"),
+            )
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.compareProfiles(leftProfileId = "prof1", rightProfileId = "prof2")
+        advanceUntilIdle()
+        assertEquals("prof1", vm.uiState.value.compareLeftProfileId)
+        assertEquals("prof2", vm.uiState.value.compareRightProfileId)
+
+        vm.deleteProfile(NextDnsProfile(id = "prof2", name = "Home"))
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.compareLeftProfileId)
+        assertNull(vm.uiState.value.compareRightProfileId)
+        assertNull(vm.uiState.value.compareLeftConfig)
+        assertNull(vm.uiState.value.compareRightConfig)
+        vm.dispose()
+    }
+
+    @Test
+    fun `switching account clears stale comparison state`() = runTest {
+        val repo = FakeRepository().apply {
+            profilesByApiKey = mapOf(
+                "hp_api_key_11111111" to listOf(
+                    NextDnsProfile(id = "hp1", name = "HP"),
+                    NextDnsProfile(id = "hp2", name = "HP Guest"),
+                ),
+                "laptop_key_22222222" to listOf(
+                    NextDnsProfile(id = "lap1", name = "Laptop"),
+                    NextDnsProfile(id = "lap2", name = "Laptop Work"),
+                ),
+            )
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("hp_api_key_11111111"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.compareProfiles(leftProfileId = "hp1", rightProfileId = "hp2")
+        advanceUntilIdle()
+        assertEquals("hp1", vm.uiState.value.compareLeftProfileId)
+        assertEquals("hp2", vm.uiState.value.compareRightProfileId)
+
+        vm.addAccount(rawLabel = "Laptop", rawApiKey = "laptop_key_22222222")
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.compareLeftProfileId)
+        assertNull(vm.uiState.value.compareRightProfileId)
+        assertNull(vm.uiState.value.compareLeftConfig)
+        assertNull(vm.uiState.value.compareRightConfig)
+        vm.dispose()
+    }
+
+    @Test
+    fun `syncProfileFromComparison invokes onError when underlying mutation fails`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(
+                NextDnsProfile(id = "prof1", name = "Phone"),
+                NextDnsProfile(id = "prof2", name = "Home"),
+            )
+            failingBlocklistId = "oisd"
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        val sourceConfig = ProfileFullConfig(
+            security = SecurityConfig.EMPTY,
+            privacy = PrivacyConfig(activeBlocklistIds = setOf("oisd")),
+            parentalControl = ParentalControlConfig.EMPTY,
+            settings = SettingsConfig.EMPTY,
+            denylist = emptyList(),
+            allowlist = emptyList(),
+        )
+        var synced = false
+        var errorMsg: String? = null
+        vm.syncProfileFromComparison(
+            sourceProfileId = "prof2",
+            sourceProfileName = "Home",
+            sourceConfig = sourceConfig,
+            onError = { errorMsg = it },
+            onSuccess = { synced = true },
+        )
+        advanceUntilIdle()
+
+        assertFalse(synced)
+        assertTrue(!errorMsg.isNullOrBlank())
+        assertFalse(vm.uiState.value.isApplyingGuidePreset)
         vm.dispose()
     }
 

@@ -662,6 +662,7 @@ fun HomeShell(
                     sourceProfileId = sourceProfile.id,
                     sourceProfileName = sourceProfile.name,
                     sourceConfig = sourceConfig,
+                    onError = { _ -> onDone() },
                     onSuccess = onDone,
                 )
             },

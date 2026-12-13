@@ -261,7 +261,7 @@ fun LogsScreen(
                                 stateDescription = if (liveMode) {
                                     "${strings.liveLogToggle} ${state.liveLogRefreshInterval.localizedLabel(isEnglish)}"
                                 } else {
-                                    "Off"
+                                    if (isEnglish) "Off" else "Nonaktif"
                                 }
                             },
                             leadingIcon = {

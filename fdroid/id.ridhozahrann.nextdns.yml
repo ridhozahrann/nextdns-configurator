@@ -27,14 +27,14 @@ RepoType: git
 Repo: https://github.com/ridhozahrann/nextdns-configurator.git
 
 Builds:
-  - versionName: 1.12.0
-    versionCode: 27
-    commit: v1.12.0
+  - versionName: 1.12.1
+    versionCode: 28
+    commit: v1.12.1
     subdir: app
     gradle:
       - yes
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
-CurrentVersion: 1.12.0
-CurrentVersionCode: 27
+CurrentVersion: 1.12.1
+CurrentVersionCode: 28

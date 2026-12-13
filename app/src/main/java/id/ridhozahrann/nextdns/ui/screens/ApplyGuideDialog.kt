@@ -44,6 +44,7 @@ import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
+import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 
 @Composable
@@ -52,6 +53,7 @@ internal fun ApplyYokoffingDialog(
     guide: YokoffingGuideData,
     tier: YokoffingTier,
     evaluation: GuideEvaluationSummary,
+    catalog: FeatureCatalog,
     recommendedTldCount: Int,
     tldsToAdd: List<String>,
     allowToAddOrActivate: List<String>,
@@ -73,6 +75,10 @@ internal fun ApplyYokoffingDialog(
 ) {
     val haptic = LocalHapticFeedback.current
     val semantic = NextDnsThemeTokens.semantic
+    val blocklistById = remember(catalog) { catalog.blocklists.associateBy { it.id } }
+    val parentalCatById = remember(catalog) { catalog.parentalCategories.associateBy { it.id } }
+    val nativeById = remember(catalog) { catalog.natives.associateBy { it.id } }
+    val parentalSvcById = remember(catalog) { catalog.parentalServices.associateBy { it.id } }
     var includeTlds by remember(repo, tier, recommendedTldCount) {
         mutableStateOf(recommendedTldCount > 0 && tier == YokoffingTier.STRICT)
     }
@@ -178,6 +184,7 @@ internal fun ApplyYokoffingDialog(
         extraDenyCount,
         extraAllowCount,
         effectiveCleanExtras,
+        catalog,
         isEnglish,
         strings,
     ) {
@@ -186,10 +193,22 @@ internal fun ApplyYokoffingDialog(
                 val stateLabel = if (eval.targetValue) strings.enable else strings.disable
                 add("~" to "${eval.item.title} -> $stateLabel")
             }
-            evaluation.missingBlocklists.forEach { add("+" to "Blocklist: $it") }
-            evaluation.extraManagedBlocklists.forEach { add("-" to "Blocklist: $it") }
-            evaluation.missingParentalCategories.forEach { add("+" to "${strings.summaryParentalPrefix}: $it") }
-            evaluation.extraManagedParentalCategories.forEach { add("-" to "${strings.summaryParentalPrefix}: $it") }
+            evaluation.missingBlocklists.forEach { id ->
+                val label = blocklistById[id]?.localizedName(isEnglish) ?: id
+                add("+" to "Blocklist: $label")
+            }
+            evaluation.extraManagedBlocklists.forEach { id ->
+                val label = blocklistById[id]?.localizedName(isEnglish) ?: id
+                add("-" to "Blocklist: $label")
+            }
+            evaluation.missingParentalCategories.forEach { id ->
+                val label = parentalCatById[id]?.localizedName(isEnglish) ?: id
+                add("+" to "${strings.summaryParentalPrefix}: $label")
+            }
+            evaluation.extraManagedParentalCategories.forEach { id ->
+                val label = parentalCatById[id]?.localizedName(isEnglish) ?: id
+                add("-" to "${strings.summaryParentalPrefix}: $label")
+            }
             evaluation.targetLogLocation?.let {
                 add("~" to "${strings.logLocationHeader}: ${formatLocationLabel(it, isEnglish)}")
             }
@@ -209,8 +228,14 @@ internal fun ApplyYokoffingDialog(
                 if (extraAllowCount > 0) add("-" to "$extraAllowCount ${strings.applyDialogExtraAllowUnit}")
             }
             if (effectiveCleanExtras) {
-                evaluation.extraGuideNativeIds.forEach { add("-" to "${strings.applyDialogNativeTrackerUnit}: $it") }
-                evaluation.extraGuideParentalServiceIds.forEach { add("-" to "${strings.applyDialogParentalServiceUnit}: $it") }
+                evaluation.extraGuideNativeIds.forEach { id ->
+                    val label = nativeById[id]?.localizedName(isEnglish) ?: id
+                    add("-" to "${strings.applyDialogNativeTrackerUnit}: $label")
+                }
+                evaluation.extraGuideParentalServiceIds.forEach { id ->
+                    val label = parentalSvcById[id]?.localizedName(isEnglish) ?: id
+                    add("-" to "${strings.applyDialogParentalServiceUnit}: $label")
+                }
             }
         }
     }

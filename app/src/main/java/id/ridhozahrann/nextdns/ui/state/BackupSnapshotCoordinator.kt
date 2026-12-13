@@ -37,6 +37,8 @@ internal class BackupSnapshotCoordinator(
         cancelJobs()
         host.uiStateFlow.update {
             it.copy(
+                compareLeftProfileId = null,
+                compareRightProfileId = null,
                 compareLeftConfig = null,
                 compareRightConfig = null,
                 isLoadingProfileComparison = false,

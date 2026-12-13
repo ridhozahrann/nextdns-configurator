@@ -87,10 +87,13 @@ fun ProfileCompareSheet(
     val semantic = NextDnsThemeTokens.semantic
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val defaultLeft = leftProfileId
-        ?: activeProfile?.id
+    val profileIds = remember(profiles) { profiles.map { it.id }.toSet() }
+    val validLeftId = leftProfileId?.takeIf { it in profileIds }
+    val validRightId = rightProfileId?.takeIf { it in profileIds }
+    val defaultLeft = validLeftId
+        ?: activeProfile?.id?.takeIf { it in profileIds }
         ?: profiles.firstOrNull()?.id
-    val defaultRight = rightProfileId?.takeIf { it != defaultLeft }
+    val defaultRight = validRightId?.takeIf { it != defaultLeft }
         ?: profiles.firstOrNull { it.id != defaultLeft }?.id
 
     var selectedSectionFilter by remember { mutableStateOf<ProfileDiffSectionId?>(null) }
@@ -107,8 +110,8 @@ fun ProfileCompareSheet(
         }
     }
 
-    val leftProfile = profiles.firstOrNull { it.id == (leftProfileId ?: defaultLeft) }
-    val rightProfile = profiles.firstOrNull { it.id == (rightProfileId ?: defaultRight) }
+    val leftProfile = profiles.firstOrNull { it.id == (validLeftId ?: defaultLeft) }
+    val rightProfile = profiles.firstOrNull { it.id == (validRightId ?: defaultRight) }
 
     val comparison = remember(leftConfig, rightConfig, catalog, isEnglish) {
         if (leftConfig != null && rightConfig != null) {
@@ -185,7 +188,8 @@ fun ProfileCompareSheet(
                     onPick = { chosen ->
                         val nextRight = if (chosen.id == defaultRight) {
                             leftProfile?.id?.takeIf { it != chosen.id }
-                                ?: profiles.first { it.id != chosen.id }.id
+                                ?: profiles.firstOrNull { it.id != chosen.id }?.id
+                                ?: return@ProfilePickerButton
                         } else {
                             defaultRight
                         }
@@ -216,7 +220,8 @@ fun ProfileCompareSheet(
                     onPick = { chosen ->
                         val nextLeft = if (chosen.id == defaultLeft) {
                             rightProfile?.id?.takeIf { it != chosen.id }
-                                ?: profiles.first { it.id != chosen.id }.id
+                                ?: profiles.firstOrNull { it.id != chosen.id }?.id
+                                ?: return@ProfilePickerButton
                         } else {
                             defaultLeft
                         }

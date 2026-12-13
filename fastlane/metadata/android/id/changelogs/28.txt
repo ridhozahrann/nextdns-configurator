@@ -1,0 +1,6 @@
+v1.12.1:
+- Lokalisasi kategori Parental Control, peringatan blocklist & preview diff preset
+- Perbaikan state Bandingkan Profil saat ganti akun atau hapus profil & cegah crash pemilih
+- Dialog konfirmasi sinkronisasi profil kini tertutup rapi saat gagal
+- Format retensi log & lokasi penyimpanan di Bandingkan Profil lebih mudah dibaca
+- Lokalisasi status TalkBack Indonesia & aturan pengecualian backup Android 8-11

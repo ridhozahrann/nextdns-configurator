@@ -814,6 +814,12 @@ class MainViewModel(
                     detailedAnalyticsError = null,
                     recentBlockedLogs = emptyList(),
                     isLoadingRecentBlocked = false,
+                    compareLeftProfileId = null,
+                    compareRightProfileId = null,
+                    compareLeftConfig = null,
+                    compareRightConfig = null,
+                    isLoadingProfileComparison = false,
+                    profileComparisonError = null,
                     dnsConnectionTest = null,
                     dnsConnectionError = null,
                     dnsConnectionCheckedAtMillis = null,
@@ -872,6 +878,12 @@ class MainViewModel(
                 detailedAnalyticsError = null,
                 recentBlockedLogs = emptyList(),
                 isLoadingRecentBlocked = false,
+                compareLeftProfileId = null,
+                compareRightProfileId = null,
+                compareLeftConfig = null,
+                compareRightConfig = null,
+                isLoadingProfileComparison = false,
+                profileComparisonError = null,
                 profileSnapshots = nextSnapshots,
                 dnsConnectionTest = null,
                 dnsConnectionError = null,
@@ -938,6 +950,12 @@ class MainViewModel(
                 detailedAnalyticsError = null,
                 recentBlockedLogs = emptyList(),
                 isLoadingRecentBlocked = false,
+                compareLeftProfileId = null,
+                compareRightProfileId = null,
+                compareLeftConfig = null,
+                compareRightConfig = null,
+                isLoadingProfileComparison = false,
+                profileComparisonError = null,
                 profileSnapshots = nextSnapshots,
                 androidPrivateDns = privateDnsInspector.inspect(),
             )
@@ -1126,6 +1144,11 @@ class MainViewModel(
                         isMutatingProfile = false,
                         profiles = remaining,
                     )
+                }
+                if (_uiState.value.compareLeftProfileId == profile.id ||
+                    _uiState.value.compareRightProfileId == profile.id
+                ) {
+                    backupCoordinator.clearProfileComparison()
                 }
                 markSaved(
                     if (profile.isOwner) {
