@@ -404,7 +404,8 @@ fun HealthCheckSheet(
                         }
                     }
 
-                    if (androidDns != null && androidDns.isSupported) {
+                    val isFullyVerified = conn != null && connMatchesActive && !androidMismatch && !androidReversed
+                    if (androidDns != null && androidDns.isSupported && !isFullyVerified) {
                         GroupDivider()
                         Column(
                             modifier = Modifier

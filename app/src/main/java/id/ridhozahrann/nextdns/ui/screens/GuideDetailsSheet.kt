@@ -280,17 +280,23 @@ internal fun GuideDetailsSheet(
                         }
                     }
                 }
-                itemsIndexed(
-                    items = filteredToggles,
-                    key = { _, item -> item.item.id },
-                ) { _, eval ->
-                    GuideToggleCard(
-                        eval = eval,
-                        isEnglish = isEnglish,
-                        canEdit = canEdit,
-                        strings = strings,
-                        onToggleSectionBoolean = onToggleSectionBoolean,
-                    )
+                if (filteredToggles.isNotEmpty()) {
+                    item(key = "guide_toggles_group") {
+                        TonalGroup {
+                            filteredToggles.forEachIndexed { idx, eval ->
+                                GuideToggleCard(
+                                    eval = eval,
+                                    isEnglish = isEnglish,
+                                    canEdit = canEdit,
+                                    strings = strings,
+                                    onToggleSectionBoolean = onToggleSectionBoolean,
+                                )
+                                if (idx < filteredToggles.lastIndex) {
+                                    GroupDivider()
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -812,23 +818,27 @@ private fun GuideToggleCard(
         else -> badgeColor.copy(alpha = 0.14f)
     }
 
-    TonalGroup {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = canExpand) { expanded = !expanded }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = canExpand) { expanded = !expanded }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = eval.item.title,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 Surface(
                     shape = RoundedCornerShape(999.dp),
@@ -839,73 +849,74 @@ private fun GuideToggleCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = badgeColor,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
-                Text(
-                    text = eval.item.localizedRationale(isEnglish),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = if (expanded) Int.MAX_VALUE else 2,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { result ->
-                        if (!expanded) {
-                            isRationaleTruncated = result.hasVisualOverflow
-                        }
-                    },
-                )
-                AnimatedVisibility(visible = expanded && !crossNote.isNullOrBlank()) {
-                    if (!crossNote.isNullOrBlank()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 2.dp),
-                        ) {
-                            Text(
-                                text = crossNote,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            )
-                        }
+            }
+            Text(
+                text = eval.item.localizedRationale(isEnglish),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (expanded) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { result ->
+                    if (!expanded) {
+                        isRationaleTruncated = result.hasVisualOverflow
                     }
-                }
-                if (canExpand) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                },
+            )
+            AnimatedVisibility(visible = expanded && !crossNote.isNullOrBlank()) {
+                if (!crossNote.isNullOrBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
                     ) {
                         Text(
-                            text = if (expanded) strings.guideNotesCollapseHint else strings.guideNotesExpandHint,
+                            text = crossNote,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Icon(
-                            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         )
                     }
                 }
             }
-            if (eval.resolvedKey != null && eval.currentValue != null) {
-                Switch(
-                    checked = eval.currentValue,
-                    enabled = canEdit,
-                    onCheckedChange = { next ->
-                        onToggleSectionBoolean(
-                            eval.item.section,
-                            eval.resolvedKey,
-                            next,
-                            eval.item.title,
-                        )
-                    },
-                )
+            if (canExpand) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = if (expanded) strings.guideNotesCollapseHint else strings.guideNotesExpandHint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Icon(
+                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
+        }
+        if (eval.resolvedKey != null && eval.currentValue != null) {
+            Switch(
+                checked = eval.currentValue,
+                enabled = canEdit,
+                onCheckedChange = { next ->
+                    onToggleSectionBoolean(
+                        eval.item.section,
+                        eval.resolvedKey,
+                        next,
+                        eval.item.title,
+                    )
+                },
+            )
         }
     }
 }

@@ -428,6 +428,8 @@ class CriticalFlowsComposeTest {
         composeRule.onNodeWithText(AppStrings.En.noSettingsMatchTitle).assertIsDisplayed()
 
         composeRule.onNodeWithText(AppStrings.En.clearSearchAction).performClick()
-        composeRule.onNodeWithText(AppStrings.En.sectionPreferences).assertIsDisplayed()
+        val prefsMatcher = hasText(AppStrings.En.sectionPreferences)
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(prefsMatcher)
+        composeRule.onNode(prefsMatcher).assertIsDisplayed()
     }
 }
