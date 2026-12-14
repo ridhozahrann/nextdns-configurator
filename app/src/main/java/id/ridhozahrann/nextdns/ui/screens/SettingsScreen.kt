@@ -437,57 +437,7 @@ fun SettingsScreen(
             }
         }
 
-        // 1. Preferences
-        if (showPrefs) {
-            item(key = "settings_prefs") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader(title = strings.sectionPreferences)
-                    TonalGroup {
-                        ProfileControlRow(
-                            icon = Icons.Rounded.Language,
-                            title = strings.languageLabel,
-                            subtitle = state.appLanguage.label(isEnglish),
-                            onClick = { showLanguageDialog = true },
-                        )
-                        GroupDivider()
-                        ProfileControlRow(
-                            icon = Icons.Rounded.Palette,
-                            title = strings.appearanceLabel,
-                            subtitle = state.themeMode.label(isEnglish),
-                            onClick = { showThemeDialog = true },
-                        )
-                        GroupDivider()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSetShowBeta(!state.showBetaFeatures) }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = strings.showBetaTitle,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
-                                    text = strings.showBetaSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = state.showBetaFeatures,
-                                onCheckedChange = onSetShowBeta,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. Device Private DNS
+        // 1. Device Private DNS
         if (showDeviceDns) {
             item(key = "settings_device_dns") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -738,6 +688,56 @@ fun SettingsScreen(
                 }
             }
         }
+        }
+
+        // 4. Preferences (App)
+        if (showPrefs) {
+            item(key = "settings_prefs") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader(title = strings.sectionPreferences)
+                    TonalGroup {
+                        ProfileControlRow(
+                            icon = Icons.Rounded.Language,
+                            title = strings.languageLabel,
+                            subtitle = state.appLanguage.label(isEnglish),
+                            onClick = { showLanguageDialog = true },
+                        )
+                        GroupDivider()
+                        ProfileControlRow(
+                            icon = Icons.Rounded.Palette,
+                            title = strings.appearanceLabel,
+                            subtitle = state.themeMode.label(isEnglish),
+                            onClick = { showThemeDialog = true },
+                        )
+                        GroupDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSetShowBeta(!state.showBetaFeatures) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.showBetaTitle,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = strings.showBetaSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = state.showBetaFeatures,
+                                onCheckedChange = onSetShowBeta,
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // 5. Account
