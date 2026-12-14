@@ -47,7 +47,9 @@ import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Http
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.RocketLaunch
@@ -66,15 +68,12 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -197,6 +196,10 @@ fun SettingsScreen(
     val canEdit = state.activeProfile?.canEditSettings != false
 
     var activeCategory by remember { mutableStateOf<ProfileControlCategory?>(null) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    var showDeviceDnsDialog by remember { mutableStateOf(false) }
+    var showRestoreMethodDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showAddAccountDialog by remember { mutableStateOf(false) }
     var renamingAccount by remember { mutableStateOf<Pair<StoredAccountSummary, String>?>(null) }
@@ -313,12 +316,14 @@ fun SettingsScreen(
         strings.sectionBackupAndHistory,
         strings.exportBackupTitle,
         strings.importBackupTitle,
+        strings.restoreBackupRowTitle,
         strings.pasteJsonDialogTitle,
         strings.rollbackHistoryTitle,
         strings.compareProfilesTitle,
         "backup",
         "export",
         "import",
+        "restore",
         "json",
         "rollback",
         "snapshot",
@@ -327,21 +332,26 @@ fun SettingsScreen(
     val showAccount = settingsMatchesQuery(
         settingsQuery,
         strings.sectionAccount,
+        strings.addAccountAction,
+        "account",
+        "api key",
+        "logout",
+        "sign out",
+    )
+    val showAppSecurity = settingsMatchesQuery(
+        settingsQuery,
         strings.sectionAppLock,
         strings.appLockToggleTitle,
         strings.appLockTimeoutTitle,
         strings.hideAppPreviewTitle,
-        "account",
-        "api key",
         "biometric",
         "fingerprint",
         "app lock",
+        "security",
         "timeout",
         "recents",
         "hide preview",
         "flag_secure",
-        "logout",
-        "sign out",
     )
     val showAbout = settingsMatchesQuery(
         settingsQuery,
@@ -367,11 +377,15 @@ fun SettingsScreen(
         "privacy",
     )
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Surface(
-            color = MaterialTheme.colorScheme.background,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalLazyScrollbar(listState, draggable = true),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        item(key = "settings_search") {
             OutlinedTextField(
                 value = settingsQuery,
                 onValueChange = { settingsQuery = it },
@@ -391,366 +405,202 @@ fun SettingsScreen(
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 
-        if (listState.canScrollBackward) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        if (!showPrefs && !showDeviceDns && !showControls && !showBackup && !showAccount && !showAppSecurity && !showAbout) {
+            item(key = "settings_empty_search") {
+                TonalGroup {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = strings.noSettingsMatchTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = strings.noSettingsMatchHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FilledTonalButton(onClick = { settingsQuery = "" }) {
+                            Text(strings.clearSearchAction)
+                        }
+                    }
+                }
+            }
         }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalLazyScrollbar(listState, draggable = true),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            if (!showPrefs && !showDeviceDns && !showControls && !showBackup && !showAccount && !showAbout) {
-                item(key = "settings_empty_search") {
+        // 1. Preferences
+        if (showPrefs) {
+            item(key = "settings_prefs") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader(title = strings.sectionPreferences)
                     TonalGroup {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = strings.noSettingsMatchTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = strings.noSettingsMatchHint,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            FilledTonalButton(onClick = { settingsQuery = "" }) {
-                                Text(strings.clearSearchAction)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 1. Preferences
-            if (showPrefs) {
-                item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeader(title = strings.sectionPreferences)
-                TonalGroup {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = strings.languageLabel,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
+                        ProfileControlRow(
+                            icon = Icons.Rounded.Language,
+                            title = strings.languageLabel,
+                            subtitle = state.appLanguage.label(isEnglish),
+                            onClick = { showLanguageDialog = true },
                         )
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            val langs = AppLanguage.entries
-                            langs.forEachIndexed { idx, lang ->
-                                SegmentedButton(
-                                    shape = SegmentedButtonDefaults.itemShape(idx, langs.size),
-                                    selected = state.appLanguage == lang,
-                                    onClick = { onSelectLanguage(lang) },
-                                    icon = {},
-                                    label = {
-                                        Text(
-                                            text = lang.label(isEnglish),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    GroupDivider()
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = strings.appearanceLabel,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            val modes = AppThemeMode.entries
-                            modes.forEachIndexed { idx, mode ->
-                                SegmentedButton(
-                                    shape = SegmentedButtonDefaults.itemShape(idx, modes.size),
-                                    selected = state.themeMode == mode,
-                                    onClick = { onSetThemeMode(mode) },
-                                    icon = {},
-                                    label = {
-                                        Text(
-                                            text = mode.label(isEnglish),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    GroupDivider()
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = strings.showBetaTitle,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = strings.showBetaSubtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = state.showBetaFeatures,
-                            onCheckedChange = onSetShowBeta,
-                        )
-                    }
-                }
-            }
-        }
-            }
-
-            // 2. Device Private DNS
-            if (showDeviceDns) {
-                item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeader(title = strings.sectionDeviceDns)
-                TonalGroup {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = state.privateDnsDeviceName,
-                            onValueChange = onPrivateDnsDeviceNameChange,
-                            label = { Text(strings.deviceNameLabel) },
-                            placeholder = { Text(strings.deviceNamePlaceholder) },
-                            leadingIcon = {
-                                Icon(imageVector = Icons.Rounded.Smartphone, contentDescription = null)
-                            },
-                            trailingIcon = {
-                                if (state.privateDnsDeviceName.isNotEmpty()) {
-                                    IconButton(onClick = { onPrivateDnsDeviceNameChange("") }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = strings.clearSearchDesc,
-                                        )
-                                    }
-                                }
-                            },
-                            supportingText = {
-                                Text("${strings.deviceNameHelper} ${strings.androidPrivateDnsDeviceLabelNote}")
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    val androidDns = state.androidPrivateDns
-                    if (androidDns != null && androidDns.isSupported) {
-                        val androidMismatch = androidDns.isDifferentNextDnsProfile(profileId) && !profileId.isNullOrBlank()
-                        val androidReversed = androidDns.isLikelyReversedFormat(profileId)
                         GroupDivider()
-                        Column(
+                        ProfileControlRow(
+                            icon = Icons.Rounded.Palette,
+                            title = strings.appearanceLabel,
+                            subtitle = state.themeMode.label(isEnglish),
+                            onClick = { showThemeDialog = true },
+                        )
+                        GroupDivider()
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                                .clickable { onSetShowBeta(!state.showBetaFeatures) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(
-                                text = strings.androidPrivateDnsActiveLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            val normalizedHostname = androidDns.normalizedHostname
-                            Text(
-                                text = when {
-                                    normalizedHostname != null -> normalizedHostname
-                                    androidDns.isOpportunisticMode -> strings.androidPrivateDnsAutoMode
-                                    androidDns.isOff -> strings.androidPrivateDnsOffMode
-                                    else -> strings.androidPrivateDnsAutoOrOff
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = if (normalizedHostname != null) FontFamily.Monospace else FontFamily.Default,
-                                fontWeight = FontWeight.Medium,
-                                color = when {
-                                    androidDns.matchesProfile(profileId) -> semantic.success
-                                    androidMismatch || androidReversed -> semantic.warning
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                },
-                            )
-                            if (androidReversed && !profileId.isNullOrBlank()) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = String.format(
-                                        Locale.ROOT,
-                                        strings.androidPrivateDnsReversedFormat,
-                                        profileId,
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = semantic.warning,
+                                    text = strings.showBetaTitle,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
                                 )
-                            } else if (androidMismatch && !androidDns.extractedProfileId.isNullOrBlank() && !profileId.isNullOrBlank()) {
                                 Text(
-                                    text = String.format(
-                                        Locale.ROOT,
-                                        strings.androidPrivateDnsMismatchFormat,
-                                        androidDns.extractedProfileId,
-                                        profileId,
-                                    ),
+                                    text = strings.showBetaSubtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = semantic.warning,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                        }
-                    }
-
-                    GroupDivider()
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Dns,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = strings.dotHostnameLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = privateDnsHostname,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = strings.deviceDnsHint,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Switch(
+                                checked = state.showBetaFeatures,
+                                onCheckedChange = onSetShowBeta,
                             )
                         }
-                        IconButton(
-                            onClick = { onCopyHostname(privateDnsHostname) },
-                            enabled = profileId != null,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ContentCopy,
-                                contentDescription = strings.copy,
-                            )
-                        }
-                    }
-
-                    GroupDivider()
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Http,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = strings.dohUrlLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = dohUrl,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        IconButton(
-                            onClick = { onCopyHostname(dohUrl) },
-                            enabled = profileId != null,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ContentCopy,
-                                contentDescription = strings.copy,
-                            )
-                        }
-                    }
-
-                    GroupDivider()
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { openNetworkSettings(context) }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = strings.androidDnsSettings,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
                     }
                 }
             }
         }
+
+        // 2. Device Private DNS
+        if (showDeviceDns) {
+            item(key = "settings_device_dns") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader(title = strings.sectionDeviceDns)
+                    TonalGroup {
+                        val androidDns = state.androidPrivateDns
+                        val androidMismatch = androidDns != null && androidDns.isSupported &&
+                            androidDns.isDifferentNextDnsProfile(profileId) && !profileId.isNullOrBlank()
+                        val androidReversed = androidDns != null && androidDns.isSupported &&
+                            androidDns.isLikelyReversedFormat(profileId)
+                        val dnsStatusSummary = when {
+                            androidDns == null || !androidDns.isSupported -> null
+                            androidReversed && !profileId.isNullOrBlank() ->
+                                String.format(Locale.ROOT, strings.androidPrivateDnsReversedFormat, profileId)
+                            androidMismatch && !androidDns.extractedProfileId.isNullOrBlank() && !profileId.isNullOrBlank() ->
+                                String.format(Locale.ROOT, strings.androidPrivateDnsMismatchFormat, androidDns.extractedProfileId, profileId)
+                            androidDns.matchesProfile(profileId) -> strings.deviceStatusVerified
+                            androidDns.isOpportunisticMode -> strings.androidPrivateDnsAutoMode
+                            androidDns.isOff -> strings.androidPrivateDnsOffMode
+                            else -> null
+                        }
+                        val dnsStatusColor = when {
+                            androidDns?.matchesProfile(profileId) == true -> semantic.success
+                            androidMismatch || androidReversed -> semantic.warning
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Dns,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = strings.dotHostnameLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = privateDnsHostname,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (!dnsStatusSummary.isNullOrBlank()) {
+                                    Text(
+                                        text = dnsStatusSummary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = dnsStatusColor,
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { onCopyHostname(privateDnsHostname) },
+                                enabled = profileId != null,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = strings.copy,
+                                )
+                            }
+                        }
+
+                        GroupDivider()
+
+                        ProfileControlRow(
+                            icon = Icons.Rounded.Smartphone,
+                            title = strings.deviceEndpointsRowTitle,
+                            subtitle = if (state.privateDnsDeviceName.isNotBlank()) {
+                                "${state.privateDnsDeviceName} · DoH"
+                            } else {
+                                strings.dohUrlLabel
+                            },
+                            onClick = { showDeviceDnsDialog = true },
+                        )
+
+                        GroupDivider()
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { openNetworkSettings(context) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = strings.androidDnsSettings,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // 3. Manual Profile Controls
@@ -858,21 +708,10 @@ fun SettingsScreen(
 
                     ProfileControlRow(
                         icon = Icons.Rounded.Download,
-                        title = strings.importBackupTitle,
-                        subtitle = strings.importBackupSubtitle,
+                        title = strings.restoreBackupRowTitle,
+                        subtitle = strings.restoreBackupRowSubtitle,
                         enabled = canEdit && !state.isApplyingGuidePreset,
-                        onClick = {
-                            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                        },
-                    )
-                    GroupDivider()
-
-                    ProfileControlRow(
-                        icon = Icons.Rounded.ContentPaste,
-                        title = strings.pasteJsonDialogTitle,
-                        subtitle = strings.pasteJsonSubtitle,
-                        enabled = canEdit && !state.isApplyingGuidePreset,
-                        onClick = { showPasteJsonDialog = true },
+                        onClick = { showRestoreMethodDialog = true },
                     )
                     GroupDivider()
 
@@ -1062,9 +901,11 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // 5b. App Security
-        item {
+        if (showAppSecurity) {
+            item(key = "settings_app_security") {
             var timeoutMenuExpanded by remember { mutableStateOf(false) }
             val timeoutArrowRotation by animateFloatAsState(
                 targetValue = if (timeoutMenuExpanded) 180f else 0f,
@@ -1558,7 +1399,6 @@ fun SettingsScreen(
         item {
             Spacer(modifier = Modifier.height(20.dp))
         }
-        }
     }
 
     activeCategory?.let { category ->
@@ -1891,6 +1731,315 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showPasteJsonDialog = false }) {
+                    Text(strings.cancel)
+                }
+            },
+        )
+    }
+
+    if (showLanguageDialog) {
+        AlertDialog(
+            onDismissRequest = { showLanguageDialog = false },
+            title = { Text(strings.languageLabel) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AppLanguage.entries.forEach { lang ->
+                        val selected = state.appLanguage == lang
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showLanguageDialog = false
+                                    onSelectLanguage(lang)
+                                }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            RadioButton(
+                                selected = selected,
+                                onClick = {
+                                    showLanguageDialog = false
+                                    onSelectLanguage(lang)
+                                },
+                            )
+                            Text(
+                                text = lang.label(isEnglish),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLanguageDialog = false }) {
+                    Text(strings.close)
+                }
+            },
+        )
+    }
+
+    if (showThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showThemeDialog = false },
+            title = { Text(strings.appearanceLabel) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AppThemeMode.entries.forEach { mode ->
+                        val selected = state.themeMode == mode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showThemeDialog = false
+                                    onSetThemeMode(mode)
+                                }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            RadioButton(
+                                selected = selected,
+                                onClick = {
+                                    showThemeDialog = false
+                                    onSetThemeMode(mode)
+                                },
+                            )
+                            Text(
+                                text = mode.label(isEnglish),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemeDialog = false }) {
+                    Text(strings.close)
+                }
+            },
+        )
+    }
+
+    if (showDeviceDnsDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeviceDnsDialog = false },
+            title = { Text(strings.sectionDeviceDns) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    OutlinedTextField(
+                        value = state.privateDnsDeviceName,
+                        onValueChange = onPrivateDnsDeviceNameChange,
+                        label = { Text(strings.deviceNameLabel) },
+                        placeholder = { Text(strings.deviceNamePlaceholder) },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Rounded.Smartphone, contentDescription = null)
+                        },
+                        trailingIcon = {
+                            if (state.privateDnsDeviceName.isNotEmpty()) {
+                                IconButton(onClick = { onPrivateDnsDeviceNameChange("") }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = strings.clearSearchDesc,
+                                    )
+                                }
+                            }
+                        },
+                        supportingText = {
+                            Text("${strings.deviceNameHelper} ${strings.androidPrivateDnsDeviceLabelNote}")
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Dns,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.dotHostnameLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = privateDnsHostname,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            }
+                            IconButton(
+                                onClick = { onCopyHostname(privateDnsHostname) },
+                                enabled = profileId != null,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = strings.copy,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Http,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.dohUrlLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = dohUrl,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(
+                                onClick = { onCopyHostname(dohUrl) },
+                                enabled = profileId != null,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = strings.copy,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = strings.deviceDnsHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDeviceDnsDialog = false }) {
+                    Text(strings.close)
+                }
+            },
+        )
+    }
+
+    if (showRestoreMethodDialog) {
+        AlertDialog(
+            onDismissRequest = { showRestoreMethodDialog = false },
+            title = { Text(strings.restoreBackupRowTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        onClick = {
+                            showRestoreMethodDialog = false
+                            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.importBackupTitle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = strings.importBackupSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        onClick = {
+                            showRestoreMethodDialog = false
+                            showPasteJsonDialog = true
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentPaste,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.pasteJsonDialogTitle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = strings.pasteJsonSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRestoreMethodDialog = false }) {
                     Text(strings.cancel)
                 }
             },

@@ -191,9 +191,10 @@ class CriticalFlowsComposeTest {
             }
         }
 
-        val pasteRowMatcher = hasText(AppStrings.En.pasteJsonDialogTitle)
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(pasteRowMatcher)
-        composeRule.onNode(pasteRowMatcher).performClick()
+        val restoreRowMatcher = hasText(AppStrings.En.restoreBackupRowTitle)
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(restoreRowMatcher)
+        composeRule.onNode(restoreRowMatcher).performClick()
+        composeRule.onNodeWithText(AppStrings.En.pasteJsonDialogTitle).performClick()
 
         composeRule.onNode(hasSetTextAction() and hasText(AppStrings.En.pasteJsonHint))
             .performTextInput("{bad")

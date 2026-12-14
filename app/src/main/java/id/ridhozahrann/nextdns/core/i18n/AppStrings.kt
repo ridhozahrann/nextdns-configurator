@@ -395,6 +395,9 @@ interface AppStrings {
     val exportBackupSubtitle: String
     val importBackupTitle: String
     val importBackupSubtitle: String
+    val restoreBackupRowTitle: String
+    val restoreBackupRowSubtitle: String
+    val deviceEndpointsRowTitle: String
     val rollbackHistoryTitle: String
     val rollbackHistorySubtitleEmpty: String
     val rollbackHistorySubtitleCountFormat: String // uses %d
@@ -981,6 +984,9 @@ interface AppStrings {
             override val exportBackupSubtitle = "Save all toggles, blocklists, parental rules, and Denylist/Allowlist to a JSON file."
             override val importBackupTitle = "Import backup file (.json)"
             override val importBackupSubtitle = "Apply a saved JSON backup onto the active profile (a rollback snapshot is saved first)."
+            override val restoreBackupRowTitle = "Restore backup"
+            override val restoreBackupRowSubtitle = "Import a .json file or paste exported JSON text"
+            override val deviceEndpointsRowTitle = "Device name & DoH URL"
             override val rollbackHistoryTitle = "Change history & rollback"
             override val rollbackHistorySubtitleEmpty = "Snapshots are saved automatically before applying a guide or restoring a backup."
             override val rollbackHistorySubtitleCountFormat = "%d saved snapshots — restore to a previous configuration"
@@ -1559,6 +1565,9 @@ interface AppStrings {
             override val exportBackupSubtitle = "Simpan seluruh toggle, blocklist, aturan parental, dan Denylist/Allowlist ke file JSON."
             override val importBackupTitle = "Impor file backup (.json)"
             override val importBackupSubtitle = "Terapkan file backup JSON ke profil aktif (snapshot rollback disimpan otomatis)."
+            override val restoreBackupRowTitle = "Pulihkan backup"
+            override val restoreBackupRowSubtitle = "Impor file .json atau tempel teks JSON hasil ekspor"
+            override val deviceEndpointsRowTitle = "Nama perangkat & URL DoH"
             override val rollbackHistoryTitle = "Riwayat perubahan & rollback"
             override val rollbackHistorySubtitleEmpty = "Snapshot otomatis disimpan sebelum menerapkan panduan atau memulihkan backup."
             override val rollbackHistorySubtitleCountFormat = "%d snapshot tersimpan — kembalikan ke setelan sebelumnya"
