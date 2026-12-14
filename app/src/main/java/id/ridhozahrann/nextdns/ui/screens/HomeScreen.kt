@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
@@ -50,7 +49,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -85,9 +83,7 @@ import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
 import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
-import id.ridhozahrann.nextdns.core.util.formatClockTime
 import id.ridhozahrann.nextdns.core.util.formatCompactCount
-import id.ridhozahrann.nextdns.core.util.formatRelativeSyncTime
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
@@ -286,7 +282,6 @@ fun HomeScreen(
                             evaluation = evaluation,
                             extraListCount = extraListCount,
                             strings = strings,
-                            onSelectGuideRepo = onSelectGuideRepo,
                             onSelectTier = onSelectTier,
                             onApplyClick = {
                                 defaultCleanListsInDialog = false
@@ -300,7 +295,6 @@ fun HomeScreen(
                             },
                             onOpenDetails = { showGuideDetailsSheet = true },
                             onSyncGuide = onSyncGuide,
-                            onOpenRollback = { showRollbackSheet = true },
                         )
                     }
 
@@ -383,6 +377,11 @@ fun HomeScreen(
             onToggleSinglePackDomain = onToggleSinglePackDomain,
             onCopyDomain = onCopyDomain,
             onSyncGuide = onSyncGuide,
+            onSelectGuideRepo = onSelectGuideRepo,
+            onOpenRollback = {
+                showGuideDetailsSheet = false
+                showRollbackSheet = true
+            },
             onSelectRegionalBlocklistCode = onSelectRegionalBlocklistCode,
             onOpenCleanGuideExtras = {
                 showGuideDetailsSheet = false
@@ -517,13 +516,10 @@ private fun QuietStatusSection(
         }
     }
 
-    val (healthColor, healthLabel) = when {
-        healthReport.warningCount == 0 && healthReport.score >= 90 ->
-            semantic.success to strings.healthScoreGoodLabel
-        healthReport.warningCount == 0 ->
-            MaterialTheme.colorScheme.primary to strings.healthScoreFairLabel
-        else ->
-            semantic.warning to strings.healthScoreNeedsAttentionLabel
+    val healthColor = when {
+        healthReport.warningCount == 0 && healthReport.score >= 90 -> semantic.success
+        healthReport.warningCount == 0 -> MaterialTheme.colorScheme.primary
+        else -> semantic.warning
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -628,7 +624,7 @@ private fun QuietStatusSection(
         TonalGroup(
             border = BorderStroke(1.dp, statusColor.copy(alpha = 0.24f)),
         ) {
-        // 1. Clean full-width protection status header (never squished)
+        // 1. Clean full-width protection status header + compact Health Score pill
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -675,11 +671,37 @@ private fun QuietStatusSection(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Surface(
+                onClick = onOpenHealthCheck,
+                shape = RoundedCornerShape(999.dp),
+                color = healthColor.copy(alpha = 0.12f),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VerifiedUser,
+                        contentDescription = strings.healthCheckEntryTitle,
+                        tint = healthColor,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "${healthReport.score}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        color = healthColor,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
 
         GroupDivider()
 
-        // 1b. Live device Private DNS verification status
+        // 2. Live device Private DNS verification status (compact 1-line row)
         val deviceState = resolveDeviceDnsVerificationState(
             activeProfile = state.activeProfile,
             dnsTest = state.dnsConnectionTest,
@@ -752,28 +774,14 @@ private fun QuietStatusSection(
                     )
                 }
             }
-            Column(
+            Text(
+                text = "${strings.thisDeviceLabel}: $deviceStatusText",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = "${strings.thisDeviceLabel}: $deviceStatusText",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val checkedAt = state.dnsConnectionCheckedAtMillis
-                if (checkedAt != null && deviceState !is DeviceDnsVerificationState.Checking) {
-                    Text(
-                        text = "${strings.checkedTimePrefix} ${formatRelativeSyncTime(checkedAt, isEnglish = isEnglish)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            )
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = strings.healthCheckSheetTitle,
@@ -784,7 +792,7 @@ private fun QuietStatusSection(
 
         GroupDivider()
 
-        // 2. Full-width clickable DNS query stats strip + visual blocked ratio bar
+        // 3. Full-width clickable DNS query stats strip + visual blocked ratio bar
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -845,46 +853,32 @@ private fun QuietStatusSection(
                     )
                 }
             }
-
-            formatClockTime(state.lastLoadedAtMillis)?.let { clockTime ->
-                Text(
-                    text = String.format(Locale.ROOT, strings.lastUpdatedTimeFormat, clockTime),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
 
-        GroupDivider()
-
-        // 3. Daily apps safety check
-        val appsSafe = breakageWarnings.isEmpty()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = !appsSafe, onClick = onOpenHealthCheck)
-                .padding(horizontal = 16.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                imageVector = if (appsSafe) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
-                contentDescription = if (appsSafe) strings.dailyAppsSafe else strings.dailyAppsCheckWarningPrefix,
-                tint = if (appsSafe) semantic.success else semantic.warning,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = if (appsSafe) {
-                    strings.dailyAppsSafe
-                } else {
-                    "${strings.dailyAppsCheckWarningPrefix}: ${breakageWarnings.joinToString(", ")}"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                lineHeight = 18.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            if (!appsSafe) {
+        // 4. Contextual daily apps safety warning (shown only when breakage risks are active)
+        if (breakageWarnings.isNotEmpty()) {
+            GroupDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenHealthCheck)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.WarningAmber,
+                    contentDescription = strings.dailyAppsCheckWarningPrefix,
+                    tint = semantic.warning,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "${strings.dailyAppsCheckWarningPrefix}: ${breakageWarnings.joinToString(", ")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = strings.healthCheckEntryTitle,
@@ -892,53 +886,6 @@ private fun QuietStatusSection(
                     modifier = Modifier.size(18.dp),
                 )
             }
-        }
-
-        GroupDivider()
-
-        // 4. Health check entry
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenHealthCheck)
-                .padding(horizontal = 16.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.VerifiedUser,
-                contentDescription = null,
-                tint = healthColor,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = strings.healthCheckEntryTitle,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = healthColor.copy(alpha = 0.12f),
-            ) {
-                Text(
-                    text = "${healthReport.score}/100 · $healthLabel",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = healthColor,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
         }
         }
     }
@@ -981,25 +928,16 @@ private fun ProtectionLevelSection(
     evaluation: GuideEvaluationSummary,
     extraListCount: Int,
     strings: AppStrings,
-    onSelectGuideRepo: (GuideReferenceRepo) -> Unit,
     onSelectTier: (YokoffingTier) -> Unit,
     onApplyClick: () -> Unit,
     onOpenCleanListsClick: () -> Unit,
     onOpenDetails: () -> Unit,
     onSyncGuide: () -> Unit,
-    onOpenRollback: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
     val semantic = NextDnsThemeTokens.semantic
     val selectedRepo = state.selectedGuideRepo
-    val repos = GuideReferenceRepo.entries
     val tiers = YokoffingTier.entries
-    var repoMenuExpanded by remember { mutableStateOf(false) }
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (repoMenuExpanded) 180f else 0f,
-        animationSpec = tween(durationMillis = 180),
-        label = "repoArrowRotation",
-    )
     val presetSummary = remember(state.yokoffingGuide, selectedTier, isEnglish) {
         state.yokoffingGuide.presetSummaryFor(selectedTier, isEnglish)
     }
@@ -1023,77 +961,13 @@ private fun ProtectionLevelSection(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-
-            Box {
-                Surface(
-                    onClick = { repoMenuExpanded = true },
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(999.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = selectedRepo.displayName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.ArrowDropDown,
-                            contentDescription = strings.guideReferenceLabel,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .rotate(arrowRotation),
-                        )
-                    }
-                }
-
-                DropdownMenu(
-                    expanded = repoMenuExpanded,
-                    onDismissRequest = { repoMenuExpanded = false },
-                ) {
-                    repos.forEach { repo ->
-                        val isSelected = repo == selectedRepo
-                        DropdownMenuItem(
-                            text = {
-                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text(
-                                        text = repo.displayName,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    )
-                                    Text(
-                                        text = repo.repoSlug,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            },
-                            trailingIcon = if (isSelected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            onClick = {
-                                repoMenuExpanded = false
-                                onSelectGuideRepo(repo)
-                            },
-                        )
-                    }
-                }
-            }
+            Text(
+                text = selectedRepo.displayName,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
 
         TonalGroup {
@@ -1319,19 +1193,6 @@ private fun ProtectionLevelSection(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         maxLines = 1,
                     )
-                }
-                if (state.profileSnapshots.isNotEmpty()) {
-                    IconButton(
-                        onClick = onOpenRollback,
-                        enabled = !state.isApplyingGuidePreset,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.History,
-                            contentDescription = strings.rollbackHistoryTitle,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,

@@ -47,7 +47,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -61,7 +60,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -91,7 +89,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
-import id.ridhozahrann.nextdns.core.util.formatClockTime
 import id.ridhozahrann.nextdns.core.util.formatCompactCount
 import id.ridhozahrann.nextdns.core.util.formatLogTimestamp
 import id.ridhozahrann.nextdns.data.model.AnalyticsMetricItem
@@ -189,269 +186,252 @@ fun LogsScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Surface(
-            color = MaterialTheme.colorScheme.background,
-            modifier = Modifier.fillMaxWidth(),
+    PullToRefreshBox(
+        isRefreshing = state.isLoadingLogs && state.logs.isNotEmpty(),
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalLazyScrollbar(listState, draggable = true),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.Top,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
-            ) {
-                OutlinedTextField(
-                    value = state.logSearchQuery,
-                    onValueChange = onSearchChange,
-                    placeholder = { Text(strings.searchLogsPlaceholder) },
-                    leadingIcon = {
-                        Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
-                    },
-                    trailingIcon = {
-                        if (state.logSearchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = strings.clearSearchDesc,
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+            item(key = "logs_controls_header") {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 10.dp),
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    OutlinedTextField(
+                        value = state.logSearchQuery,
+                        onValueChange = onSearchChange,
+                        placeholder = { Text(strings.searchLogsPlaceholder) },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                        },
+                        trailingIcon = {
+                            if (state.logSearchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchChange("") }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = strings.clearSearchDesc,
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
                     Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        LogStatusFilter.entries.forEach { filter ->
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            LogStatusFilter.entries.forEach { filter ->
+                                FilterChip(
+                                    selected = state.logStatusFilter == filter,
+                                    onClick = { onSelectStatus(filter) },
+                                    label = {
+                                        Text(
+                                            text = filter.localizedLabel(isEnglish),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             FilterChip(
-                                selected = state.logStatusFilter == filter,
-                                onClick = { onSelectStatus(filter) },
+                                selected = liveMode,
+                                onClick = { liveMode = !liveMode },
+                                modifier = Modifier.semantics {
+                                    stateDescription = if (liveMode) {
+                                        "${strings.liveLogToggle} ${state.liveLogRefreshInterval.localizedLabel(isEnglish)}"
+                                    } else {
+                                        if (isEnglish) "Off" else "Nonaktif"
+                                    }
+                                },
+                                leadingIcon = {
+                                    StatusDot(
+                                        color = if (liveMode) {
+                                            semantic.success
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        },
+                                    )
+                                },
                                 label = {
                                     Text(
-                                        text = filter.localizedLabel(isEnglish),
+                                        text = strings.liveLogToggle,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                             )
+                            if (liveMode) {
+                                var intervalMenuExpanded by remember { mutableStateOf(false) }
+                                Box {
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { intervalMenuExpanded = true },
+                                        label = {
+                                            Text(
+                                                text = state.liveLogRefreshInterval.localizedLabel(isEnglish),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.ArrowDropDown,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                    )
+                                    DropdownMenu(
+                                        expanded = intervalMenuExpanded,
+                                        onDismissRequest = { intervalMenuExpanded = false },
+                                    ) {
+                                        LiveLogRefreshInterval.entries.forEach { option ->
+                                            DropdownMenuItem(
+                                                text = { Text(option.localizedLabel(isEnglish)) },
+                                                onClick = {
+                                                    intervalMenuExpanded = false
+                                                    onSelectLiveLogInterval(option)
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        FilterChip(
-                            selected = liveMode,
-                            onClick = { liveMode = !liveMode },
-                            modifier = Modifier.semantics {
-                                stateDescription = if (liveMode) {
-                                    "${strings.liveLogToggle} ${state.liveLogRefreshInterval.localizedLabel(isEnglish)}"
-                                } else {
-                                    if (isEnglish) "Off" else "Nonaktif"
-                                }
-                            },
-                            leadingIcon = {
-                                StatusDot(
-                                    color = if (liveMode) {
-                                        semantic.success
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant
+
+                    if (state.logDeviceFilterId != null || state.logReasonFilter != null) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            state.logDeviceFilterId?.let {
+                                InputChip(
+                                    selected = true,
+                                    onClick = { onSelectDeviceFilter(null, null) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Devices,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
                                     },
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = strings.liveLogToggle,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                        )
-                        if (liveMode) {
-                            var intervalMenuExpanded by remember { mutableStateOf(false) }
-                            Box {
-                                FilterChip(
-                                    selected = false,
-                                    onClick = { intervalMenuExpanded = true },
                                     label = {
                                         Text(
-                                            text = state.liveLogRefreshInterval.localizedLabel(isEnglish),
+                                            text = "${strings.filterDevicePrefix}: ${state.logDeviceFilterLabel ?: it}",
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                     trailingIcon = {
                                         Icon(
-                                            imageVector = Icons.Rounded.ArrowDropDown,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = strings.clearSearchDesc,
+                                            modifier = Modifier.size(16.dp),
                                         )
                                     },
                                 )
-                                DropdownMenu(
-                                    expanded = intervalMenuExpanded,
-                                    onDismissRequest = { intervalMenuExpanded = false },
-                                ) {
-                                    LiveLogRefreshInterval.entries.forEach { option ->
-                                        DropdownMenuItem(
-                                            text = { Text(option.localizedLabel(isEnglish)) },
-                                            onClick = {
-                                                intervalMenuExpanded = false
-                                                onSelectLiveLogInterval(option)
-                                            },
-                                        )
-                                    }
-                                }
                             }
-                        }
-                    }
-                }
-
-                if (state.logDeviceFilterId != null || state.logReasonFilter != null) {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp, bottom = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        state.logDeviceFilterId?.let {
-                            InputChip(
-                                selected = true,
-                                onClick = { onSelectDeviceFilter(null, null) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Devices,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = "${strings.filterDevicePrefix}: ${state.logDeviceFilterLabel ?: it}",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                trailingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = strings.clearSearchDesc,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                            )
-                        }
-                        state.logReasonFilter?.let { reason ->
-                            InputChip(
-                                selected = true,
-                                onClick = { onSelectReasonFilter(null) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.FilterList,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = "${strings.filterReasonPrefix}: ${reason.name}",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                trailingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = strings.clearSearchDesc,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                            )
-                        }
-                        TextButton(onClick = onClearFilters) {
-                            Text(strings.clearFiltersAction)
+                            state.logReasonFilter?.let { reason ->
+                                InputChip(
+                                    selected = true,
+                                    onClick = { onSelectReasonFilter(null) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.FilterList,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "${strings.filterReasonPrefix}: ${reason.name}",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = strings.clearSearchDesc,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    },
+                                )
+                            }
+                            TextButton(onClick = onClearFilters) {
+                                Text(strings.clearFiltersAction)
+                            }
                         }
                     }
                 }
             }
-        }
 
-        if (listState.canScrollBackward) {
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            )
-        }
-
-        PullToRefreshBox(
-            isRefreshing = state.isLoadingLogs && state.logs.isNotEmpty(),
-            onRefresh = onRefresh,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalLazyScrollbar(listState, draggable = true),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.Top,
-            ) {
-                if (state.hasLoadedProfileData && !state.settings.valueFor("logs.enabled", fallback = true)) {
-                    item(key = "logs_disabled_banner") {
-                        TonalGroup(modifier = Modifier.padding(bottom = 12.dp)) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            if (state.hasLoadedProfileData && !state.settings.valueFor("logs.enabled", fallback = true)) {
+                item(key = "logs_disabled_banner") {
+                    TonalGroup(modifier = Modifier.padding(bottom = 12.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = semantic.warning,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.WarningAmber,
-                                    contentDescription = null,
-                                    tint = semantic.warning,
+                                Text(
+                                    text = strings.logsDisabledTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    Text(
-                                        text = strings.logsDisabledTitle,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        text = strings.logsDisabledSubtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                FilledTonalButton(
-                                    onClick = onEnableLogs,
-                                    enabled = canEdit,
-                                ) {
-                                    Text(strings.enableLogsAction)
-                                }
+                                Text(
+                                    text = strings.logsDisabledSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = onEnableLogs,
+                                enabled = canEdit,
+                            ) {
+                                Text(strings.enableLogsAction)
                             }
                         }
                     }
                 }
+            }
 
             if (state.analytics.totalQueries > 0L || state.isDetailedAnalyticsExpanded) {
                 item(key = "analytics_summary") {
@@ -694,7 +674,6 @@ fun LogsScreen(
                 }
             }
         }
-    }
 
     inspectedLogEntry?.let { entry ->
         WhyBlockedSheet(
@@ -753,173 +732,170 @@ private fun AnalyticsSummaryGroup(
         analytics
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+    TonalGroup {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SectionHeader(
-                title = strings.querySummaryTitle,
-                subtitle = formatClockTime(lastLoadedAtMillis)?.let {
-                    String.format(Locale.ROOT, strings.lastUpdatedTimeFormat, it)
-                },
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = onToggleExpanded,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = if (isExpanded) strings.analyticsDetailsHide else strings.analyticsDetailsShow,
-                    style = MaterialTheme.typography.labelLarge,
+                    text = strings.querySummaryTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
                 )
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                TextButton(
+                    onClick = onToggleExpanded,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text(
+                        text = if (isExpanded) strings.analyticsDetailsHide else strings.analyticsDetailsShow,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MetricCol(
+                    label = strings.totalQueriesLabel,
+                    value = fmt.format(displaySummary.totalQueries),
+                    modifier = Modifier.weight(1f),
                 )
+                MetricCol(
+                    label = strings.blockedCountLabel,
+                    value = "${fmt.format(displaySummary.blockedQueries)} (${displaySummary.blockedPercent}%)",
+                    valueColor = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1.25f),
+                )
+                MetricCol(
+                    label = strings.allowedNormalLabel,
+                    value = fmt.format(displaySummary.allowedQueries + displaySummary.defaultQueries),
+                    valueColor = NextDnsThemeTokens.semantic.success,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            if (displaySummary.totalQueries > 0L) {
+                val blockedFraction = (displaySummary.blockedQueries.toFloat() / displaySummary.totalQueries.toFloat())
+                    .coerceIn(0.02f, 1f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(NextDnsThemeTokens.semantic.success.copy(alpha = 0.45f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(blockedFraction)
+                            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.85f)),
+                    )
+                }
             }
         }
 
-        TonalGroup {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MetricCol(
-                        label = strings.totalQueriesLabel,
-                        value = fmt.format(displaySummary.totalQueries),
-                        modifier = Modifier.weight(1f),
-                    )
-                    MetricCol(
-                        label = strings.blockedCountLabel,
-                        value = "${fmt.format(displaySummary.blockedQueries)} (${displaySummary.blockedPercent}%)",
-                        valueColor = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1.25f),
-                    )
-                    MetricCol(
-                        label = strings.allowedNormalLabel,
-                        value = fmt.format(displaySummary.allowedQueries + displaySummary.defaultQueries),
-                        valueColor = NextDnsThemeTokens.semantic.success,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                if (displaySummary.totalQueries > 0L) {
-                    val blockedFraction = (displaySummary.blockedQueries.toFloat() / displaySummary.totalQueries.toFloat())
-                        .coerceIn(0.02f, 1f)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(NextDnsThemeTokens.semantic.success.copy(alpha = 0.45f)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(blockedFraction)
-                                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.85f)),
-                        )
-                    }
-                }
-            }
-
-            if (displaySummary.topBlockedDomains.isNotEmpty()) {
-                GroupDivider()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = strings.topBlockedTitle,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    displaySummary.topBlockedDomains.take(3).forEach { top ->
-                        var topMenuExpanded by remember(top.domain) { mutableStateOf(false) }
-                        val isAlreadyAllowed = top.domain.lowercase(Locale.ROOT) in activeAllowDomains
-                        Box {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { topMenuExpanded = true }
-                                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = top.domain,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "${fmt.format(top.queries)}×",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = topMenuExpanded,
-                                onDismissRequest = { topMenuExpanded = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(strings.searchInLogsAction) },
-                                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                                    onClick = {
-                                        topMenuExpanded = false
-                                        onSearchDomain(top.domain)
-                                    },
-                                )
-                                if (canEdit && !isAlreadyAllowed) {
-                                    DropdownMenuItem(
-                                        text = { Text(strings.allowInAllowlist) },
-                                        leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
-                                        onClick = {
-                                            topMenuExpanded = false
-                                            onAllowTopDomain(top.domain)
-                                        },
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = { Text(strings.copy) },
-                                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
-                                    onClick = {
-                                        topMenuExpanded = false
-                                        onCopyTopDomain(top.domain)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            AnimatedVisibility(visible = isExpanded) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+        AnimatedVisibility(visible = isExpanded) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (displaySummary.topBlockedDomains.isNotEmpty()) {
                     GroupDivider()
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        Text(
+                            text = strings.topBlockedTitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        displaySummary.topBlockedDomains.take(3).forEach { top ->
+                            var topMenuExpanded by remember(top.domain) { mutableStateOf(false) }
+                            val isAlreadyAllowed = top.domain.lowercase(Locale.ROOT) in activeAllowDomains
+                            Box {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { topMenuExpanded = true }
+                                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = top.domain,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "${fmt.format(top.queries)}×",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = topMenuExpanded,
+                                    onDismissRequest = { topMenuExpanded = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.searchInLogsAction) },
+                                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                        onClick = {
+                                            topMenuExpanded = false
+                                            onSearchDomain(top.domain)
+                                        },
+                                    )
+                                    if (canEdit && !isAlreadyAllowed) {
+                                        DropdownMenuItem(
+                                            text = { Text(strings.allowInAllowlist) },
+                                            leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
+                                            onClick = {
+                                                topMenuExpanded = false
+                                                onAllowTopDomain(top.domain)
+                                            },
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text(strings.copy) },
+                                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                                        onClick = {
+                                            topMenuExpanded = false
+                                            onCopyTopDomain(top.domain)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                GroupDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
                         val ranges = AnalyticsRange.entries
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                             ranges.forEachIndexed { idx, item ->
@@ -1193,7 +1169,6 @@ private fun AnalyticsSummaryGroup(
                                         }
                                     }
                                 }
-                            }
                         }
                     }
                 }
@@ -1563,23 +1538,21 @@ private fun LogEntryRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val showInlineAllow = canEdit && entry.isBlocked && !isAlreadyAllowed
-                if (reasonDetails.isNotEmpty() || showInlineAllow || entry.isBlocked) {
+                if (reasonDetails.isNotEmpty()) {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         reasonDetails.forEach { reason ->
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(6.dp),
                                 color = if (entry.isBlocked) {
                                     MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerHigh
                                 },
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(6.dp))
                                     .clickable { onSelectReason(reason) },
                             ) {
                                 Text(
@@ -1592,72 +1565,30 @@ private fun LogEntryRow(
                                     },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                             }
                         }
-                        if (showInlineAllow) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onQuickAllow()
-                                    },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CheckCircleOutline,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(12.dp),
-                                    )
-                                    Text(
-                                        text = strings.allow,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    )
-                                }
-                            }
-                        }
-                        if (entry.isBlocked) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onInspectEntry),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(12.dp),
-                                    )
-                                    Text(
-                                        text = strings.whyBlockedAction,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                        }
                     }
+                }
+            }
+
+            if (canEdit && entry.isBlocked && !isAlreadyAllowed) {
+                Surface(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onQuickAllow()
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        text = strings.allow,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
                 }
             }
 

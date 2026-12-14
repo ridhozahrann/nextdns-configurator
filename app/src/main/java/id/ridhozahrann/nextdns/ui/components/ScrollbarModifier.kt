@@ -11,7 +11,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,15 +26,16 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * Draws a responsive Material 3 fading vertical scrollbar on a [LazyColumn] using cached
- * per-index item heights so the thumb never jumps or disappears mid-scroll across heterogeneous cards.
+ * Draws a responsive Material 3 fading vertical scrollbar on a [LazyColumn] using key-aware
+ * cached item heights and median fallback estimation so the thumb tracks smoothly across
+ * heterogeneous cards without jumping or stalling.
  * Optionally enables right-edge drag fast-scrolling for long lists.
  */
 fun Modifier.verticalLazyScrollbar(
@@ -49,10 +49,9 @@ fun Modifier.verticalLazyScrollbar(
 ): Modifier = composed {
     val thumbColor = color ?: MaterialTheme.colorScheme.onSurfaceVariant
     val coroutineScope = rememberCoroutineScope()
-    val measuredHeights = remember(state) { mutableMapOf<Int, Int>() }
+    val heightCache = remember(state) { ScrollbarHeightCache() }
+    val thumbBounds = remember(state) { ThumbBounds() }
     var isDragging by remember(state) { mutableStateOf(false) }
-    var thumbTopPx by remember(state) { mutableFloatStateOf(0f) }
-    var thumbBottomPx by remember(state) { mutableFloatStateOf(0f) }
 
     val isActive by remember(state) {
         derivedStateOf { state.isScrollInProgress || isDragging }
@@ -62,20 +61,20 @@ fun Modifier.verticalLazyScrollbar(
         when {
             isDragging -> {
                 alphaAnim.animateTo(
-                    targetValue = 0.72f,
+                    targetValue = 0.76f,
                     animationSpec = tween(durationMillis = 80, easing = LinearEasing),
                 )
             }
             isActive -> {
                 alphaAnim.animateTo(
-                    targetValue = 0.48f,
+                    targetValue = 0.50f,
                     animationSpec = tween(durationMillis = 90, easing = LinearEasing),
                 )
             }
             alphaAnim.value > 0.01f -> {
-                if (alphaAnim.value > 0.48f) {
+                if (alphaAnim.value > 0.50f) {
                     alphaAnim.animateTo(
-                        targetValue = 0.48f,
+                        targetValue = 0.50f,
                         animationSpec = tween(durationMillis = 100, easing = LinearEasing),
                     )
                 }
@@ -93,54 +92,37 @@ fun Modifier.verticalLazyScrollbar(
         label = "lazyScrollbarWidth",
     )
 
-    fun updateMetricsAndEstimate(): ScrollbarEstimate? {
+    fun computeEstimate(): ScrollbarEstimate? {
         val layoutInfo = state.layoutInfo
         val totalItems = layoutInfo.totalItemsCount
         val visibleItems = layoutInfo.visibleItemsInfo
         if (totalItems <= 0 || visibleItems.isEmpty()) return null
 
-        visibleItems.forEach { info ->
-            if (info.size > 0) {
-                measuredHeights[info.index] = info.size
-            }
-        }
-        if (measuredHeights.size > totalItems) {
-            measuredHeights.keys.removeAll { it >= totalItems }
-        }
+        heightCache.recordVisible(visibleItems, totalItems)
 
         val viewportHeight = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).toFloat()
         if (viewportHeight <= 0f) return null
         if (!state.canScrollForward && !state.canScrollBackward) return null
 
-        var sumMeasured = 0L
-        var countMeasured = 0
-        measuredHeights.forEach { (idx, h) ->
-            if (idx in 0 until totalItems && h > 0) {
-                sumMeasured += h
-                countMeasured++
-            }
-        }
-        val fallbackAvg = if (countMeasured > 0) sumMeasured.toFloat() / countMeasured else 120f
+        val fallbackMedian = heightCache.medianHeight(totalItems)
+        val itemSpacing = layoutInfo.mainAxisItemSpacing.toFloat().coerceAtLeast(0f)
+        val beforePad = layoutInfo.beforeContentPadding.toFloat()
+        val afterPad = layoutInfo.afterContentPadding.toFloat()
 
-        val itemSpacing = if (visibleItems.size >= 2) {
-            max(0, visibleItems[1].offset - (visibleItems[0].offset + visibleItems[0].size)).toFloat()
-        } else {
-            0f
-        }
-
-        var estimatedTotalHeight = (layoutInfo.beforeContentPadding + layoutInfo.afterContentPadding).toFloat()
+        var estimatedTotalHeight = beforePad + afterPad
         for (i in 0 until totalItems) {
-            estimatedTotalHeight += (measuredHeights[i]?.toFloat() ?: fallbackAvg)
+            estimatedTotalHeight += heightCache.heightForIndex(i, fallbackMedian)
             if (i < totalItems - 1) estimatedTotalHeight += itemSpacing
         }
         estimatedTotalHeight = max(estimatedTotalHeight, viewportHeight + 1f)
 
         val firstVisible = visibleItems.first()
-        var offsetBeforeFirst = layoutInfo.beforeContentPadding.toFloat()
+        var offsetBeforeFirst = 0f
         for (i in 0 until firstVisible.index) {
-            offsetBeforeFirst += (measuredHeights[i]?.toFloat() ?: fallbackAvg) + itemSpacing
+            offsetBeforeFirst += heightCache.heightForIndex(i, fallbackMedian) + itemSpacing
         }
-        val rawScrollOffset = (offsetBeforeFirst - firstVisible.offset).coerceAtLeast(0f)
+        val scrolledInFirst = (layoutInfo.viewportStartOffset + layoutInfo.beforeContentPadding - firstVisible.offset).toFloat()
+        val rawScrollOffset = (offsetBeforeFirst + scrolledInFirst).coerceAtLeast(0f)
         val maxScrollOffset = max(1f, estimatedTotalHeight - viewportHeight)
         val scrollFraction = when {
             !state.canScrollBackward -> 0f
@@ -154,16 +136,16 @@ fun Modifier.verticalLazyScrollbar(
             estimatedTotalHeight = estimatedTotalHeight,
             maxScrollOffset = maxScrollOffset,
             scrollFraction = scrollFraction,
-            fallbackAvg = fallbackAvg,
+            fallbackHeight = fallbackMedian,
             itemSpacing = itemSpacing,
-            beforePadding = layoutInfo.beforeContentPadding.toFloat(),
+            beforePadding = beforePad,
         )
     }
 
     val dragModifier = if (draggable) {
         Modifier.pointerInput(state) {
-            val hitStripPx = 20.dp.toPx()
-            val thumbSlopY = 28.dp.toPx()
+            val hitStripPx = 28.dp.toPx()
+            val thumbSlopY = 36.dp.toPx()
             val touchSlop = viewConfiguration.touchSlop
             awaitEachGesture {
                 val down = awaitFirstDown(
@@ -171,45 +153,85 @@ fun Modifier.verticalLazyScrollbar(
                     pass = PointerEventPass.Initial,
                 )
                 val canScroll = state.canScrollForward || state.canScrollBackward
-                if (!canScroll || alphaAnim.value <= 0.05f || down.position.x < (size.width - hitStripPx)) {
+                if (!canScroll || alphaAnim.value <= 0.02f || down.position.x < (size.width - hitStripPx)) {
                     return@awaitEachGesture
                 }
-                if (thumbBottomPx > thumbTopPx &&
-                    (down.position.y < thumbTopPx - thumbSlopY || down.position.y > thumbBottomPx + thumbSlopY)
+                if (thumbBounds.bottom > thumbBounds.top &&
+                    (down.position.y < thumbBounds.top - thumbSlopY || down.position.y > thumbBounds.bottom + thumbSlopY)
                 ) {
                     return@awaitEachGesture
                 }
-                var scrollJob: Job? = null
-                try {
-                    fun scrollToPointerY(y: Float) {
-                        val est = updateMetricsAndEstimate() ?: return
-                        val vPadPx = verticalPadding.toPx()
-                        val trackHeight = (size.height - vPadPx * 2f).coerceAtLeast(1f)
-                        val fraction = ((y - vPadPx) / trackHeight).coerceIn(0f, 1f)
-                        val targetPixel = fraction * est.maxScrollOffset
 
-                        var cursor = est.beforePadding
-                        var targetIndex = est.totalItems - 1
-                        var targetOffset = 0
-                        for (i in 0 until est.totalItems) {
-                            val itemH = (measuredHeights[i]?.toFloat() ?: est.fallbackAvg)
-                            val itemEnd = cursor + itemH + if (i < est.totalItems - 1) est.itemSpacing else 0f
-                            if (targetPixel <= itemEnd || i == est.totalItems - 1) {
-                                targetIndex = i
-                                targetOffset = (targetPixel - cursor).toInt().coerceIn(0, itemH.toInt().coerceAtLeast(0))
-                                break
+                val vPadPx = verticalPadding.toPx()
+                val trackHeight = (size.height - vPadPx * 2f).coerceAtLeast(1f)
+                val grabOffsetInThumb = if (thumbBounds.height > 0f &&
+                    down.position.y in thumbBounds.top..thumbBounds.bottom
+                ) {
+                    down.position.y - thumbBounds.top
+                } else {
+                    thumbBounds.height / 2f
+                }
+
+                var dragChannel: Channel<Float>? = null
+                var dragWorker: kotlinx.coroutines.Job? = null
+                var frozenSnapshot: DragSnapshot? = null
+
+                fun startDragWorkerIfNeeded() {
+                    if (dragWorker != null) return
+                    val est = computeEstimate() ?: return
+                    val heights = FloatArray(est.totalItems) { idx ->
+                        heightCache.heightForIndex(idx, est.fallbackHeight)
+                    }
+                    val snapshot = DragSnapshot(
+                        totalItems = est.totalItems,
+                        maxScrollOffset = est.maxScrollOffset,
+                        itemSpacing = est.itemSpacing,
+                        beforePadding = est.beforePadding,
+                        thumbHeight = thumbBounds.height.coerceIn(0f, trackHeight),
+                        itemHeights = heights,
+                    )
+                    frozenSnapshot = snapshot
+
+                    val channel = Channel<Float>(Channel.CONFLATED)
+                    dragChannel = channel
+                    dragWorker = coroutineScope.launch {
+                        for (pointerY in channel) {
+                            val snap = frozenSnapshot ?: continue
+                            val thumbTravel = (trackHeight - snap.thumbHeight).coerceAtLeast(1f)
+                            val newThumbTop = (pointerY - vPadPx - grabOffsetInThumb).coerceIn(0f, thumbTravel)
+                            val fraction = (newThumbTop / thumbTravel).coerceIn(0f, 1f)
+
+                            if (fraction <= 0.005f) {
+                                state.scrollToItem(0, 0)
+                                continue
                             }
-                            cursor = itemEnd
-                        }
-                        scrollJob?.cancel()
-                        scrollJob = coroutineScope.launch {
+                            if (fraction >= 0.995f) {
+                                val lastIdx = (snap.totalItems - 1).coerceAtLeast(0)
+                                val lastH = snap.itemHeights.getOrElse(lastIdx) { 0f }.toInt().coerceAtLeast(0)
+                                state.scrollToItem(lastIdx, lastH)
+                                continue
+                            }
+
+                            val targetPixel = fraction * snap.maxScrollOffset
+                            var cursor = 0f
+                            var targetIndex = (snap.totalItems - 1).coerceAtLeast(0)
+                            var targetOffset = 0
+                            for (i in 0 until snap.totalItems) {
+                                val itemH = snap.itemHeights[i]
+                                val itemEnd = cursor + itemH + if (i < snap.totalItems - 1) snap.itemSpacing else 0f
+                                if (targetPixel <= itemEnd || i == snap.totalItems - 1) {
+                                    targetIndex = i
+                                    targetOffset = (targetPixel - cursor).toInt().coerceIn(0, itemH.toInt().coerceAtLeast(0))
+                                    break
+                                }
+                                cursor = itemEnd
+                            }
                             state.scrollToItem(targetIndex, targetOffset)
                         }
                     }
+                }
 
-                    // Only engage scrollbar drag after vertical movement exceeds touchSlop so taps
-                    // on right-aligned buttons (menus, delete icons, switches) and horizontal back
-                    // gestures pass through untouched.
+                try {
                     while (true) {
                         val event = awaitPointerEvent(pass = PointerEventPass.Initial)
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -218,20 +240,23 @@ fun Modifier.verticalLazyScrollbar(
                         if (!isDragging) {
                             val dx = abs(change.position.x - down.position.x)
                             val dy = abs(change.position.y - down.position.y)
-                            if (dx > touchSlop && dx > dy) {
+                            if (dx > touchSlop * 1.5f && dx > dy * 1.25f) {
                                 break
                             }
                             if (dy >= touchSlop && dy >= dx) {
                                 isDragging = true
+                                startDragWorkerIfNeeded()
                                 change.consume()
-                                scrollToPointerY(change.position.y)
+                                dragChannel?.trySend(change.position.y)
                             }
                         } else {
                             change.consume()
-                            scrollToPointerY(change.position.y)
+                            dragChannel?.trySend(change.position.y)
                         }
                     }
                 } finally {
+                    dragChannel?.close()
+                    dragWorker?.cancel()
                     isDragging = false
                 }
             }
@@ -245,14 +270,15 @@ fun Modifier.verticalLazyScrollbar(
         val currentAlpha = alphaAnim.value
         if (currentAlpha <= 0.01f) return@drawWithContent
 
-        val est = updateMetricsAndEstimate() ?: return@drawWithContent
+        val est = computeEstimate() ?: return@drawWithContent
         val vPadPx = verticalPadding.toPx()
         val trackHeight = (size.height - vPadPx * 2f).coerceAtLeast(1f)
         val rawThumbHeight = (est.viewportHeight / est.estimatedTotalHeight) * trackHeight
         val thumbHeight = rawThumbHeight.coerceIn(minThumbHeight.toPx().coerceAtMost(trackHeight), trackHeight)
         val thumbTop = vPadPx + est.scrollFraction * (trackHeight - thumbHeight)
-        thumbTopPx = thumbTop
-        thumbBottomPx = thumbTop + thumbHeight
+        thumbBounds.top = thumbTop
+        thumbBounds.bottom = thumbTop + thumbHeight
+        thumbBounds.height = thumbHeight
 
         val widthPx = animatedWidth.toPx()
         val x = size.width - widthPx - endPadding.toPx()
@@ -266,13 +292,79 @@ fun Modifier.verticalLazyScrollbar(
     }
 }
 
+private class ThumbBounds {
+    var top: Float = 0f
+    var bottom: Float = 0f
+    var height: Float = 0f
+}
+
+private class ScrollbarHeightCache {
+    private val heightsByKey = HashMap<Any, Int>()
+    private val keyByIndex = HashMap<Int, Any>()
+    private var lastTotalCount: Int = -1
+
+    fun recordVisible(
+        visibleItems: List<androidx.compose.foundation.lazy.LazyListItemInfo>,
+        totalItems: Int,
+    ) {
+        if (lastTotalCount != totalItems) {
+            keyByIndex.keys.removeAll { it >= totalItems }
+            lastTotalCount = totalItems
+        }
+        visibleItems.forEach { info ->
+            if (info.size > 0) {
+                keyByIndex[info.index] = info.key
+                heightsByKey[info.key] = info.size
+            }
+        }
+        if (heightsByKey.size > (totalItems * 2).coerceAtLeast(128)) {
+            val activeKeys = keyByIndex.values.toHashSet()
+            heightsByKey.keys.retainAll(activeKeys)
+        }
+    }
+
+    fun heightForIndex(index: Int, fallback: Float): Float {
+        val key = keyByIndex[index] ?: return fallback
+        return heightsByKey[key]?.toFloat() ?: fallback
+    }
+
+    fun medianHeight(totalItems: Int): Float {
+        val sample = ArrayList<Int>(keyByIndex.size.coerceAtMost(64))
+        for ((idx, key) in keyByIndex) {
+            if (idx in 0 until totalItems) {
+                val h = heightsByKey[key]
+                if (h != null && h > 0) {
+                    sample.add(h)
+                }
+            }
+        }
+        if (sample.isEmpty()) return 120f
+        sample.sort()
+        val mid = sample.size / 2
+        return if (sample.size % 2 == 1) {
+            sample[mid].toFloat()
+        } else {
+            (sample[mid - 1] + sample[mid]) / 2f
+        }
+    }
+}
+
+private data class DragSnapshot(
+    val totalItems: Int,
+    val maxScrollOffset: Float,
+    val itemSpacing: Float,
+    val beforePadding: Float,
+    val thumbHeight: Float,
+    val itemHeights: FloatArray,
+)
+
 private data class ScrollbarEstimate(
     val totalItems: Int,
     val viewportHeight: Float,
     val estimatedTotalHeight: Float,
     val maxScrollOffset: Float,
     val scrollFraction: Float,
-    val fallbackAvg: Float,
+    val fallbackHeight: Float,
     val itemSpacing: Float,
     val beforePadding: Float,
 )

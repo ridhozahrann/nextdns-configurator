@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
@@ -75,7 +76,6 @@ import androidx.compose.ui.graphics.Color
 import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
-import id.ridhozahrann.nextdns.core.util.formatClockTime
 import id.ridhozahrann.nextdns.core.util.hasLeadingWildcard
 import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
 import id.ridhozahrann.nextdns.core.util.parseBulkDomains
@@ -227,11 +227,10 @@ fun ListsScreen(
                 color = MaterialTheme.colorScheme.background,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     val types = DomainListType.entries
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -255,106 +254,6 @@ fun ListsScreen(
                             )
                         }
                     }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (activeType == DomainListType.DENYLIST) {
-                                strings.listsExplainerDenylist
-                            } else {
-                                strings.listsExplainerAllowlist
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        formatClockTime(state.lastLoadedAtMillis)?.let { clockTime ->
-                            Text(
-                                text = String.format(Locale.ROOT, strings.lastUpdatedTimeFormat, clockTime),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 8.dp),
-                            )
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = state.listSearchQuery,
-                        onValueChange = onSearchChange,
-                        placeholder = {
-                            Text("${strings.searchDomainPlaceholderPrefix} ${activeType.localizedLabel(isEnglish)}...")
-                        },
-                        leadingIcon = {
-                            Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
-                        },
-                        trailingIcon = {
-                            if (state.listSearchQuery.isNotEmpty()) {
-                                IconButton(onClick = { onSearchChange("") }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = strings.clearSearchDesc,
-                                    )
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val filterOptions = buildList {
-                            add(ListRuleFilter.ALL to strings.listFilterAll)
-                            add(ListRuleFilter.ACTIVE to strings.listFilterActive)
-                            add(ListRuleFilter.PAUSED to strings.listFilterPaused)
-                            if (conflictCount > 0) {
-                                add(ListRuleFilter.CONFLICT to "${strings.listFilterConflict} ($conflictCount)")
-                            }
-                        }
-                        filterOptions.forEach { (option, label) ->
-                            FilterChip(
-                                selected = activeFilter == option,
-                                onClick = { activeFilter = option },
-                                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            )
-                        }
-
-                        val sortLabel = when (activeSort) {
-                            ListRuleSort.DEFAULT -> strings.listSortDefault
-                            ListRuleSort.NAME_ASC -> strings.listSortAsc
-                            ListRuleSort.NAME_DESC -> strings.listSortDesc
-                        }
-                        AssistChip(
-                            onClick = {
-                                activeSort = when (activeSort) {
-                                    ListRuleSort.DEFAULT -> ListRuleSort.NAME_ASC
-                                    ListRuleSort.NAME_ASC -> ListRuleSort.NAME_DESC
-                                    ListRuleSort.NAME_DESC -> ListRuleSort.DEFAULT
-                                }
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.SwapVert,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = { Text(sortLabel, maxLines = 1) },
-                        )
-                    }
                 }
             }
 
@@ -377,6 +276,85 @@ fun ListsScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.Top,
                 ) {
+                    item(key = "lists_controls_header") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = state.listSearchQuery,
+                                onValueChange = onSearchChange,
+                                placeholder = {
+                                    Text("${strings.searchDomainPlaceholderPrefix} ${activeType.localizedLabel(isEnglish)}...")
+                                },
+                                leadingIcon = {
+                                    Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                                },
+                                trailingIcon = {
+                                    if (state.listSearchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { onSearchChange("") }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = strings.clearSearchDesc,
+                                            )
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val filterOptions = buildList {
+                                    add(ListRuleFilter.ALL to strings.listFilterAll)
+                                    add(ListRuleFilter.ACTIVE to strings.listFilterActive)
+                                    add(ListRuleFilter.PAUSED to strings.listFilterPaused)
+                                    if (conflictCount > 0) {
+                                        add(ListRuleFilter.CONFLICT to "${strings.listFilterConflict} ($conflictCount)")
+                                    }
+                                }
+                                filterOptions.forEach { (option, label) ->
+                                    FilterChip(
+                                        selected = activeFilter == option,
+                                        onClick = { activeFilter = option },
+                                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    )
+                                }
+
+                                val sortLabel = when (activeSort) {
+                                    ListRuleSort.DEFAULT -> strings.listSortDefault
+                                    ListRuleSort.NAME_ASC -> strings.listSortAsc
+                                    ListRuleSort.NAME_DESC -> strings.listSortDesc
+                                }
+                                AssistChip(
+                                    onClick = {
+                                        activeSort = when (activeSort) {
+                                            ListRuleSort.DEFAULT -> ListRuleSort.NAME_ASC
+                                            ListRuleSort.NAME_ASC -> ListRuleSort.NAME_DESC
+                                            ListRuleSort.NAME_DESC -> ListRuleSort.DEFAULT
+                                        }
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SwapVert,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    },
+                                    label = { Text(sortLabel, maxLines = 1) },
+                                )
+                            }
+                        }
+                    }
                 if (relevantPacks.isNotEmpty()) {
                     item(key = "lists_packs") {
                         TonalGroup(modifier = Modifier.padding(bottom = 14.dp)) {
@@ -572,40 +550,61 @@ private fun DomainRuleRow(
             listType == DomainListType.DENYLIST -> strings.activeBlocked
             else -> strings.activeAllowed
         }
-        Box(modifier = Modifier.weight(1f)) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.semantics(mergeDescendants = true) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier
+                .weight(1f)
+                .semantics(mergeDescendants = true) {
                     stateDescription = statusDesc
                 },
-            ) {
+        ) {
+            Text(
+                text = rule.id,
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium,
+                color = if (rule.active) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!rule.active) {
                 Text(
-                    text = rule.id,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = statusDesc,
+                    text = strings.pausedNotDeleted,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (hasAllowlistConflict) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
-                    ) {
-                        Text(
-                            text = strings.listConflictBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
+            }
+            if (hasAllowlistConflict) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                ) {
+                    Text(
+                        text = strings.listConflictBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
                 }
             }
-
+        }
+        Switch(
+            checked = rule.active,
+            enabled = canEdit,
+            onCheckedChange = onToggleActive,
+        )
+        Box {
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = strings.quickActionsDesc,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
@@ -643,21 +642,6 @@ private fun DomainRuleRow(
                     )
                 }
             }
-        }
-        Switch(
-            checked = rule.active,
-            enabled = canEdit,
-            onCheckedChange = onToggleActive,
-        )
-        IconButton(
-            onClick = onDelete,
-            enabled = canEdit,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.DeleteOutline,
-                contentDescription = strings.deleteDomainDesc,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

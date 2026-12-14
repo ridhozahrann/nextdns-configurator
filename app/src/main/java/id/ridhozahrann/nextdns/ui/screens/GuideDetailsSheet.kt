@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,8 +33,12 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -57,6 +62,7 @@ import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatRelativeSyncTime
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
+import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.model.DomainListType
@@ -95,6 +101,8 @@ internal fun GuideDetailsSheet(
     onToggleSinglePackDomain: (DomainListType, String, Boolean) -> Unit,
     onCopyDomain: (String) -> Unit,
     onSyncGuide: () -> Unit,
+    onSelectGuideRepo: (GuideReferenceRepo) -> Unit = {},
+    onOpenRollback: () -> Unit = {},
     onSelectRegionalBlocklistCode: (String?) -> Unit = {},
     onOpenCleanGuideExtras: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -143,41 +151,79 @@ internal fun GuideDetailsSheet(
                     ?.take(7)
                     ?.takeIf { it.isNotBlank() }
                 val metaSuffix = if (etagShort != null) " · #$etagShort" else ""
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            text = "${state.selectedGuideRepo.displayName} (${tier.localizedLabel(isEnglish, state.selectedGuideRepo)})",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = state.selectedGuideRepo.repoSlug,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "${state.yokoffingGuide.source.localizedLabel(isEnglish)} · $relativeSync$metaSuffix",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    FilledTonalIconButton(onClick = onSyncGuide, enabled = !state.isSyncingGuide) {
-                        if (state.isSyncingGuide) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "${state.selectedGuideRepo.displayName} (${tier.localizedLabel(isEnglish, state.selectedGuideRepo)})",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
                             )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Sync,
-                                contentDescription = strings.refresh,
+                            Text(
+                                text = state.selectedGuideRepo.repoSlug,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "${state.yokoffingGuide.source.localizedLabel(isEnglish)} · $relativeSync$metaSuffix",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (state.profileSnapshots.isNotEmpty()) {
+                                IconButton(
+                                    onClick = onOpenRollback,
+                                    enabled = !state.isApplyingGuidePreset,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.History,
+                                        contentDescription = strings.rollbackHistoryTitle,
+                                    )
+                                }
+                            }
+                            FilledTonalIconButton(onClick = onSyncGuide, enabled = !state.isSyncingGuide) {
+                                if (state.isSyncingGuide) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Sync,
+                                        contentDescription = strings.refresh,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val repos = GuideReferenceRepo.entries
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        repos.forEachIndexed { idx, repo ->
+                            SegmentedButton(
+                                shape = SegmentedButtonDefaults.itemShape(idx, repos.size),
+                                selected = repo == state.selectedGuideRepo,
+                                onClick = { onSelectGuideRepo(repo) },
+                                icon = {},
+                                label = {
+                                    Text(
+                                        text = repo.displayName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                             )
                         }
                     }
