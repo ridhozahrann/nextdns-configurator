@@ -1,0 +1,4 @@
+- Decluttered Home, Logs, Lists, Settings, Guide Details, and Health Check screens for cleaner scanning
+- Flattened TopAppBar profile switcher and made Logs/Lists search headers scroll with content
+- Reordered Settings into Profile & Device vs App & Account groups with compact picker dialogs
+- Fixed vertical scrollbar drag stalling and height estimation jumps on long lists

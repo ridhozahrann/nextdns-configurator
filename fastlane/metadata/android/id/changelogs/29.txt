@@ -1,0 +1,4 @@
+- Merapikan tampilan Home, Logs, Lists, Settings, Detail Panduan, dan Cek Konfigurasi agar lebih bersih
+- Menyederhanakan pemilih profil di TopAppBar serta membuat header pencarian Logs & Lists ikut bergulir
+- Mengelompokkan ulang Settings menjadi Profil & Perangkat vs Aplikasi & Akun dengan dialog pilihan ringkas
+- Memperbaiki scrollbar yang macet saat ditarik pada daftar panjang
