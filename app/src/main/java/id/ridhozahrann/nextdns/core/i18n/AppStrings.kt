@@ -77,7 +77,6 @@ interface AppStrings {
     val sharedDomainDialogTitle: String
     val sharedDomainDialogSubtitle: String
     val showAllDevicesAction: String
-    val clearFiltersAction: String
     val noBlockedForDeviceFormat: String
     val queriesLabel: String
     val blockedLabel: String
@@ -704,7 +703,6 @@ interface AppStrings {
             override val sharedDomainDialogTitle = "Allow shared domain?"
             override val sharedDomainDialogSubtitle = "This domain will be added to your active profile's Allowlist."
             override val showAllDevicesAction = "Show all devices"
-            override val clearFiltersAction = "Clear filter"
             override val noBlockedForDeviceFormat = "No recently blocked domains for %s."
             override val queriesLabel = "Queries"
             override val blockedLabel = "Blocked"
