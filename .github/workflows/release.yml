@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - "docs/**"
       - "README.md"
+      - "CONTRIBUTING.md"
       - "LICENSE"
       - "fastlane/**"
       - "audit/**"
@@ -15,6 +16,7 @@ on:
     paths-ignore:
       - "docs/**"
       - "README.md"
+      - "CONTRIBUTING.md"
       - "LICENSE"
       - "fastlane/**"
       - "audit/**"

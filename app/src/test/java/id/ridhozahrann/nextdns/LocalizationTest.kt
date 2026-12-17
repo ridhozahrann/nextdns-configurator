@@ -19,19 +19,17 @@ import org.junit.Test
 class LocalizationTest {
 
     @Test
-    fun `stringsFor resolves En and Id accurately`() {
+    fun `stringsFor resolves English only`() {
         val en = stringsFor(AppLanguage.EN)
         val id = stringsFor(AppLanguage.ID)
 
         assertTrue(en.isEnglish)
-        assertFalse(id.isEnglish)
+        assertTrue(id.isEnglish)
 
         assertEquals("Home", en.navHome)
-        assertEquals("Beranda", id.navHome)
         assertEquals("Settings", en.navSettings)
-        assertEquals("Setelan", id.navSettings)
         assertEquals(AppStrings.En, en)
-        assertEquals(AppStrings.Id, id)
+        assertEquals(AppStrings.En, id)
     }
 
     @Test
@@ -53,28 +51,21 @@ class LocalizationTest {
         assertEquals("Allowlist", DomainListType.ALLOWLIST.shortLabel(true))
         assertEquals("Denylist", DomainListType.DENYLIST.shortLabel(false))
         assertEquals("Check", AppStrings.En.checkAction)
-        assertEquals("Periksa", AppStrings.Id.checkAction)
         assertEquals("DNS Rewrites", AppStrings.En.controlRewrites)
-        assertEquals("DNS Rewrites", AppStrings.Id.controlRewrites)
         assertEquals("Blocked", LogStatusFilter.BLOCKED.localizedLabel(true))
-        assertEquals("Diblokir", LogStatusFilter.BLOCKED.localizedLabel(false))
         assertEquals("Balanced (PRO)", YokoffingTier.RECOMMENDED.localizedLabel(true))
-        assertEquals("Disarankan", YokoffingTier.RECOMMENDED.localizedLabel(false))
     }
 
     @Test
-    fun `formatClockTime and Sprint 1 trust copy behave accurately in En and Id`() {
+    fun `formatClockTime and Sprint 1 trust copy behave accurately in En`() {
         assertNull(formatClockTime(null))
         assertNull(formatClockTime(0L))
         val formatted = formatClockTime(1_700_000_000_000L)
         assertTrue(formatted != null && Regex("\\d{2}:\\d{2}").matches(formatted))
 
         assertEquals("Back", AppStrings.En.navigateBack)
-        assertEquals("Kembali", AppStrings.Id.navigateBack)
         assertEquals("Matches preset", AppStrings.En.statusProtected)
-        assertEquals("Sesuai preset", AppStrings.Id.statusProtected)
         assertFalse(AppStrings.En.dailyAppsSafe.contains("unobstructed", ignoreCase = true))
         assertTrue(AppStrings.En.checkForUpdatesSubtitle.contains("manual", ignoreCase = true))
-        assertTrue(AppStrings.Id.checkForUpdatesSubtitle.contains("manual", ignoreCase = true))
     }
 }

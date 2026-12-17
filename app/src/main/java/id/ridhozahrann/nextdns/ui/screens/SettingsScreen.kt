@@ -47,7 +47,6 @@ import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Http
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Policy
@@ -196,7 +195,6 @@ fun SettingsScreen(
     val canEdit = state.activeProfile?.canEditSettings != false
 
     var activeCategory by remember { mutableStateOf<ProfileControlCategory?>(null) }
-    var showLanguageDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showDeviceDnsDialog by remember { mutableStateOf(false) }
     var showRestoreMethodDialog by remember { mutableStateOf(false) }
@@ -696,13 +694,6 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionHeader(title = strings.sectionPreferences)
                     TonalGroup {
-                        ProfileControlRow(
-                            icon = Icons.Rounded.Language,
-                            title = strings.languageLabel,
-                            subtitle = state.appLanguage.label(isEnglish),
-                            onClick = { showLanguageDialog = true },
-                        )
-                        GroupDivider()
                         ProfileControlRow(
                             icon = Icons.Rounded.Palette,
                             title = strings.appearanceLabel,
@@ -1732,48 +1723,6 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { showPasteJsonDialog = false }) {
                     Text(strings.cancel)
-                }
-            },
-        )
-    }
-
-    if (showLanguageDialog) {
-        AlertDialog(
-            onDismissRequest = { showLanguageDialog = false },
-            title = { Text(strings.languageLabel) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AppLanguage.entries.forEach { lang ->
-                        val selected = state.appLanguage == lang
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showLanguageDialog = false
-                                    onSelectLanguage(lang)
-                                }
-                                .padding(vertical = 8.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            RadioButton(
-                                selected = selected,
-                                onClick = {
-                                    showLanguageDialog = false
-                                    onSelectLanguage(lang)
-                                },
-                            )
-                            Text(
-                                text = lang.label(isEnglish),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showLanguageDialog = false }) {
-                    Text(strings.close)
                 }
             },
         )

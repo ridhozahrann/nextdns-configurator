@@ -140,19 +140,6 @@ fun AuthScreen(
                             modifier = Modifier.padding(14.dp),
                         )
                     }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = strings.isEnglish && appLanguage != AppLanguage.ID,
-                            onClick = { onSelectLanguage(AppLanguage.EN) },
-                            label = { Text("EN") },
-                        )
-                        FilterChip(
-                            selected = !strings.isEnglish,
-                            onClick = { onSelectLanguage(AppLanguage.ID) },
-                            label = { Text("ID") },
-                        )
-                    }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -460,19 +447,6 @@ fun NoProfilesScreen(
                             imageVector = Icons.Rounded.Dns,
                             contentDescription = null,
                             modifier = Modifier.padding(14.dp),
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = strings.isEnglish && appLanguage != AppLanguage.ID,
-                            onClick = { onSelectLanguage(AppLanguage.EN) },
-                            label = { Text("EN") },
-                        )
-                        FilterChip(
-                            selected = !strings.isEnglish,
-                            onClick = { onSelectLanguage(AppLanguage.ID) },
-                            label = { Text("ID") },
                         )
                     }
                 }

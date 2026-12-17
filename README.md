@@ -33,6 +33,7 @@ Built with **Kotlin**, **Jetpack Compose**, and **Material Design 3**. Designed 
   <a href="#quick-start">Quick Start</a> •
   <a href="#security--architecture">Security & Architecture</a> •
   <a href="#building--release-signing">Building & Signing</a> •
+  <a href="#contributing">Contributing</a> •
   <a href="#credits">Credits</a>
 </p>
 
@@ -108,7 +109,7 @@ Managing NextDNS on mobile often means juggling dense web dashboards, wondering 
 - **Manual Profile Controls:** Full granular access to Security, Privacy (Blocklists with coverage & sample domains + Native Tracking), Parental Control (Categories, Services, Recreation Time), DNS Rewrites, and Settings (Log Retention, Storage Region, Block Page, ECS, Cache Boost, CNAME Flattening, CSAM, BAV, Web3).
 - **Side-by-Side Profile Comparison, Backup & Snapshots:** Compare any two profiles item-by-item, sync configurations directly with automatic rollback protection, export profiles to `.json`, and import via file picker or **Paste JSON** with live diff preview.
 - **In-App Update Checker:** Checks [GitHub Releases](https://github.com/ridhozahrann/nextdns-configurator/releases) directly from Settings with companion `.apk.sha256` verification.
-- **Bilingual & Material You:** Seamless **English** and **Bahasa Indonesia** localization, Light/Dark/System themes, Dynamic Color (Android 12+), and Material You monochrome themed launcher icon (Android 13+).
+- **Material You:** Light/Dark/System themes, Dynamic Color (Android 12+), and Material You monochrome themed launcher icon (Android 13+).
 
 ---
 
@@ -139,7 +140,7 @@ Choose between two community-maintained GitHub reference guides directly on the 
 
 ## Security & Architecture
 
-- **Minimal Permissions & Network Footprint:** Requests only `INTERNET` and `ACCESS_NETWORK_STATE`, enforces `android:allowBackup="false"`, `android:dataExtractionRules` (excluding the Keystore vault from Android 12+ device transfers), and `android:usesCleartextTraffic="false"` (HTTPS-only), communicating exclusively with `api.nextdns.io`, `test.nextdns.io`, `raw.githubusercontent.com`, and `api.github.com` / `github.com` (for optional in-app GitHub Release update & SHA-256 verification), with zero third-party analytics or telemetry SDKs.
+- **Minimal Permissions & Network Footprint:** Requests only `INTERNET`, `ACCESS_NETWORK_STATE`, and `USE_BIOMETRIC` (for optional Biometric App Lock), enforces `android:allowBackup="false"`, `android:dataExtractionRules` (excluding the Keystore vault from Android 12+ device transfers), and `android:usesCleartextTraffic="false"` (HTTPS-only), communicating exclusively with `api.nextdns.io`, `test.nextdns.io`, `raw.githubusercontent.com`, and `api.github.com` / `github.com` (for optional in-app GitHub Release update & SHA-256 verification), with zero third-party analytics or telemetry SDKs.
 - **Hardware-Backed Key Storage:** Your `X-Api-Key` is encrypted at rest using **AES-256-GCM** backed by `AndroidKeyStore`, stored locally only, never logged, and never transmitted to any host other than `api.nextdns.io`.
 - **Resilient Networking:** Keyed debouncing prevents HTTP `429` bursts; transient rate limits retry cleanly with `Retry-After`; optimistic UI switches roll back automatically on failure and expose Snackbar **Undo** actions.
 - **3-Layer API Future-Proofing:**
@@ -200,6 +201,14 @@ By default, local builds fall back to Android's debug keystore. To sign GitHub A
    - `RELEASE_KEY_ALIAS`
    - `RELEASE_KEY_PASSWORD`
 4. Every subsequent release built by [`.github/workflows/release.yml`](.github/workflows/release.yml) (or triggered via **Actions → Run workflow**) will be signed with your persistent release certificate.
+
+---
+
+## Contributing
+
+Contributions are welcome — whether it's reporting a bug, suggesting a feature, improving English/Indonesian copy, updating [`features_catalog.json`](app/src/main/assets/features_catalog.json), or submitting a pull request.
+
+Please read the [**Contributing Guide**](CONTRIBUTING.md) before opening an issue or pull request.
 
 ---
 

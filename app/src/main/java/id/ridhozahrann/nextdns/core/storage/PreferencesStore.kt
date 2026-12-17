@@ -21,17 +21,12 @@ enum class AppLanguage(val labelEn: String, val labelId: String) {
     EN("English", "English"),
     ID("Indonesia", "Indonesia");
 
-    fun isEnglish(systemLanguage: String = Locale.getDefault().language): Boolean = when (this) {
-        EN -> true
-        ID -> false
-        SYSTEM -> systemLanguage.lowercase(Locale.ROOT) !in setOf("id", "in")
-    }
+    fun isEnglish(systemLanguage: String = Locale.getDefault().language): Boolean = true
 
-    fun label(isEnglish: Boolean): String = if (isEnglish) labelEn else labelId
+    fun label(isEnglish: Boolean): String = "English"
 
     companion object {
-        fun fromString(raw: String?): AppLanguage =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SYSTEM
+        fun fromString(raw: String?): AppLanguage = EN
     }
 }
 
