@@ -773,7 +773,7 @@ private fun MetricBarsSection(
 }
 
 @Composable
-private fun TopDomainsByReasonGroup(
+internal fun TopDomainsByReasonGroup(
     reason: LogReason,
     domains: List<TopDomainStat>,
     isLoading: Boolean,
