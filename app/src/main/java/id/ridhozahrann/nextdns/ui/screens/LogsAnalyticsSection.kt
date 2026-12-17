@@ -117,6 +117,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AnalyticsSummaryGroup(
     analytics: AnalyticsStatusSummary,
@@ -888,5 +889,3 @@ internal fun MetricCol(
         )
     }
 }
-
-@OptIn(ExperimentalLayoutApi::class)
