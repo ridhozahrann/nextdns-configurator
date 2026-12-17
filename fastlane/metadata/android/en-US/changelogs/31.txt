@@ -1,0 +1,4 @@
+- Connection errors during session restore now show a retry screen instead of forcing you to re-enter your API key
+- Retry no longer stacks overlapping session restore requests
+- Removed the obsolete language setting and irrelevant "language" search result in Settings
+- Fully English-only UI cleanup and updated store metadata

@@ -1,0 +1,4 @@
+- Gangguan koneksi saat memulihkan sesi kini menampilkan layar coba lagi tanpa perlu memasukkan ulang API key
+- Percobaan ulang tidak lagi menumpuk permintaan pemulihan sesi
+- Menghapus pengaturan bahasa lama dan hasil pencarian "language" yang tidak relevan di Setelan
+- Pembersihan UI sepenuhnya ke bahasa Inggris dan pembaruan metadata toko
