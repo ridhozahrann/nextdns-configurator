@@ -1,8 +1,6 @@
 package id.ridhozahrann.nextdns
 
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
-import id.ridhozahrann.nextdns.core.i18n.stringsFor
-import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.util.formatClockTime
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
@@ -19,17 +17,12 @@ import org.junit.Test
 class LocalizationTest {
 
     @Test
-    fun `stringsFor resolves English only`() {
-        val en = stringsFor(AppLanguage.EN)
-        val id = stringsFor(AppLanguage.ID)
+    fun `default app strings are English`() {
+        val strings = AppStrings.En
 
-        assertTrue(en.isEnglish)
-        assertTrue(id.isEnglish)
-
-        assertEquals("Home", en.navHome)
-        assertEquals("Settings", en.navSettings)
-        assertEquals(AppStrings.En, en)
-        assertEquals(AppStrings.En, id)
+        assertTrue(strings.isEnglish)
+        assertEquals("Home", strings.navHome)
+        assertEquals("Settings", strings.navSettings)
     }
 
     @Test

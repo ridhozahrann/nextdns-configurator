@@ -206,7 +206,7 @@ By default, local builds fall back to Android's debug keystore. To sign GitHub A
 
 ## Contributing
 
-Contributions are welcome — whether it's reporting a bug, suggesting a feature, improving English/Indonesian copy, updating [`features_catalog.json`](app/src/main/assets/features_catalog.json), or submitting a pull request.
+Contributions are welcome — whether it's reporting a bug, suggesting a feature, improving English copy, updating [`features_catalog.json`](app/src/main/assets/features_catalog.json), or submitting a pull request.
 
 Please read the [**Contributing Guide**](CONTRIBUTING.md) before opening an issue or pull request.
 

@@ -34,8 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
-import id.ridhozahrann.nextdns.core.i18n.stringsFor
 import id.ridhozahrann.nextdns.core.security.BiometricAuthHelper
 import id.ridhozahrann.nextdns.core.security.BiometricAuthOutcome
 import id.ridhozahrann.nextdns.core.security.BiometricAvailability
@@ -43,6 +43,7 @@ import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.core.storage.SharedPreferencesStore
 import id.ridhozahrann.nextdns.ui.screens.AppLockScreen
 import id.ridhozahrann.nextdns.ui.screens.AuthScreen
+import id.ridhozahrann.nextdns.ui.screens.ConnectionErrorScreen
 import id.ridhozahrann.nextdns.ui.screens.HomeShell
 import id.ridhozahrann.nextdns.ui.screens.NoProfilesScreen
 import id.ridhozahrann.nextdns.ui.state.AuthStage
@@ -85,7 +86,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
-            val strings = stringsFor(state.appLanguage)
+            val strings = AppStrings.En
             val darkTheme = when (state.themeMode) {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
                 AppThemeMode.LIGHT -> false
@@ -189,10 +190,16 @@ class MainActivity : ComponentActivity() {
                                     AuthScreen(
                                         isLoading = state.isAuthenticating,
                                         errorMessage = state.authError,
-                                        appLanguage = state.appLanguage,
-                                        onSelectLanguage = viewModel::setAppLanguage,
                                         onSubmitApiKey = viewModel::loginWithApiKey,
                                         onClearError = viewModel::clearAuthError,
+                                    )
+                                }
+
+                                AuthStage.CONNECTION_ERROR -> {
+                                    ConnectionErrorScreen(
+                                        message = state.authError,
+                                        onRetry = viewModel::restoreSession,
+                                        onSignOut = viewModel::logout,
                                     )
                                 }
 
@@ -200,8 +207,6 @@ class MainActivity : ComponentActivity() {
                                     NoProfilesScreen(
                                         statusMessage = state.authError,
                                         isBusy = state.isMutatingProfile || state.isAuthenticating || state.isSwitchingAccount,
-                                        appLanguage = state.appLanguage,
-                                        onSelectLanguage = viewModel::setAppLanguage,
                                         events = viewModel.events,
                                         accounts = state.accounts,
                                         activeAccountId = state.activeAccountId,

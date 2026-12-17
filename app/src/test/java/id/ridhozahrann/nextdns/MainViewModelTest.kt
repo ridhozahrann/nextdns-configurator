@@ -3,7 +3,6 @@ package id.ridhozahrann.nextdns
 import id.ridhozahrann.nextdns.core.errors.NextDnsException
 import id.ridhozahrann.nextdns.core.storage.ApiKeyReadResult
 import id.ridhozahrann.nextdns.core.storage.ApiKeyStore
-import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.AppLockTimeout
 import id.ridhozahrann.nextdns.core.storage.InMemoryApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.InMemoryPreferencesStore
@@ -422,25 +421,33 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `setAppLanguage persists selection and updates state`() = runTest {
-        val prefs = InMemoryPreferencesStore()
+    fun `restoreSession keeps session on connection failure and recovers on retry`() = runTest {
+        var failProfiles = true
+        val repo = object : FakeRepository() {
+            override suspend fun getProfiles(apiKey: String): List<NextDnsProfile> {
+                if (failProfiles) throw NextDnsException.fromResponse(503, null)
+                return super.getProfiles(apiKey)
+            }
+        }
+        val keyStore = InMemoryApiKeyStore("valid-key")
         val vm = MainViewModel(
-            repository = FakeRepository(),
-            keyStore = InMemoryApiKeyStore("valid-key"),
-            prefsStore = prefs,
+            repository = repo,
+            keyStore = keyStore,
+            prefsStore = InMemoryPreferencesStore(),
             catalog = FeatureCatalog.EMPTY,
-            debounceMillis = 100L,
             dispatcher = testDispatcher,
         )
         advanceUntilIdle()
 
-        vm.setAppLanguage(AppLanguage.EN)
-        assertEquals(AppLanguage.EN, vm.uiState.value.appLanguage)
-        assertEquals(AppLanguage.EN, prefs.appLanguage)
+        assertEquals(AuthStage.CONNECTION_ERROR, vm.uiState.value.authStage)
+        assertTrue(!vm.uiState.value.authError.isNullOrBlank())
+        assertEquals("valid-key", keyStore.readApiKey())
 
-        vm.setAppLanguage(AppLanguage.ID)
-        assertEquals(AppLanguage.ID, vm.uiState.value.appLanguage)
-        assertEquals(AppLanguage.ID, prefs.appLanguage)
+        failProfiles = false
+        vm.restoreSession()
+        advanceUntilIdle()
+        assertEquals(AuthStage.AUTHENTICATED, vm.uiState.value.authStage)
+        assertEquals("valid-key", keyStore.readApiKey())
         vm.dispose()
     }
 
@@ -1250,7 +1257,7 @@ class MainViewModelTest {
             dispatcher = testDispatcher,
         )
         advanceUntilIdle()
-        assertEquals(AuthStage.UNAUTHENTICATED, vmTransient.uiState.value.authStage)
+        assertEquals(AuthStage.CONNECTION_ERROR, vmTransient.uiState.value.authStage)
         assertTrue(!vmTransient.uiState.value.authError.isNullOrBlank())
         vmTransient.dispose()
     }
@@ -1864,7 +1871,7 @@ class MainViewModelTest {
         val vm = MainViewModel(
             repository = repo,
             keyStore = InMemoryApiKeyStore("valid-key"),
-            prefsStore = InMemoryPreferencesStore(appLanguage = AppLanguage.EN),
+            prefsStore = InMemoryPreferencesStore(),
             catalog = FeatureCatalog.EMPTY,
             debounceMillis = 100L,
             dispatcher = testDispatcher,

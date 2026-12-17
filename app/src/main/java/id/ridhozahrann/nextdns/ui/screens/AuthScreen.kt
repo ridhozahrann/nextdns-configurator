@@ -66,10 +66,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
-import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.StoredAccountSummary
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.accountDisplayLabel
@@ -84,8 +84,6 @@ private const val MIN_API_KEY_LENGTH = 16
 fun AuthScreen(
     isLoading: Boolean,
     errorMessage: String?,
-    appLanguage: AppLanguage = AppLanguage.SYSTEM,
-    onSelectLanguage: (AppLanguage) -> Unit = {},
     onSubmitApiKey: (apiKey: String, accountLabel: String) -> Unit,
     onClearError: () -> Unit = {},
 ) {
@@ -379,8 +377,6 @@ fun AuthScreen(
 fun NoProfilesScreen(
     statusMessage: String?,
     isBusy: Boolean,
-    appLanguage: AppLanguage = AppLanguage.SYSTEM,
-    onSelectLanguage: (AppLanguage) -> Unit = {},
     events: SharedFlow<UiEvent>? = null,
     accounts: List<StoredAccountSummary> = emptyList(),
     activeAccountId: String? = null,
@@ -610,5 +606,84 @@ fun NoProfilesScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+fun ConnectionErrorScreen(
+    message: String?,
+    onRetry: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    val strings = LocalStrings.current
+    Scaffold { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Column(
+                modifier = Modifier.widthIn(max = 420.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.size(60.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Dns,
+                        contentDescription = null,
+                        modifier = Modifier.padding(14.dp),
+                    )
+                }
+                Text(
+                    text = strings.sessionCheckFailedTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = strings.sessionCheckFailedBody,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                if (!message.isNullOrBlank()) {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                Button(
+                    onClick = onRetry,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(strings.reload)
+                }
+                TextButton(
+                    onClick = onSignOut,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = strings.switchApiKeyAction,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
     }
 }

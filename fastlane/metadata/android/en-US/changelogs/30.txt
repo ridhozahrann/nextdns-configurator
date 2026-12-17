@@ -1,0 +1,5 @@
+- Switched the app UI to English-only and removed the language switcher
+- Modularized Home and Logs screens for smoother scrolling
+- Improved guide picker UX and setup flows
+- Fixed session restore so connection errors can be retried without re-entering your API key
+- Cleaned up Settings search keywords

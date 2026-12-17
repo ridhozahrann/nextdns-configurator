@@ -551,7 +551,6 @@ fun HomeShell(
 
                         HomeTab.SETTINGS -> SettingsScreen(
                             state = state,
-                            onSelectLanguage = viewModel::setAppLanguage,
                             onSetThemeMode = viewModel::setThemeMode,
                             onSetShowBeta = viewModel::setShowBetaFeatures,
                             onPrivateDnsDeviceNameChange = viewModel::setPrivateDnsDeviceName,

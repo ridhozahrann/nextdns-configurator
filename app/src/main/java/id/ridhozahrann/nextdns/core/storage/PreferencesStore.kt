@@ -1,7 +1,6 @@
 package id.ridhozahrann.nextdns.core.storage
 
 import android.content.Context
-import java.util.Locale
 
 enum class AppThemeMode(val labelId: String, val labelEn: String) {
     SYSTEM("Sistem", "System"),
@@ -13,20 +12,6 @@ enum class AppThemeMode(val labelId: String, val labelEn: String) {
     companion object {
         fun fromString(raw: String?): AppThemeMode =
             entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SYSTEM
-    }
-}
-
-enum class AppLanguage(val labelEn: String, val labelId: String) {
-    SYSTEM("System", "Sistem"),
-    EN("English", "English"),
-    ID("Indonesia", "Indonesia");
-
-    fun isEnglish(systemLanguage: String = Locale.getDefault().language): Boolean = true
-
-    fun label(isEnglish: Boolean): String = "English"
-
-    companion object {
-        fun fromString(raw: String?): AppLanguage = EN
     }
 }
 
@@ -86,7 +71,6 @@ interface PreferencesStore {
     var isAdvancedMode: Boolean
     var showBetaFeatures: Boolean
     var themeMode: AppThemeMode
-    var appLanguage: AppLanguage
     var activeProfileId: String?
     var privateDnsDeviceName: String
     var selectedGuideRepoId: String?
@@ -142,10 +126,6 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
     override var themeMode: AppThemeMode
         get() = AppThemeMode.fromString(prefs.getString("theme_mode", null))
         set(value) = prefs.edit().putString("theme_mode", value.name).apply()
-
-    override var appLanguage: AppLanguage
-        get() = AppLanguage.fromString(prefs.getString("app_language", null))
-        set(value) = prefs.edit().putString("app_language", value.name).apply()
 
     override var activeProfileId: String?
         get() = prefs.getString("active_profile_id", null)
@@ -326,7 +306,6 @@ class InMemoryPreferencesStore(
     override var isAdvancedMode: Boolean = false,
     override var showBetaFeatures: Boolean = true,
     override var themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    override var appLanguage: AppLanguage = AppLanguage.SYSTEM,
     override var activeProfileId: String? = null,
     override var privateDnsDeviceName: String = "",
     override var selectedGuideRepoId: String? = null,

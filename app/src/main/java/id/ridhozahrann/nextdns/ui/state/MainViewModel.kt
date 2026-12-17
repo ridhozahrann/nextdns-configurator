@@ -10,12 +10,10 @@ import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotRecord
 import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotSummary
 import id.ridhozahrann.nextdns.core.errors.NextDnsException
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
-import id.ridhozahrann.nextdns.core.i18n.stringsFor
 import id.ridhozahrann.nextdns.core.storage.AccountsReadResult
 import id.ridhozahrann.nextdns.core.storage.AndroidKeystoreApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.ApiKeyReadResult
 import id.ridhozahrann.nextdns.core.storage.ApiKeyStore
-import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.AppLockTimeout
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.core.storage.PreferencesStore
@@ -94,6 +92,7 @@ import java.util.concurrent.TimeUnit
 enum class AuthStage {
     INITIALIZING,
     UNAUTHENTICATED,
+    CONNECTION_ERROR,
     NO_PROFILES,
     AUTHENTICATED,
 }
@@ -127,7 +126,6 @@ data class AppUiState(
     val isAdvancedMode: Boolean = false,
     val showBetaFeatures: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val syncStatus: SyncStatus = SyncStatus.Idle,
     val hasLoadedProfileData: Boolean = false,
     val isLoadingConfig: Boolean = false,
@@ -221,6 +219,7 @@ class MainViewModel(
 
     private var currentApiKey: String? = null
     private var storedAccounts: List<StoredApiAccount> = emptyList()
+    private var restoreSessionJob: Job? = null
     private var accountSwitchJob: Job? = null
     private var lastBackgroundedAtMillis: Long? = null
     private var profileSessionId: Long = 0L
@@ -238,7 +237,6 @@ class MainViewModel(
             isAdvancedMode = prefsStore.isAdvancedMode,
             showBetaFeatures = prefsStore.showBetaFeatures,
             themeMode = prefsStore.themeMode,
-            appLanguage = prefsStore.appLanguage,
             homeQueryRange = HomeQueryRange.fromId(prefsStore.homeQueryRangeId),
             liveLogRefreshInterval = LiveLogRefreshInterval.fromId(prefsStore.liveLogRefreshIntervalId),
             catalog = catalog,
@@ -269,7 +267,8 @@ class MainViewModel(
     }
 
     fun restoreSession() {
-        scope.launch {
+        restoreSessionJob?.cancel()
+        restoreSessionJob = scope.launch {
             _uiState.update { it.copy(authStage = AuthStage.INITIALIZING, authError = null) }
             when (val read = keyStore.readAccountsDetailed()) {
                 is AccountsReadResult.Found -> {
@@ -342,22 +341,18 @@ class MainViewModel(
                         } else {
                             _uiState.update {
                                 it.copy(
-                                    authStage = AuthStage.UNAUTHENTICATED,
+                                    authStage = AuthStage.CONNECTION_ERROR,
                                     isAuthenticating = false,
-                                    authError = e.localizedMessage(isEn()),
+                                    authError = e.localizedMessage(true),
                                 )
                             }
                         }
                     } catch (_: Exception) {
                         _uiState.update {
                             it.copy(
-                                authStage = AuthStage.UNAUTHENTICATED,
+                                authStage = AuthStage.CONNECTION_ERROR,
                                 isAuthenticating = false,
-                                authError = if (isEn()) {
-                                    "Could not verify API key. Check your internet connection."
-                                } else {
-                                    "Gagal memverifikasi API Key. Periksa koneksi Anda."
-                                },
+                                authError = s().sessionCheckFailedBody,
                             )
                         }
                     }
@@ -388,12 +383,10 @@ class MainViewModel(
                 }
 
                 AccountsReadResult.TransientError -> {
-                    storedAccounts = emptyList()
                     _uiState.update {
                         it.copy(
-                            authStage = AuthStage.UNAUTHENTICATED,
-                            accounts = emptyList(),
-                            activeAccountId = null,
+                            authStage = AuthStage.CONNECTION_ERROR,
+                            isAuthenticating = false,
                             authError = s().authKeystoreTransientError,
                         )
                     }
@@ -715,9 +708,9 @@ class MainViewModel(
 
     override fun currentApiKey(): String? = currentApiKey
     override fun currentProfileSessionId(): Long = profileSessionId
-    override fun isEn(): Boolean = _uiState.value.appLanguage.isEnglish()
-    override fun apiLocale(): String = if (isEn()) "en" else "id"
-    override fun s(): AppStrings = stringsFor(_uiState.value.appLanguage)
+    override fun isEn(): Boolean = true
+    override fun apiLocale(): String = "en"
+    override fun s(): AppStrings = AppStrings.En
 
     private fun accountSummaries(): List<StoredAccountSummary> = storedAccounts.map { it.toSummary() }
 
@@ -1124,7 +1117,6 @@ class MainViewModel(
                             isAdvancedMode = it.isAdvancedMode,
                             showBetaFeatures = it.showBetaFeatures,
                             themeMode = it.themeMode,
-                            appLanguage = it.appLanguage,
                             homeQueryRange = it.homeQueryRange,
                             liveLogRefreshInterval = it.liveLogRefreshInterval,
                             catalog = it.catalog,
@@ -1192,6 +1184,7 @@ class MainViewModel(
         profileSessionId++
         logsController.bumpQueryVersion()
         cancelActiveProfileJobs()
+        restoreSessionJob?.cancel()
         accountSwitchJob?.cancel()
         guideController.cancelJobs()
         lastBackgroundedAtMillis = null
@@ -1209,7 +1202,6 @@ class MainViewModel(
                     isAdvancedMode = it.isAdvancedMode,
                     showBetaFeatures = it.showBetaFeatures,
                     themeMode = it.themeMode,
-                    appLanguage = it.appLanguage,
                     homeQueryRange = it.homeQueryRange,
                     liveLogRefreshInterval = it.liveLogRefreshInterval,
                     catalog = it.catalog,
@@ -1245,11 +1237,6 @@ class MainViewModel(
     fun setThemeMode(mode: AppThemeMode) {
         prefsStore.themeMode = mode
         _uiState.update { it.copy(themeMode = mode) }
-    }
-
-    fun setAppLanguage(language: AppLanguage) {
-        prefsStore.appLanguage = language
-        _uiState.update { it.copy(appLanguage = language) }
     }
 
     fun setLiveLogRefreshInterval(interval: LiveLogRefreshInterval) {

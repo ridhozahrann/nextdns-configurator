@@ -1,0 +1,5 @@
+- Antarmuka aplikasi kini sepenuhnya berbahasa Inggris dan pemilih bahasa dihapus
+- Memecah layar Home dan Logs menjadi komponen modular agar gulir lebih lancar
+- Memperbaiki UX pemilih panduan dan alur penyiapan
+- Gangguan koneksi saat memulihkan sesi kini bisa dicoba lagi tanpa memasukkan ulang API key
+- Membersihkan kata kunci pencarian yang tidak relevan di Setelan

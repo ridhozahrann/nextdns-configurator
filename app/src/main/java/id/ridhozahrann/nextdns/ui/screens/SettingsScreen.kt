@@ -98,7 +98,6 @@ import id.ridhozahrann.nextdns.core.backup.ProfileBackupManager
 import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.security.BiometricAvailability
-import id.ridhozahrann.nextdns.core.storage.AppLanguage
 import id.ridhozahrann.nextdns.core.storage.AppLockTimeout
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.core.storage.StoredAccountSummary
@@ -144,7 +143,6 @@ fun settingsMatchesQuery(query: String, vararg terms: String): Boolean {
 @Composable
 fun SettingsScreen(
     state: AppUiState,
-    onSelectLanguage: (AppLanguage) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetShowBeta: (Boolean) -> Unit,
     onPrivateDnsDeviceNameChange: (String) -> Unit = {},
@@ -266,10 +264,8 @@ fun SettingsScreen(
     val showPrefs = settingsMatchesQuery(
         settingsQuery,
         strings.sectionPreferences,
-        strings.languageLabel,
         strings.appearanceLabel,
         strings.showBetaTitle,
-        "language",
         "theme",
         "dark",
         "light",

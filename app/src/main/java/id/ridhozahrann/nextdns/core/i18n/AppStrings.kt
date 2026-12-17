@@ -2,7 +2,6 @@
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
-import id.ridhozahrann.nextdns.core.storage.AppLanguage
 
 @Immutable
 interface AppStrings {
@@ -47,6 +46,8 @@ interface AppStrings {
     val connecting: String
     val connectAccount: String
     val keystoreNote: String
+    val sessionCheckFailedTitle: String
+    val sessionCheckFailedBody: String
     // Top bar & Profile Sheet
     val defaultProfileName: String
     val switchProfileDesc: String
@@ -164,7 +165,6 @@ interface AppStrings {
     val cautionBadge: String
     // Settings Screen
     val sectionPreferences: String
-    val languageLabel: String
     val appearanceLabel: String
     val showBetaTitle: String
     val showBetaSubtitle: String
@@ -654,6 +654,8 @@ interface AppStrings {
             override val connecting = "Verifying..."
             override val connectAccount = "Connect Account"
             override val keystoreNote = "Your API key is encrypted with Android Keystore (AES-256-GCM) and stays only on this device."
+            override val sessionCheckFailedTitle = "Couldn't load your session"
+            override val sessionCheckFailedBody = "Your saved API key is still on this device. Check your internet connection and try again."
             override val defaultProfileName = "NextDNS Profile"
             override val switchProfileDesc = "Switch profile"
             override val selectProfileTitle = "Select NextDNS Profile"
@@ -765,7 +767,6 @@ interface AppStrings {
             override val essentialBadge = "Recommended"
             override val cautionBadge = "Strict"
             override val sectionPreferences = "Preferences"
-            override val languageLabel = "Language"
             override val appearanceLabel = "Appearance"
             override val showBetaTitle = "Show beta & experimental toggles"
             override val showBetaSubtitle = "Displays BETA features and newly detected API boolean keys."
@@ -1197,7 +1198,5 @@ interface AppStrings {
         }
     }
 }
-
-fun stringsFor(language: AppLanguage): AppStrings = AppStrings.En
 
 val LocalStrings = staticCompositionLocalOf { AppStrings.En }

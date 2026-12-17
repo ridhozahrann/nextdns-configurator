@@ -7,7 +7,6 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import id.ridhozahrann.nextdns.MainActivity
-import id.ridhozahrann.nextdns.core.storage.SharedPreferencesStore
 import id.ridhozahrann.nextdns.core.util.AndroidConnectivityPrivateDnsInspector
 
 /**
@@ -43,8 +42,6 @@ class NextDnsTileService : TileService() {
 
     private fun updateTileState() {
         val tile = qsTile ?: return
-        val prefs = SharedPreferencesStore(applicationContext)
-        val isEnglish = prefs.appLanguage.isEnglish()
         val status = AndroidConnectivityPrivateDnsInspector(applicationContext).inspect()
 
         val isNextDnsActive = status.isNextDnsHostname
@@ -54,7 +51,7 @@ class NextDnsTileService : TileService() {
             tile.subtitle = if (isNextDnsActive) {
                 status.extractedProfileId ?: status.normalizedHostname
             } else {
-                if (isEnglish) "Not active" else "Belum aktif"
+                "Not active"
             }
         }
         tile.updateTile()

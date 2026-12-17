@@ -8,4 +8,4 @@ Fitur Utama:
 • Log Menempel, Inspektor Blokir & Mode Live: Pantau kueri real-time (10s/15s/30s) dengan header filter yang tetap menempel saat digulir, pantau kuota gratis 300rb/bulan, dan ketuk domain diblokir untuk melihat "Kenapa diblokir?" serta tombol Izinkan persis / Izinkan root.
 • Denylist & Allowlist Anti-Overthinking: Pencarian & filter menempel (Semua, Aktif, Dijeda, Bentrok), urutkan A–Z, peringatan domain penting, dan switch jeda non-destruktif.
 • Multi-Akun, Perbandingan Profil & Backup/Restore: Kelola banyak akun terenkripsi, bandingkan dua profil berdampingan dan salin konfigurasi dengan rollback otomatis, serta ekspor/impor JSON.
-• Keamanan & Privasi Terjaga: X-Api-Key terenkripsi Android Keystore (AES-256-GCM), kunci aplikasi biometrik dengan perlindungan Recent Apps (FLAG_SECURE), HTTPS-only, dwibahasa (Indonesia & Inggris), Material You Dynamic Color & target Android 16 (SDK 36).
+• Keamanan & Privasi Terjaga: X-Api-Key terenkripsi Android Keystore (AES-256-GCM), kunci aplikasi biometrik dengan perlindungan Recent Apps (FLAG_SECURE), HTTPS-only, Material You Dynamic Color & target Android 16 (SDK 36).
