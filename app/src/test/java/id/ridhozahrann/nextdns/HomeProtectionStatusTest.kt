@@ -120,8 +120,8 @@ class HomeProtectionStatusTest {
     fun `detectProfileTier flags custom when Safe baseline is modified`() {
         val base = matchedBaselineState(GuideReferenceRepo.YOKOFFING, YokoffingTier.SET_AND_FORGET)
         val modified = base.copy(
-            privacy = base.privacy.copy(
-                activeBlocklistIds = setOf("hagezi-multi-pro"),
+            settings = base.settings.copy(
+                boolToggles = base.settings.boolToggles + ("blockPage.enabled" to true),
             ),
         )
         val detected = detectProfileTier(modified)
