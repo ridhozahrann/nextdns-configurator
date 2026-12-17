@@ -22,6 +22,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -32,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,10 +50,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.util.formatLogTimestamp
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.model.DomainListType
+import id.ridhozahrann.nextdns.data.model.DomainSafetyHint
 import id.ridhozahrann.nextdns.ui.components.DomainPackRow
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
@@ -85,11 +90,30 @@ internal fun TroubleshooterSheet(
     var searchQuery by remember { mutableStateOf("") }
     var selectedDeviceName by remember { mutableStateOf<String?>(null) }
     var expandedDomainKey by remember { mutableStateOf<String?>(null) }
+    var pendingGuardedDomain by remember { mutableStateOf<Pair<String, DomainSafetyHint>?>(null) }
+
+    val activeDenyDomainsLower = remember(state.denylist) {
+        state.denylist.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
+    }
 
     val availableDevices = remember(state.recentBlockedLogs) {
         state.recentBlockedLogs
             .mapNotNull { it.deviceName?.trim()?.takeIf(String::isNotBlank) }
             .distinct()
+    }
+    val thisDeviceName = remember(state.dnsConnectionTest?.deviceName, state.privateDnsDeviceName) {
+        state.dnsConnectionTest?.deviceName?.trim()?.takeIf(String::isNotBlank)
+            ?: state.privateDnsDeviceName.trim().takeIf(String::isNotBlank)
+    }
+    var hasAutoSelectedDevice by remember { mutableStateOf(false) }
+    LaunchedEffect(availableDevices, thisDeviceName) {
+        if (!hasAutoSelectedDevice && selectedDeviceName == null && thisDeviceName != null) {
+            val match = availableDevices.firstOrNull { it.equals(thisDeviceName, ignoreCase = true) }
+            if (match != null) {
+                selectedDeviceName = match
+                hasAutoSelectedDevice = true
+            }
+        }
     }
     val recentBlocked = remember(state.recentBlockedLogs, searchQuery, selectedDeviceName) {
         val q = searchQuery.trim()
@@ -238,12 +262,42 @@ internal fun TroubleshooterSheet(
                         }
 
                         recentBlocked.isEmpty() -> {
-                            Text(
-                                text = strings.noRecentBlocked,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp),
-                            )
+                            val activeDevice = selectedDeviceName
+                            val emptyMsg = if (activeDevice != null && searchQuery.isBlank()) {
+                                String.format(Locale.ROOT, strings.noBlockedForDeviceFormat, activeDevice)
+                            } else {
+                                strings.noRecentBlocked
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = emptyMsg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (activeDevice != null || searchQuery.isNotBlank()) {
+                                    TextButton(
+                                        onClick = {
+                                            searchQuery = ""
+                                            selectedDeviceName = null
+                                        },
+                                    ) {
+                                        Text(
+                                            if (searchQuery.isNotBlank()) {
+                                                strings.clearFiltersAction
+                                            } else {
+                                                strings.showAllDevicesAction
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         else -> {
@@ -307,7 +361,16 @@ internal fun TroubleshooterSheet(
                                             FilledTonalButton(
                                                 onClick = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    onAllowDomain(entry.domain)
+                                                    val hint = ProfileHealthAuditor.analyzeDomainInput(
+                                                        rawDomain = entry.domain,
+                                                        targetList = DomainListType.ALLOWLIST,
+                                                        oppositeActiveDomainsLower = activeDenyDomainsLower,
+                                                    )
+                                                    if (hint != null && hint.isWarning) {
+                                                        pendingGuardedDomain = entry.domain to hint
+                                                    } else {
+                                                        onAllowDomain(entry.domain)
+                                                    }
                                                 },
                                                 enabled = canEdit,
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -415,5 +478,42 @@ internal fun TroubleshooterSheet(
                 }
             }
         }
+    }
+
+    pendingGuardedDomain?.let { (domain, hint) ->
+        AlertDialog(
+            onDismissRequest = { pendingGuardedDomain = null },
+            title = { Text(strings.allowDomainWarningTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = domain,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = hint.localizedMessage(isEnglish),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onAllowDomain(domain)
+                        pendingGuardedDomain = null
+                    },
+                ) {
+                    Text(strings.allowAnywayAction)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingGuardedDomain = null }) {
+                    Text(strings.cancel)
+                }
+            },
+        )
     }
 }

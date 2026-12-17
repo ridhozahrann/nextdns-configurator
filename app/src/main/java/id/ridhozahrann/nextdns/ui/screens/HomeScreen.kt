@@ -58,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,6 +108,7 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     state: AppUiState,
+    openTroubleshooterToken: Int = 0,
     onRefresh: () -> Unit,
     onSelectHomeQueryRange: (HomeQueryRange) -> Unit = {},
     onSelectGuideRepo: (GuideReferenceRepo) -> Unit = {},
@@ -138,9 +140,9 @@ fun HomeScreen(
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
-    val selectedTier = state.selectedYokoffingTier
     val canEdit = state.activeProfile?.canEditSettings != false
 
+    var showProtectionSheet by remember { mutableStateOf(false) }
     var showApplyDialog by remember { mutableStateOf(false) }
     var defaultCleanListsInDialog by remember { mutableStateOf(false) }
     var defaultCleanGuideExtrasInDialog by remember { mutableStateOf(false) }
@@ -148,6 +150,12 @@ fun HomeScreen(
     var showGuideDetailsSheet by remember { mutableStateOf(false) }
     var showHealthSheet by remember { mutableStateOf(false) }
     var showRollbackSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(openTroubleshooterToken) {
+        if (openTroubleshooterToken > 0) {
+            showTroubleshooterSheet = true
+        }
+    }
 
     val essentialAllowDomains = remember(state.yokoffingGuide) {
         state.yokoffingGuide.allowlistPacks
@@ -192,16 +200,28 @@ fun HomeScreen(
         }
     }
 
-    val evaluation = remember(
+    val detected = remember(
         state.selectedGuideRepo,
         state.yokoffingGuide,
         state.security,
         state.privacy,
         state.parentalControl,
         state.settings,
-        selectedTier,
     ) {
-        evaluateGuideProfile(state, selectedTier)
+        detectProfileTier(state)
+    }
+
+    var previewTier by remember { mutableStateOf(detected.tier) }
+    val previewEvaluation = remember(
+        state.selectedGuideRepo,
+        state.yokoffingGuide,
+        state.security,
+        state.privacy,
+        state.parentalControl,
+        state.settings,
+        previewTier,
+    ) {
+        evaluateGuideProfile(state, previewTier)
     }
 
     val healthReport = remember(
@@ -212,7 +232,7 @@ fun HomeScreen(
         state.denylist,
         state.allowlist,
         state.selectedGuideRepo,
-        selectedTier,
+        detected.tier,
     ) {
         ProfileHealthAuditor.audit(
             security = state.security,
@@ -222,9 +242,19 @@ fun HomeScreen(
             denylist = state.denylist,
             allowlist = state.allowlist,
             guideRepo = state.selectedGuideRepo,
-            guideTier = selectedTier,
+            guideTier = detected.tier,
         )
     }
+
+    val deviceState = resolveDeviceDnsVerificationState(
+        activeProfile = state.activeProfile,
+        dnsTest = state.dnsConnectionTest,
+        androidDns = state.androidPrivateDns,
+        isTesting = state.isTestingDnsConnection,
+        error = state.dnsConnectionError,
+        allProfiles = state.profiles,
+    )
+    val overallStatus = resolveOverallProtectionStatus(deviceState, healthReport)
 
     PullToRefreshBox(
         isRefreshing = state.isLoadingConfig && state.hasLoadedProfileData,
@@ -254,16 +284,11 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     item {
-                        val expectsNrdOn = evaluation.evaluatedToggles
-                            .firstOrNull { it.resolvedKey == "nrd" || it.item.apiKey == "nrd" }
-                            ?.targetValue
-                            ?: (state.selectedGuideRepo == GuideReferenceRepo.YOKOFFING &&
-                                (selectedTier == YokoffingTier.RECOMMENDED || selectedTier == YokoffingTier.STRICT))
                         QuietStatusSection(
                             state = state,
-                            selectedTier = selectedTier,
-                            expectsNrdOn = expectsNrdOn,
-                            totalDiffCount = evaluation.totalDiffCount,
+                            detected = detected,
+                            deviceState = deviceState,
+                            overallStatus = overallStatus,
                             healthReport = healthReport,
                             strings = strings,
                             onSelectHomeQueryRange = onSelectHomeQueryRange,
@@ -276,26 +301,15 @@ fun HomeScreen(
                     }
 
                     item {
-                        ProtectionLevelSection(
-                            state = state,
-                            selectedTier = selectedTier,
-                            evaluation = evaluation,
-                            extraListCount = extraListCount,
+                        ProtectionModeRow(
+                            detected = detected,
+                            repo = state.selectedGuideRepo,
+                            isEnglish = isEnglish,
                             strings = strings,
-                            onSelectTier = onSelectTier,
-                            onSelectGuideRepo = onSelectGuideRepo,
-                            onApplyClick = {
-                                defaultCleanListsInDialog = false
-                                defaultCleanGuideExtrasInDialog = false
-                                showApplyDialog = true
+                            onClick = {
+                                previewTier = detected.tier
+                                showProtectionSheet = true
                             },
-                            onOpenCleanListsClick = {
-                                defaultCleanListsInDialog = true
-                                defaultCleanGuideExtrasInDialog = false
-                                showApplyDialog = true
-                            },
-                            onOpenDetails = { showGuideDetailsSheet = true },
-                            onSyncGuide = onSyncGuide,
                         )
                     }
 
@@ -317,12 +331,43 @@ fun HomeScreen(
         }
     }
 
+    if (showProtectionSheet) {
+        ProtectionModeSheet(
+            state = state,
+            previewTier = previewTier,
+            detected = detected,
+            evaluation = previewEvaluation,
+            extraListCount = extraListCount,
+            strings = strings,
+            onPreviewTier = { previewTier = it },
+            onSelectGuideRepo = onSelectGuideRepo,
+            onApplyClick = {
+                showProtectionSheet = false
+                defaultCleanListsInDialog = false
+                defaultCleanGuideExtrasInDialog = false
+                showApplyDialog = true
+            },
+            onOpenCleanListsClick = {
+                showProtectionSheet = false
+                defaultCleanListsInDialog = true
+                defaultCleanGuideExtrasInDialog = false
+                showApplyDialog = true
+            },
+            onOpenDetails = {
+                showProtectionSheet = false
+                showGuideDetailsSheet = true
+            },
+            onSyncGuide = onSyncGuide,
+            onDismiss = { showProtectionSheet = false },
+        )
+    }
+
     if (showApplyDialog) {
         ApplyYokoffingDialog(
             repo = state.selectedGuideRepo,
             guide = state.yokoffingGuide,
-            tier = selectedTier,
-            evaluation = evaluation,
+            tier = previewTier,
+            evaluation = previewEvaluation,
             catalog = state.catalog,
             recommendedTldCount = state.yokoffingGuide.recommendedTlds.size,
             tldsToAdd = tldsToAdd,
@@ -338,7 +383,9 @@ fun HomeScreen(
             onDismiss = { showApplyDialog = false },
             onConfirm = { includeTlds, includeAllow, cleanExtraLists, cleanGuideExtras ->
                 showApplyDialog = false
-                onApplyFullGuide(selectedTier, includeTlds, includeAllow, cleanExtraLists, cleanGuideExtras)
+                showProtectionSheet = false
+                onSelectTier(previewTier)
+                onApplyFullGuide(previewTier, includeTlds, includeAllow, cleanExtraLists, cleanGuideExtras)
             },
         )
     }
@@ -363,8 +410,8 @@ fun HomeScreen(
     if (showGuideDetailsSheet) {
         GuideDetailsSheet(
             state = state,
-            tier = selectedTier,
-            evaluation = evaluation,
+            tier = previewTier,
+            evaluation = previewEvaluation,
             strings = strings,
             onToggleSectionBoolean = onToggleSectionBoolean,
             onToggleBlocklist = onToggleBlocklist,
@@ -395,6 +442,12 @@ fun HomeScreen(
     }
 
     if (showHealthSheet) {
+        val detectedShortLabel = detected.tier.localizedShortLabel(isEnglish, state.selectedGuideRepo)
+        val detectedLabel = if (detected.isCustom) {
+            String.format(Locale.ROOT, strings.customModeFormat, detectedShortLabel)
+        } else {
+            detectedShortLabel
+        }
         HealthCheckSheet(
             state = state,
             report = healthReport,
@@ -406,6 +459,7 @@ fun HomeScreen(
                 onResetToSetAndForget()
             },
             onDismiss = { showHealthSheet = false },
+            activeGuideLabel = "${state.selectedGuideRepo.displayName} · $detectedLabel",
         )
     }
 
@@ -471,9 +525,9 @@ private fun HomeErrorState(
 @Composable
 private fun QuietStatusSection(
     state: AppUiState,
-    selectedTier: YokoffingTier,
-    expectsNrdOn: Boolean,
-    totalDiffCount: Int,
+    detected: DetectedProfileTier,
+    deviceState: DeviceDnsVerificationState,
+    overallStatus: OverallProtectionStatus,
     healthReport: ProfileHealthReport,
     strings: AppStrings,
     onSelectHomeQueryRange: (HomeQueryRange) -> Unit,
@@ -482,11 +536,12 @@ private fun QuietStatusSection(
 ) {
     val isEnglish = strings.isEnglish
     val semantic = NextDnsThemeTokens.semantic
-    val isAligned = totalDiffCount == 0
-    val statusColor = if (isAligned) {
-        semantic.success
-    } else {
-        MaterialTheme.colorScheme.primary
+    val statusColor = when (overallStatus) {
+        OverallProtectionStatus.PROTECTED -> semantic.success
+        OverallProtectionStatus.NEEDS_ATTENTION,
+        OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE, -> semantic.warning
+        OverallProtectionStatus.CHECKING -> MaterialTheme.colorScheme.primary
+        OverallProtectionStatus.UNVERIFIED -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     var rangeMenuExpanded by remember { mutableStateOf(false) }
@@ -501,26 +556,44 @@ private fun QuietStatusSection(
         label = "homeStatsAlpha",
     )
 
-    val breakageWarnings = remember(
-        state.security,
-        state.privacy,
-        state.settings,
-        state.parentalControl,
-        expectsNrdOn,
-        strings,
-    ) {
-        buildList {
-            if (state.security.valueFor("nrd") && !expectsNrdOn) add(strings.warningNrdLabel)
-            if (state.privacy.valueFor("disguisedTrackers")) add(strings.warningDisguisedTrackersLabel)
-            if (state.settings.valueFor("blockPage.enabled")) add(strings.warningBlockPageLabel)
-            if (state.parentalControl.valueFor("blockBypass")) add(strings.warningBlockBypassLabel)
+    val deviceStatusText = when (deviceState) {
+        DeviceDnsVerificationState.Checking -> strings.deviceStatusChecking
+        DeviceDnsVerificationState.VerifiedActiveProfile -> strings.deviceStatusVerified
+        DeviceDnsVerificationState.ReversedHostname -> strings.deviceStatusReversedHostname
+        is DeviceDnsVerificationState.DifferentProfile -> {
+            val label = deviceState.detectedProfileLabel
+            if (!label.isNullOrBlank()) {
+                "${strings.deviceStatusDifferentProfile} ($label)"
+            } else {
+                strings.deviceStatusDifferentProfile
+            }
         }
+        DeviceDnsVerificationState.PrivateDnsOff -> strings.deviceStatusPrivateDnsOff
+        DeviceDnsVerificationState.NotUsingNextDns -> strings.deviceStatusNotUsingNextDns
+        DeviceDnsVerificationState.CheckFailed -> strings.deviceStatusCheckFailed
+        DeviceDnsVerificationState.Unverified -> strings.deviceStatusUnverified
     }
 
-    val healthColor = when {
-        healthReport.warningCount == 0 && healthReport.score >= 90 -> semantic.success
-        healthReport.warningCount == 0 -> MaterialTheme.colorScheme.primary
-        else -> semantic.warning
+    val heroTitle = when (overallStatus) {
+        OverallProtectionStatus.PROTECTED -> strings.overallStatusProtected
+        OverallProtectionStatus.NEEDS_ATTENTION -> strings.overallStatusNeedsAttention
+        OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE -> strings.overallStatusNotActiveOnDevice
+        OverallProtectionStatus.CHECKING -> strings.overallStatusChecking
+        OverallProtectionStatus.UNVERIFIED -> strings.overallStatusUnverified
+    }
+
+    val tierShortLabel = detected.tier.localizedShortLabel(isEnglish, state.selectedGuideRepo)
+    val heroSubtitle = when (overallStatus) {
+        OverallProtectionStatus.PROTECTED -> if (detected.isCustom) {
+            String.format(Locale.ROOT, strings.customModeFormat, tierShortLabel)
+        } else {
+            String.format(Locale.ROOT, strings.modeDetectedFormat, tierShortLabel)
+        }
+        OverallProtectionStatus.NEEDS_ATTENTION ->
+            criticalHealthItems(healthReport).firstOrNull()?.localizedTitle(isEnglish) ?: deviceStatusText
+        OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE,
+        OverallProtectionStatus.CHECKING,
+        OverallProtectionStatus.UNVERIFIED, -> deviceStatusText
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -625,10 +698,14 @@ private fun QuietStatusSection(
         TonalGroup(
             border = BorderStroke(1.dp, statusColor.copy(alpha = 0.24f)),
         ) {
-        // 1. Clean full-width protection status header + compact Health Score pill
+        // 1. Unified protection status header (tappable -> HealthCheckSheet)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics(mergeDescendants = true) {
+                    stateDescription = "$heroTitle. $heroSubtitle"
+                }
+                .clickable(onClick = onOpenHealthCheck)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -639,150 +716,82 @@ private fun QuietStatusSection(
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (isAligned) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
-                        contentDescription = if (isAligned) strings.statusProtected else strings.statusCustom,
-                        tint = statusColor,
-                        modifier = Modifier.size(22.dp),
-                    )
+                    when (overallStatus) {
+                        OverallProtectionStatus.CHECKING -> {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = statusColor,
+                            )
+                        }
+                        OverallProtectionStatus.PROTECTED -> {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = heroTitle,
+                                tint = statusColor,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        OverallProtectionStatus.NEEDS_ATTENTION,
+                        OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE, -> {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = heroTitle,
+                                tint = statusColor,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        OverallProtectionStatus.UNVERIFIED -> {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = heroTitle,
+                                tint = statusColor,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
                 }
             }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                val baseSubtitle = "${state.selectedGuideRepo.displayName} · ${selectedTier.localizedLabel(isEnglish, state.selectedGuideRepo)}"
-                val configSubtitle = if (isAligned) {
-                    baseSubtitle
-                } else {
-                    "$baseSubtitle · ${String.format(Locale.ROOT, strings.changesCountFormat, totalDiffCount)}"
-                }
                 Text(
-                    text = if (isAligned) strings.statusProtected else strings.statusCustom,
+                    text = heroTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = configSubtitle,
+                    text = heroSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Surface(
-                onClick = onOpenHealthCheck,
-                shape = RoundedCornerShape(999.dp),
-                color = healthColor.copy(alpha = 0.12f),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+            val heroActionLabel = when (overallStatus) {
+                OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE,
+                OverallProtectionStatus.NEEDS_ATTENTION, -> strings.fixAction
+                OverallProtectionStatus.UNVERIFIED -> strings.troubleshooterOpenAction
+                OverallProtectionStatus.PROTECTED,
+                OverallProtectionStatus.CHECKING, -> null
+            }
+            if (heroActionLabel != null) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = statusColor.copy(alpha = 0.14f),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.VerifiedUser,
-                        contentDescription = strings.healthCheckEntryTitle,
-                        tint = healthColor,
-                        modifier = Modifier.size(14.dp),
-                    )
                     Text(
-                        text = "${healthReport.score}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
+                        text = heroActionLabel,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = healthColor,
-                        maxLines = 1,
+                        color = statusColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
             }
-        }
-
-        GroupDivider()
-
-        // 2. Live device Private DNS verification status (compact 1-line row)
-        val deviceState = resolveDeviceDnsVerificationState(
-            activeProfile = state.activeProfile,
-            dnsTest = state.dnsConnectionTest,
-            androidDns = state.androidPrivateDns,
-            isTesting = state.isTestingDnsConnection,
-            error = state.dnsConnectionError,
-            allProfiles = state.profiles,
-        )
-        val deviceStatusText = when (deviceState) {
-            DeviceDnsVerificationState.Checking -> strings.deviceStatusChecking
-            DeviceDnsVerificationState.VerifiedActiveProfile -> strings.deviceStatusVerified
-            DeviceDnsVerificationState.ReversedHostname -> strings.deviceStatusReversedHostname
-            is DeviceDnsVerificationState.DifferentProfile -> {
-                val label = deviceState.detectedProfileLabel
-                if (!label.isNullOrBlank()) {
-                    "${strings.deviceStatusDifferentProfile} ($label)"
-                } else {
-                    strings.deviceStatusDifferentProfile
-                }
-            }
-            DeviceDnsVerificationState.PrivateDnsOff -> strings.deviceStatusPrivateDnsOff
-            DeviceDnsVerificationState.NotUsingNextDns -> strings.deviceStatusNotUsingNextDns
-            DeviceDnsVerificationState.CheckFailed -> strings.deviceStatusCheckFailed
-            DeviceDnsVerificationState.Unverified -> strings.deviceStatusUnverified
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics(mergeDescendants = true) {
-                    stateDescription = deviceStatusText
-                }
-                .clickable(onClick = onOpenHealthCheck)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            when (deviceState) {
-                DeviceDnsVerificationState.Checking -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                    )
-                }
-                DeviceDnsVerificationState.VerifiedActiveProfile -> {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = semantic.success,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                DeviceDnsVerificationState.Unverified -> {
-                    Icon(
-                        imageVector = Icons.Rounded.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                DeviceDnsVerificationState.ReversedHostname,
-                is DeviceDnsVerificationState.DifferentProfile,
-                DeviceDnsVerificationState.PrivateDnsOff,
-                DeviceDnsVerificationState.NotUsingNextDns,
-                DeviceDnsVerificationState.CheckFailed, -> {
-                    Icon(
-                        imageVector = Icons.Rounded.WarningAmber,
-                        contentDescription = null,
-                        tint = semantic.warning,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            Text(
-                text = "${strings.thisDeviceLabel}: $deviceStatusText",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = strings.healthCheckSheetTitle,
@@ -856,38 +865,92 @@ private fun QuietStatusSection(
             }
         }
 
-        // 4. Contextual daily apps safety warning (shown only when breakage risks are active)
-        if (breakageWarnings.isNotEmpty()) {
-            GroupDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenHealthCheck)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+        }
+    }
+}
+
+@Composable
+private fun ProtectionModeRow(
+    detected: DetectedProfileTier,
+    repo: GuideReferenceRepo,
+    isEnglish: Boolean,
+    strings: AppStrings,
+    onClick: () -> Unit,
+) {
+    val semantic = NextDnsThemeTokens.semantic
+    val tierShortLabel = detected.tier.localizedShortLabel(isEnglish, repo)
+    val valueText = if (detected.isCustom) {
+        String.format(Locale.ROOT, strings.customModeFormat, tierShortLabel)
+    } else {
+        tierShortLabel
+    }
+
+    TonalGroup {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                modifier = Modifier.size(36.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.WarningAmber,
-                    contentDescription = strings.dailyAppsCheckWarningPrefix,
-                    tint = semantic.warning,
-                    modifier = Modifier.size(18.dp),
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = strings.protectionModeLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "${strings.dailyAppsCheckWarningPrefix}: ${breakageWarnings.joinToString(", ")}",
+                    text = valueText,
                     style = MaterialTheme.typography.bodySmall,
-                    lineHeight = 18.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = strings.healthCheckEntryTitle,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
+            if (!detected.isCustom && detected.tier == YokoffingTier.SET_AND_FORGET) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = semantic.success.copy(alpha = 0.12f),
+                ) {
+                    Text(
+                        text = strings.recommendedBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = semantic.success,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            } else {
+                Text(
+                    text = strings.changeAction,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

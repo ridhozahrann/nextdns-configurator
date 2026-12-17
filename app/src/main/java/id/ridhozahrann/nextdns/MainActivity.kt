@@ -1,6 +1,7 @@
 package id.ridhozahrann.nextdns
 
 import android.app.UiModeManager
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
@@ -41,6 +42,8 @@ import id.ridhozahrann.nextdns.core.security.BiometricAuthOutcome
 import id.ridhozahrann.nextdns.core.security.BiometricAvailability
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.core.storage.SharedPreferencesStore
+import id.ridhozahrann.nextdns.core.util.extractDomainFromSharedText
+import id.ridhozahrann.nextdns.tile.NextDnsTileService
 import id.ridhozahrann.nextdns.ui.screens.AppLockScreen
 import id.ridhozahrann.nextdns.ui.screens.AuthScreen
 import id.ridhozahrann.nextdns.ui.screens.ConnectionErrorScreen
@@ -61,9 +64,12 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var biometricAuthHelper: BiometricAuthHelper
     private var biometricAvailabilityState by mutableStateOf(BiometricAvailability.UNAVAILABLE)
+    private var pendingOpenTroubleshooter by mutableStateOf(false)
+    private var pendingSharedDomain by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIncomingIntent(intent)
 
         biometricAuthHelper = BiometricAuthHelper(this)
         biometricAvailabilityState = biometricAuthHelper.checkAvailability()
@@ -222,6 +228,10 @@ class MainActivity : ComponentActivity() {
                                         state = state,
                                         viewModel = viewModel,
                                         biometricAvailability = biometricAvailabilityState,
+                                        openTroubleshooterRequest = pendingOpenTroubleshooter,
+                                        onConsumeOpenTroubleshooter = { pendingOpenTroubleshooter = false },
+                                        sharedDomainRequest = pendingSharedDomain,
+                                        onConsumeSharedDomain = { pendingSharedDomain = null },
                                         onToggleAppLock = { targetEnabled ->
                                             val avail = biometricAuthHelper.checkAvailability()
                                             biometricAvailabilityState = avail
@@ -297,6 +307,32 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         if (::biometricAuthHelper.isInitialized) {
             biometricAuthHelper.cancelPending()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(incoming: Intent?) {
+        if (incoming == null) return
+        when (incoming.action) {
+            Intent.ACTION_SEND -> {
+                if (incoming.type?.startsWith("text/") == true) {
+                    val extracted = extractDomainFromSharedText(incoming.getStringExtra(Intent.EXTRA_TEXT))
+                        ?: extractDomainFromSharedText(incoming.getStringExtra(Intent.EXTRA_SUBJECT))
+                    if (extracted != null) {
+                        pendingSharedDomain = extracted
+                    }
+                }
+            }
+            else -> {
+                if (incoming.getBooleanExtra(NextDnsTileService.EXTRA_OPEN_TROUBLESHOOTER, false)) {
+                    pendingOpenTroubleshooter = true
+                }
+            }
         }
     }
 

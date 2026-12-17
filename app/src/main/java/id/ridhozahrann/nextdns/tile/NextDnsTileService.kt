@@ -25,6 +25,7 @@ class NextDnsTileService : TileService() {
         super.onClick()
         val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(EXTRA_OPEN_TROUBLESHOOTER, true)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val pendingIntent = PendingIntent.getActivity(
@@ -55,5 +56,9 @@ class NextDnsTileService : TileService() {
             }
         }
         tile.updateTile()
+    }
+
+    companion object {
+        const val EXTRA_OPEN_TROUBLESHOOTER = "id.ridhozahrann.nextdns.extra.OPEN_TROUBLESHOOTER"
     }
 }

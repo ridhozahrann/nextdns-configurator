@@ -119,9 +119,12 @@ class CriticalFlowsComposeTest {
             }
         }
 
+        val modeRowMatcher = hasText(AppStrings.En.protectionModeLabel)
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(modeRowMatcher)
+        composeRule.onNode(modeRowMatcher).performClick()
+
         val applyCtaMatcher = hasText(AppStrings.En.applyPresetPrefix, substring = true)
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(applyCtaMatcher)
-        composeRule.onNode(applyCtaMatcher).performClick()
+        composeRule.onNode(applyCtaMatcher).assertIsDisplayed().performClick()
 
         val confirmButtonMatcher = hasText(AppStrings.En.applyNow, substring = true)
         composeRule.onNode(confirmButtonMatcher).assertIsDisplayed().performClick()

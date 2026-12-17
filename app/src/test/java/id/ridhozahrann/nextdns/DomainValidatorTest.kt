@@ -1,5 +1,6 @@
 package id.ridhozahrann.nextdns
 
+import id.ridhozahrann.nextdns.core.util.extractDomainFromSharedText
 import id.ridhozahrann.nextdns.core.util.hasLeadingWildcard
 import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
 import id.ridhozahrann.nextdns.core.util.parseBulkDomains
@@ -79,5 +80,24 @@ class DomainValidatorTest {
         assertNotNull(validateRewriteTarget("192.168.01.1", isEnglish = true))
         assertNotNull(validateRewriteTarget("bad target", isEnglish = true))
         assertNotNull(validateRewriteTarget("not_valid_host", isEnglish = false))
+    }
+
+    @Test
+    fun `extractDomainFromSharedText handles urls, shared prose, bare domains, and invalid input`() {
+        assertEquals(
+            "sub.example.com",
+            extractDomainFromSharedText("https://sub.example.com/path?a=1#frag"),
+        )
+        assertEquals(
+            "example.org",
+            extractDomainFromSharedText("Check this out: https://Example.org/news, cool!"),
+        )
+        assertEquals(
+            "tracker.example.net",
+            extractDomainFromSharedText("tracker.example.net"),
+        )
+        assertNull(extractDomainFromSharedText("hello world without domains"))
+        assertNull(extractDomainFromSharedText(""))
+        assertNull(extractDomainFromSharedText(null))
     }
 }

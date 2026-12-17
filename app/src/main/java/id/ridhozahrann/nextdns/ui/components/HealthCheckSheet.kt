@@ -49,9 +49,11 @@ import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.buildPrivateDnsHostname
 import id.ridhozahrann.nextdns.core.util.formatRelativeSyncTime
+import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.data.model.HealthFixAction
 import id.ridhozahrann.nextdns.data.model.HealthSeverity
 import id.ridhozahrann.nextdns.data.model.ProfileHealthReport
+import id.ridhozahrann.nextdns.data.model.resolveDeviceDnsVerificationState
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 import java.util.Locale
@@ -66,6 +68,7 @@ fun HealthCheckSheet(
     onCopyHostname: (String) -> Unit,
     onResetToSetAndForget: () -> Unit,
     onDismiss: () -> Unit,
+    activeGuideLabel: String? = null,
 ) {
     val semantic = NextDnsThemeTokens.semantic
     val context = LocalContext.current
@@ -86,7 +89,21 @@ fun HealthCheckSheet(
         buildPrivateDnsHostname(it, state.privateDnsDeviceName)
     } ?: "xxxxxx.dns.nextdns.io"
 
+    val deviceState = resolveDeviceDnsVerificationState(
+        activeProfile = state.activeProfile,
+        dnsTest = state.dnsConnectionTest,
+        androidDns = state.androidPrivateDns,
+        isTesting = state.isTestingDnsConnection,
+        error = state.dnsConnectionError,
+        allProfiles = state.profiles,
+    )
+    val isDeviceInactive = deviceState is DeviceDnsVerificationState.PrivateDnsOff ||
+        deviceState is DeviceDnsVerificationState.NotUsingNextDns ||
+        deviceState is DeviceDnsVerificationState.DifferentProfile ||
+        deviceState is DeviceDnsVerificationState.ReversedHostname
+
     val (scoreColor, scoreLabel) = when {
+        isDeviceInactive -> semantic.warning to strings.deviceNotActiveBadge
         report.warningCount == 0 && report.score >= 90 -> semantic.success to strings.healthScoreGoodLabel
         report.warningCount == 0 -> MaterialTheme.colorScheme.primary to strings.healthScoreFairLabel
         else -> semantic.warning to strings.healthScoreNeedsAttentionLabel
@@ -129,10 +146,10 @@ fun HealthCheckSheet(
                             shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
-                            val activeGuideLabel =
-                                "${state.selectedGuideRepo.displayName} · ${state.selectedYokoffingTier.localizedLabel(isEnglish, state.selectedGuideRepo)}"
+                            val activeGuideLabelValue = activeGuideLabel
+                                ?: "${state.selectedGuideRepo.displayName} · ${state.selectedYokoffingTier.localizedLabel(isEnglish, state.selectedGuideRepo)}"
                             Text(
-                                text = "${strings.guideReferenceLabel}: $activeGuideLabel",
+                                text = "${strings.guideReferenceLabel}: $activeGuideLabelValue",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),

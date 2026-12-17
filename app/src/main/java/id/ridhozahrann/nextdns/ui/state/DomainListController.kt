@@ -131,14 +131,14 @@ internal class DomainListController(
                     apiKey = apiKey,
                     profileId = profileId,
                     status = "blocked",
-                    limit = 25,
+                    limit = 40,
                     locale = host.apiLocale(),
                 )
                 if (!host.isCurrentSession(profileId, sessionId)) return@launch
                 val unique = page.entries
                     .filter { it.domain.isNotBlank() && it.domain != "-" }
                     .distinctBy { it.domain.lowercase(Locale.ROOT) }
-                    .take(12)
+                    .take(20)
                 host.uiStateFlow.update {
                     it.copy(
                         isLoadingRecentBlocked = false,
@@ -175,6 +175,7 @@ internal class DomainListController(
             type = DomainListType.ALLOWLIST,
             domain = normalized,
             active = true,
+            showUndo = true,
         )
     }
 
@@ -490,6 +491,7 @@ internal class DomainListController(
         type: DomainListType,
         domain: String,
         active: Boolean,
+        showUndo: Boolean = false,
         onDuplicateError: (String) -> Unit = {},
         onSuccess: () -> Unit = {},
     ) {
@@ -542,7 +544,9 @@ internal class DomainListController(
                 val label = type.localizedLabel(host.isEn())
                 host.eventsFlow.tryEmit(
                     UiEvent.ShowSnackbar(
-                        if (host.isEn()) "Added $domain to $label" else "$domain ditambahkan ke $label",
+                        message = if (host.isEn()) "Added $domain to $label" else "$domain ditambahkan ke $label",
+                        actionLabel = if (showUndo) (if (host.isEn()) "Undo" else "Urungkan") else null,
+                        onAction = if (showUndo) ({ deleteDomain(type, domain) }) else null,
                     ),
                 )
             } catch (e: CancellationException) {

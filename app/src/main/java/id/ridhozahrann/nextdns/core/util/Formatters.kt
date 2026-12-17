@@ -18,6 +18,7 @@ private val ipv4Regex = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3}
 private val ipv6CharsRegex = Regex("^[0-9a-fA-F:]+$")
 private val bulkSplitRegex = Regex("[\\s,;]+")
 private val allowedDnsDeviceCharsRegex = Regex("[^A-Za-z0-9-]")
+private val urlTokenRegex = Regex("https?://[^\\s<>\"'()]+", RegexOption.IGNORE_CASE)
 private val logTimeFormatterId = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss", Locale.forLanguageTag("id-ID"))
 private val logTimeFormatterEn = DateTimeFormatter.ofPattern("MMM dd HH:mm:ss", Locale.ENGLISH)
 private val clockTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
@@ -92,6 +93,29 @@ fun normalizeDomainInput(input: String): String {
         }.getOrDefault(value)
     }
     return value
+}
+
+/**
+ * Extracts the first valid domain or URL host from shared text (e.g. a browser share sheet).
+ */
+fun extractDomainFromSharedText(rawText: String?): String? {
+    val text = rawText?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    for (match in urlTokenRegex.findAll(text)) {
+        val candidate = normalizeDomainInput(match.value.trimEnd('.', ',', ';', ')', ']', '!'))
+        if (candidate.contains('.') && validateDomain(candidate, isEnglish = true) == null) {
+            return candidate
+        }
+    }
+    for (token in text.split(whitespaceRegex)) {
+        val cleaned = token.trim().trim('"', '\'', '<', '>', '(', ')', '[', ']', '.', ',', ';', '!')
+        if (!cleaned.contains('.')) continue
+        val candidate = normalizeDomainInput(cleaned)
+        if (candidate.contains('.') && validateDomain(candidate, isEnglish = true) == null) {
+            return candidate
+        }
+    }
+    return null
 }
 
 /**

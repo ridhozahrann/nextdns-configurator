@@ -29,8 +29,10 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -66,6 +68,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.security.BiometricAvailability
 import id.ridhozahrann.nextdns.core.util.UpdateCheckState
@@ -100,6 +103,10 @@ fun HomeShell(
     state: AppUiState,
     viewModel: MainViewModel,
     biometricAvailability: BiometricAvailability = BiometricAvailability.UNAVAILABLE,
+    openTroubleshooterRequest: Boolean = false,
+    onConsumeOpenTroubleshooter: () -> Unit = {},
+    sharedDomainRequest: String? = null,
+    onConsumeSharedDomain: () -> Unit = {},
     onToggleAppLock: (Boolean) -> Unit = {},
     onOpenSecuritySettings: () -> Unit = {},
 ) {
@@ -111,6 +118,7 @@ fun HomeShell(
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.HOME) }
     var showProfileSheet by remember { mutableStateOf(false) }
     var showCompareSheet by remember { mutableStateOf(false) }
+    var troubleshooterRequestToken by remember { mutableStateOf(0) }
 
     val homeListState = rememberLazyListState()
     val logsListState = rememberLazyListState()
@@ -124,6 +132,15 @@ fun HomeShell(
 
     LaunchedEffect(state.activeProfile?.id) {
         viewModel.checkDnsConnectionIfStale()
+    }
+
+    LaunchedEffect(openTroubleshooterRequest, state.isAppLocked) {
+        if (openTroubleshooterRequest && !state.isAppLocked) {
+            selectedTab = HomeTab.HOME
+            viewModel.loadRecentBlockedForTroubleshooter()
+            troubleshooterRequestToken++
+            onConsumeOpenTroubleshooter()
+        }
     }
 
     LaunchedEffect(viewModel) {
@@ -431,6 +448,7 @@ fun HomeShell(
                     when (tab) {
                         HomeTab.HOME -> HomeScreen(
                             state = state,
+                            openTroubleshooterToken = troubleshooterRequestToken,
                             onRefresh = viewModel::refreshProfileData,
                             onSelectHomeQueryRange = viewModel::setHomeQueryRange,
                             onSelectGuideRepo = viewModel::setGuideReferenceRepo,
@@ -613,6 +631,73 @@ fun HomeShell(
                 }
             }
         }
+    }
+
+    if (sharedDomainRequest != null && !state.isAppLocked) {
+        val activeDenyLower = remember(state.denylist) {
+            state.denylist.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
+        }
+        val safetyHint = remember(sharedDomainRequest, activeDenyLower) {
+            ProfileHealthAuditor.analyzeDomainInput(
+                rawDomain = sharedDomainRequest,
+                targetList = DomainListType.ALLOWLIST,
+                oppositeActiveDomainsLower = activeDenyLower,
+            )
+        }
+        val semantic = NextDnsThemeTokens.semantic
+        val canEdit = state.activeProfile?.canEditSettings != false
+        AlertDialog(
+            onDismissRequest = onConsumeSharedDomain,
+            title = { Text(strings.sharedDomainDialogTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = strings.sharedDomainDialogSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = sharedDomainRequest,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (safetyHint != null) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (safetyHint.isWarning) {
+                                semantic.warningContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            },
+                        ) {
+                            Text(
+                                text = safetyHint.localizedMessage(strings.isEnglish),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.allowDomainQuick(sharedDomainRequest)
+                        onConsumeSharedDomain()
+                    },
+                    enabled = canEdit,
+                ) {
+                    Text(if (safetyHint?.isWarning == true) strings.allowAnywayAction else strings.allow)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onConsumeSharedDomain) {
+                    Text(strings.cancel)
+                }
+            },
+        )
     }
 
     if (showProfileSheet) {

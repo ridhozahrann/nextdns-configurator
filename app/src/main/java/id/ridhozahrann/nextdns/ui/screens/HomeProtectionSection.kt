@@ -29,8 +29,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -108,13 +110,61 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ProtectionLevelSection(
+internal fun ProtectionModeSheet(
     state: AppUiState,
-    selectedTier: YokoffingTier,
+    previewTier: YokoffingTier,
+    detected: DetectedProfileTier,
     evaluation: GuideEvaluationSummary,
     extraListCount: Int,
     strings: AppStrings,
-    onSelectTier: (YokoffingTier) -> Unit,
+    onPreviewTier: (YokoffingTier) -> Unit,
+    onSelectGuideRepo: (GuideReferenceRepo) -> Unit = {},
+    onApplyClick: () -> Unit,
+    onOpenCleanListsClick: () -> Unit,
+    onOpenDetails: () -> Unit,
+    onSyncGuide: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 28.dp),
+        ) {
+            ProtectionLevelSection(
+                state = state,
+                previewTier = previewTier,
+                detected = detected,
+                evaluation = evaluation,
+                extraListCount = extraListCount,
+                strings = strings,
+                onPreviewTier = onPreviewTier,
+                onSelectGuideRepo = onSelectGuideRepo,
+                onApplyClick = onApplyClick,
+                onOpenCleanListsClick = onOpenCleanListsClick,
+                onOpenDetails = onOpenDetails,
+                onSyncGuide = onSyncGuide,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ProtectionLevelSection(
+    state: AppUiState,
+    previewTier: YokoffingTier,
+    detected: DetectedProfileTier,
+    evaluation: GuideEvaluationSummary,
+    extraListCount: Int,
+    strings: AppStrings,
+    onPreviewTier: (YokoffingTier) -> Unit,
     onSelectGuideRepo: (GuideReferenceRepo) -> Unit = {},
     onApplyClick: () -> Unit,
     onOpenCleanListsClick: () -> Unit,
@@ -126,8 +176,14 @@ internal fun ProtectionLevelSection(
     val selectedRepo = state.selectedGuideRepo
     val tiers = YokoffingTier.entries
     var showGuidePickerSheet by remember { mutableStateOf(false) }
-    val presetSummary = remember(state.yokoffingGuide, selectedTier, isEnglish) {
-        state.yokoffingGuide.presetSummaryFor(selectedTier, isEnglish)
+    val presetSummary = remember(state.yokoffingGuide, previewTier, isEnglish) {
+        state.yokoffingGuide.presetSummaryFor(previewTier, isEnglish)
+    }
+    val detectedTierLabel = detected.tier.localizedShortLabel(isEnglish, selectedRepo)
+    val detectedModeText = if (detected.isCustom) {
+        String.format(Locale.ROOT, strings.customModeFormat, detectedTierLabel)
+    } else {
+        detectedTierLabel
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -184,6 +240,12 @@ internal fun ProtectionLevelSection(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Text(
+                    text = String.format(Locale.ROOT, strings.currentModeFormat, detectedModeText),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     tiers.forEachIndexed { index, tier ->
                         SegmentedButton(
@@ -191,11 +253,26 @@ internal fun ProtectionLevelSection(
                                 index = index,
                                 count = tiers.size,
                             ),
-                            selected = tier == selectedTier,
-                            onClick = { onSelectTier(tier) },
+                            selected = tier == previewTier,
+                            onClick = { onPreviewTier(tier) },
                             icon = {},
                             label = {
-                                AnimatedContent(
+                                if (previewTier == YokoffingTier.SET_AND_FORGET) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = semantic.success.copy(alpha = 0.12f),
+                    ) {
+                        Text(
+                            text = "${previewTier.localizedShortLabel(isEnglish, selectedRepo)} · ${strings.recommendedBadge}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = semantic.success,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+
+                AnimatedContent(
                                     targetState = tier.localizedShortLabel(isEnglish, selectedRepo),
                                     transitionSpec = {
                                         fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(100))
@@ -210,6 +287,21 @@ internal fun ProtectionLevelSection(
                                     )
                                 }
                             },
+                        )
+                    }
+                }
+
+                if (previewTier == YokoffingTier.SET_AND_FORGET) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = semantic.success.copy(alpha = 0.12f),
+                    ) {
+                        Text(
+                            text = "${previewTier.localizedShortLabel(isEnglish, selectedRepo)} · ${strings.recommendedBadge}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = semantic.success,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
                 }
@@ -341,6 +433,15 @@ internal fun ProtectionLevelSection(
 
                     else -> {
                         val changesLabel = String.format(Locale.ROOT, strings.changesCountFormat, diffCount)
+                        if (previewTier != detected.tier || detected.isCustom) {
+                            Text(
+                                text = strings.previewNotAppliedHint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                         Button(
                             onClick = onApplyClick,
                             enabled = canEdit,
@@ -350,7 +451,7 @@ internal fun ProtectionLevelSection(
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Text(
-                                text = "${strings.applyPresetPrefix} ${selectedTier.localizedLabel(isEnglish, selectedRepo)} · $changesLabel",
+                                text = "${strings.applyPresetPrefix} ${previewTier.localizedLabel(isEnglish, selectedRepo)} · $changesLabel",
                                 maxLines = 2,
                                 textAlign = TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis,
