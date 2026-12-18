@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -546,22 +547,73 @@ class CriticalFlowsComposeTest {
     }
 
     @Test
-    fun listsScreen_filterAndSortChips_filterDomainRules() {
+    fun listsScreen_showsRuleStatusAndCanResumeAPausedRule() {
+        val denylist = mutableStateOf(
+            listOf(
+                DomainRule(id = "active-ads.example", active = true),
+                DomainRule(id = "paused-tracker.example", active = false),
+                DomainRule(id = "overridden.example", active = true),
+            ),
+        )
+        var toggle: Triple<DomainListType, String, Boolean>? = null
         composeRule.setContent {
             TestScreenHost {
                 ListsScreen(
                     state = AppUiState(
                         activeProfile = NextDnsProfile(id = "abc123", name = "Personal"),
                         activeListType = DomainListType.DENYLIST,
-                        denylist = listOf(
-                            DomainRule(id = "active-ads.example", active = true),
-                            DomainRule(id = "paused-tracker.example", active = false),
-                        ),
+                        denylist = denylist.value,
+                        allowlist = listOf(DomainRule(id = "overridden.example", active = true)),
                     ),
                     onSelectListType = {},
                     onSearchChange = {},
                     onRefresh = {},
                     onAddDomain = { _, _, _, _ -> },
+                    onToggleDomain = { type, domain, active ->
+                        toggle = Triple(type, domain, active)
+                        denylist.value = denylist.value.map { if (it.id == domain) it.copy(active = active) else it }
+                    },
+                    onDeleteDomain = { _, _ -> },
+                    onApplyDomainPack = { _, _ -> },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(AppStrings.En.denylistPurpose).assertIsDisplayed()
+        val rules = composeRule.onNode(hasScrollToNodeAction())
+        rules.performScrollToNode(hasText(AppStrings.En.activeBlocked))
+        composeRule.onNodeWithText(AppStrings.En.activeBlocked).assertIsDisplayed()
+        rules.performScrollToNode(hasText(AppStrings.En.listConflictBadge))
+        composeRule.onNodeWithText(AppStrings.En.listConflictBadge).assertIsDisplayed()
+        rules.performScrollToNode(hasText(AppStrings.En.listFilterPaused))
+
+        composeRule.onNodeWithText(AppStrings.En.listFilterPaused).performClick()
+        composeRule.onNodeWithText("paused-tracker.example").assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.pausedNotDeleted).assertIsDisplayed()
+        val pausedSwitchLabel = String.format(Locale.ROOT, AppStrings.En.domainRuleSwitchFormat, "paused-tracker.example")
+        composeRule.onNodeWithContentDescription(pausedSwitchLabel).performClick()
+        assertEquals(Triple(DomainListType.DENYLIST, "paused-tracker.example", true), toggle)
+        composeRule.onNodeWithText(AppStrings.En.noDomainMatch).assertIsDisplayed()
+    }
+
+    @Test
+    fun listsScreen_addDomainExplainsTheDestinationAndUsesTheSelectedList() {
+        val type = mutableStateOf(DomainListType.DENYLIST)
+        var added: Pair<DomainListType, String>? = null
+        composeRule.setContent {
+            TestScreenHost {
+                ListsScreen(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile(id = "abc123", name = "Personal"),
+                        activeListType = type.value,
+                    ),
+                    onSelectListType = { type.value = it },
+                    onSearchChange = {},
+                    onRefresh = {},
+                    onAddDomain = { list, domain, _, onSuccess ->
+                        added = list to domain
+                        onSuccess()
+                    },
                     onToggleDomain = { _, _, _ -> },
                     onDeleteDomain = { _, _ -> },
                     onApplyDomainPack = { _, _ -> },
@@ -569,11 +621,23 @@ class CriticalFlowsComposeTest {
             }
         }
 
-        composeRule.onNodeWithText("active-ads.example").assertIsDisplayed()
-        composeRule.onNodeWithText("paused-tracker.example").assertIsDisplayed()
+        composeRule.onNodeWithText("${AppStrings.En.addToTitlePrefix} Denylist").performClick()
+        composeRule.onNodeWithText(AppStrings.En.addDenylistHint).assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.blockDomainAction).assertIsNotEnabled()
+        composeRule.onNodeWithText(AppStrings.En.cancel).performClick()
+        assertNull(added)
 
-        composeRule.onNodeWithText(AppStrings.En.listFilterPaused).performClick()
-        composeRule.onNodeWithText("paused-tracker.example").assertIsDisplayed()
+        composeRule.onNodeWithText("Allowlist").performClick()
+        composeRule.onNodeWithText(AppStrings.En.allowlistPurpose).assertIsDisplayed()
+        composeRule.onNodeWithText("${AppStrings.En.addToTitlePrefix} Allowlist").performClick()
+        composeRule.onNodeWithText(AppStrings.En.addAllowlistHint).assertIsDisplayed()
+        val domainInput = hasSetTextAction() and hasText(AppStrings.En.domainFieldLabel)
+        composeRule.onNode(domainInput).performTextInput("https://media.example.com/player")
+        composeRule.onNodeWithText("${AppStrings.En.normalizedPreviewPrefix} media.example.com")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.allowDomainAction).performClick()
+        assertEquals(DomainListType.ALLOWLIST to "media.example.com", added)
     }
 
     @Test

@@ -191,18 +191,23 @@ interface AppStrings {
     val searchDomainPlaceholderPrefix: String
     val emptyListTitlePrefix: String
     val noDomainMatch: String
-    val emptyDenylistHint: String
-    val emptyAllowlistHint: String
+    val denylistPurpose: String
+    val allowlistPurpose: String
+    val listNoMatchingRulesHint: String
     val activeBlocked: String
     val activeAllowed: String
     val pausedNotDeleted: String
     val deleteDomainDesc: String
-    val addDomainButton: String
     val addToTitlePrefix: String
+    val allowDomainAction: String
+    val blockDomainAction: String
+    val addMultipleDomainsAction: String
     val addDenylistHint: String
     val addAllowlistHint: String
     val domainFieldLabel: String
     val domainFieldPlaceholder: String
+    val domainInputRequired: String
+    val domainRuleSwitchFormat: String
     val addAction: String
     val quickPacksHeader: String
     val quickPacksSubtitle: String
@@ -860,18 +865,23 @@ interface AppStrings {
             override val searchDomainPlaceholderPrefix = "Search in"
             override val emptyListTitlePrefix = "No domains in"
             override val noDomainMatch = "No matching domains"
-            override val emptyDenylistHint = "Add domains you always want blocked."
-            override val emptyAllowlistHint = "Add trusted domains so filters never block them."
-            override val activeBlocked = "Active (blocked)"
-            override val activeAllowed = "Active (allowed)"
-            override val pausedNotDeleted = "Paused (kept in list)"
+            override val denylistPurpose = "Block requests to domains on this list."
+            override val allowlistPurpose = "Make exceptions for trusted domains that filters would block."
+            override val listNoMatchingRulesHint = "Try a different search or clear the filters."
+            override val activeBlocked = "Active · blocks matching requests"
+            override val activeAllowed = "Active · allows matching requests"
+            override val pausedNotDeleted = "Paused · stays in this list"
             override val deleteDomainDesc = "Delete domain"
-            override val addDomainButton = "Add domain"
             override val addToTitlePrefix = "Add to"
-            override val addDenylistHint = "Enter a domain (subdomains match automatically, e.g. ads.example.com) or a bare TLD like zip."
-            override val addAllowlistHint = "Enter a domain (e.g. example.com) to allow it and its subdomains even if blocked by filter lists."
+            override val allowDomainAction = "Allow domain"
+            override val blockDomainAction = "Block domain"
+            override val addMultipleDomainsAction = "Add domains"
+            override val addDenylistHint = "This blocks the domain and its subdomains. Enter a suffix like zip to block the entire top-level domain."
+            override val addAllowlistHint = "This makes a filter exception for the domain and its subdomains."
             override val domainFieldLabel = "Domain name"
-            override val domainFieldPlaceholder = "e.g. tracker.example.com"
+            override val domainFieldPlaceholder = "example.com"
+            override val domainInputRequired = "Enter at least one domain."
+            override val domainRuleSwitchFormat = "Rule for %s"
             override val addAction = "Add"
             override val quickPacksHeader = "Quick domain packs"
             override val quickPacksSubtitle = "Curated packs from the selected GitHub guide."
@@ -1030,7 +1040,7 @@ interface AppStrings {
             override val healthAuditHeader = "Profile configuration audit"
             override val listsExplainerDenylist = "Denylist always blocks domains. Turning a switch off only pauses it safely."
             override val listsExplainerAllowlist = "Allowlist always allows domains (overrides blocklists). Turning off only pauses it safely."
-            override val listConflictBadge = "Also in Allowlist"
+            override val listConflictBadge = "Active · Allowlist takes priority"
             override val noLogsForReasonHint = "No entries on this page match this reason. Check Top Blocked Domains above or tap Load more."
             override val openNextDnsAccount = "Open my.nextdns.io/account"
             override val roleEditor = "Editor"
@@ -1202,7 +1212,7 @@ interface AppStrings {
             override val checkAction = "Check"
             override val blockRateLabel = "Blocked rate"
             override val searchInLogsAction = "Search in Logs"
-            override val bulkAddHint = "Paste one or multiple domains (one per line)"
+            override val bulkAddHint = "For multiple domains, enter one per line."
             override val bulkDomainsDetectedFormat = "%d domains ready to add"
             override val typeDomainToConfirmFormat = "Type %s to confirm"
             override val typeToConfirmLabel = "Confirmation"
