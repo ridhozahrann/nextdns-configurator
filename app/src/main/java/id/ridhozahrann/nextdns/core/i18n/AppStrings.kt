@@ -219,6 +219,18 @@ interface AppStrings {
     val cautionBadge: String
     // Settings Screen
     val sectionPreferences: String
+    val sectionAdvancedSettings: String
+    val advancedSettingsSummary: String
+    val advancedSecuritySummary: String
+    val advancedPrivacySummary: String
+    val advancedParentalSummary: String
+    val advancedLogSettingsTitle: String
+    val advancedLogSettingsSummary: String
+    val advancedModeRequired: String
+    val backupAndRestoreSummary: String
+    val settingsActiveProfileFormat: String
+    val profileLoggingTitle: String
+    val profileLoggingSummary: String
     val appearanceLabel: String
     val showBetaTitle: String
     val showBetaSubtitle: String
@@ -682,6 +694,7 @@ interface AppStrings {
     val compareSyncConfirmAction: String
     // Settings quick search
     val searchSettingsPlaceholder: String
+    val searchSettingsLabel: String
     val noSettingsMatchTitle: String
     val noSettingsMatchHint: String
 
@@ -892,16 +905,28 @@ interface AppStrings {
             override val essentialBadge = "Recommended"
             override val cautionBadge = "Strict"
             override val sectionPreferences = "Preferences"
+            override val sectionAdvancedSettings = "Advanced"
+            override val advancedSettingsSummary = "DNS rewrites, log storage, and experimental controls"
+            override val advancedSecuritySummary = "Custom domain endings and additional security controls"
+            override val advancedPrivacySummary = "Native tracking protection and additional filter controls"
+            override val advancedParentalSummary = "Recreation schedules and additional parental controls"
+            override val advancedLogSettingsTitle = "Log storage & DNS options"
+            override val advancedLogSettingsSummary = "Log retention, storage region, log deletion, and other DNS options"
+            override val advancedModeRequired = "Turn on Advanced mode to access these controls."
+            override val backupAndRestoreSummary = "Export a backup, restore settings, or roll back changes"
+            override val settingsActiveProfileFormat = "Active profile · %s"
+            override val profileLoggingTitle = "Logging & profile options"
+            override val profileLoggingSummary = "Manage query logging and the block page"
             override val appearanceLabel = "Appearance"
             override val showBetaTitle = "Show beta & experimental toggles"
-            override val showBetaSubtitle = "Displays BETA features and newly detected API boolean keys."
+            override val showBetaSubtitle = "Shows beta features and blocklists in Advanced."
             override val advancedModeTitle = "Advanced mode"
-            override val advancedModeSubtitle = "Shows DNS rewrites, custom TLDs, recreation schedules, log retention/location, and experimental toggles."
+            override val advancedModeSubtitle = "Unlocks DNS rewrites, custom domain endings, log storage settings, and extra controls."
             override val sectionDeviceDns = "Device Private DNS"
             override val deviceDnsHint = "This app configures your NextDNS cloud profile. To route DNS on this phone, set Private DNS in Android network settings to:"
             override val androidDnsSettings = "Network settings"
-            override val sectionProfileControls = "Manual profile controls"
-            override val sectionProfileControlsSubtitle = "Fine-tune individual NextDNS sections"
+            override val sectionProfileControls = "Profile settings"
+            override val sectionProfileControlsSubtitle = "Security, privacy, parental controls, and query logging"
             override val controlSecurity = "Security"
             override val controlPrivacy = "Privacy & blocklists"
             override val controlParental = "Parental control"
@@ -1104,7 +1129,7 @@ interface AppStrings {
             override val guideRetrySyncAction = "Retry sync"
             override val regionalYokoffingNote = "For Indonesian websites/apps, Yokoffing notes you may optionally supplement with a regional blocklist such as ABPindo."
             override val viewerAskOwnerHint = "Ask the profile owner for Editor access to save changes."
-            override val sectionBackupAndHistory = "Backup & History"
+            override val sectionBackupAndHistory = "Backup & restore"
             override val exportBackupTitle = "Export profile backup (.json)"
             override val exportBackupSubtitle = "Save all toggles, blocklists, parental rules, and Denylist/Allowlist to a JSON file."
             override val importBackupTitle = "Import backup file (.json)"
@@ -1334,7 +1359,8 @@ interface AppStrings {
             override val compareSyncDialogTitle = "Copy profile configuration?"
             override val compareSyncDialogMessageFormat = "This will apply %d differences from \"%s\" onto \"%s\". A rollback snapshot of \"%s\" will be saved automatically first."
             override val compareSyncConfirmAction = "Copy & apply"
-            override val searchSettingsPlaceholder = "Search settings (e.g. ECS, CNAME, biometric)..."
+            override val searchSettingsPlaceholder = "Try backup, DNS rewrites, or app lock"
+            override val searchSettingsLabel = "Search settings"
             override val noSettingsMatchTitle = "No matching settings"
             override val noSettingsMatchHint = "Try a different keyword such as DNS, blocklist, backup, or app lock."
         }

@@ -2,9 +2,12 @@ package id.ridhozahrann.nextdns
 
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
+import id.ridhozahrann.nextdns.data.model.FeatureMetadata
+import id.ridhozahrann.nextdns.data.model.FeatureMetadataDto
 import id.ridhozahrann.nextdns.ui.screens.ListRuleFilter
 import id.ridhozahrann.nextdns.ui.screens.ListRuleSort
 import id.ridhozahrann.nextdns.ui.screens.filterAndSortDomainRules
+import id.ridhozahrann.nextdns.ui.screens.isVisibleInProfileControls
 import id.ridhozahrann.nextdns.ui.screens.settingsMatchesQuery
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,5 +75,26 @@ class ListsAndSettingsFilterTest {
         assertTrue(settingsMatchesQuery("biometric lock", "App Lock", "Biometric authentication", "Fingerprint"))
         assertFalse(settingsMatchesQuery("biometric ecs", "App Lock", "Biometric authentication"))
         assertTrue(settingsMatchesQuery("ECS cname", "NextDNS Settings", "ecs", "cnameFlattening"))
+    }
+
+    @Test
+    fun `profile controls separate basic and technical features while preserving opt-ins`() {
+        val queryLogs = FeatureMetadata.fromDto(
+            FeatureMetadataDto(key = "logs.enabled", section = "settings", isSimple = true),
+        )
+        val cacheBoost = queryLogs.copy(key = "performance.cacheBoost")
+        val ecs = cacheBoost.copy(key = "performance.ecs", isSimple = false)
+        val beta = queryLogs.copy(key = "beta.example", isBeta = true)
+
+        assertTrue(queryLogs.isVisibleInProfileControls(advanced = false, modeEnabled = true, betaEnabled = true))
+        assertFalse(queryLogs.isVisibleInProfileControls(advanced = true, modeEnabled = true, betaEnabled = true))
+        assertFalse(cacheBoost.isVisibleInProfileControls(advanced = false, modeEnabled = true, betaEnabled = true))
+        assertTrue(cacheBoost.isVisibleInProfileControls(advanced = true, modeEnabled = false, betaEnabled = false))
+        assertFalse(ecs.isVisibleInProfileControls(advanced = true, modeEnabled = false, betaEnabled = false))
+        assertTrue(ecs.isVisibleInProfileControls(advanced = true, modeEnabled = true, betaEnabled = false))
+        assertFalse(beta.isVisibleInProfileControls(advanced = false, modeEnabled = false, betaEnabled = true))
+        assertFalse(beta.isVisibleInProfileControls(advanced = true, modeEnabled = true, betaEnabled = false))
+        assertTrue(beta.isVisibleInProfileControls(advanced = true, modeEnabled = false, betaEnabled = true))
+        assertFalse(beta.copy(isSimple = false).isVisibleInProfileControls(advanced = true, modeEnabled = false, betaEnabled = true))
     }
 }

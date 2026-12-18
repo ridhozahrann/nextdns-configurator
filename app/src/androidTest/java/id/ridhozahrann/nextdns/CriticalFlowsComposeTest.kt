@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -641,16 +642,19 @@ class CriticalFlowsComposeTest {
     }
 
     @Test
-    fun settingsScreen_quickSearch_filtersSections_andShowsEmptyState() {
+    fun settingsScreen_prioritizesProfileAndBackup_andFindsTechnicalSettingsInAdvanced() {
+        val advancedMode = mutableStateOf(false)
         composeRule.setContent {
             TestScreenHost {
                 SettingsScreen(
                     state = AppUiState(
                         activeProfile = NextDnsProfile(id = "abc123", name = "Personal"),
                         settings = SettingsConfig(boolToggles = mapOf("logs.enabled" to true)),
+                        isAdvancedMode = advancedMode.value,
                     ),
                     onSetThemeMode = {},
                     onSetShowBeta = {},
+                    onSetAdvancedMode = { advancedMode.value = it },
                     onCopyHostname = {},
                     onToggleSectionBoolean = { _, _, _, _ -> },
                     onToggleBlocklist = { _, _, _ -> },
@@ -666,8 +670,28 @@ class CriticalFlowsComposeTest {
             }
         }
 
-        val searchBox = hasSetTextAction() and hasText(AppStrings.En.searchSettingsPlaceholder)
-        composeRule.onNode(searchBox).performTextInput("zzzz_nomatch_xyz")
+        val strings = AppStrings.En
+        composeRule.onNodeWithText(strings.sectionProfileControls).assertIsDisplayed()
+        composeRule.onNodeWithText(strings.sectionBackupAndHistory).assertIsDisplayed()
+        composeRule.onNodeWithText(strings.noSettingsMatchTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(strings.sectionProfileControls).performClick()
+        composeRule.onNodeWithText(strings.profileLoggingTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(strings.controlRewrites).assertDoesNotExist()
+
+        val searchBox = hasSetTextAction() and hasText(strings.searchSettingsLabel)
+        composeRule.onNode(searchBox).performTextInput("DNS rewrites")
+        composeRule.onNodeWithText(strings.sectionAdvancedSettings).assertIsDisplayed()
+        composeRule.onNodeWithText(strings.sectionProfileControls).assertDoesNotExist()
+        val settingsList = composeRule.onNode(hasScrollToNodeAction())
+        settingsList.performScrollToNode(hasText(strings.controlRewrites))
+        composeRule.onNodeWithText(strings.controlRewrites).assertIsNotEnabled()
+        settingsList.performScrollToNode(hasText(strings.advancedModeTitle))
+        composeRule.onNodeWithText(strings.advancedModeTitle).performClick()
+        settingsList.performScrollToNode(hasText(strings.controlRewrites))
+        composeRule.onNodeWithText(strings.controlRewrites).assertIsEnabled()
+
+        settingsList.performScrollToNode(searchBox)
+        composeRule.onNode(searchBox).performTextReplacement("zzzz_nomatch_xyz")
         composeRule.onNodeWithText(AppStrings.En.noSettingsMatchTitle).assertIsDisplayed()
 
         composeRule.onNodeWithText(AppStrings.En.clearSearchAction).performClick()
