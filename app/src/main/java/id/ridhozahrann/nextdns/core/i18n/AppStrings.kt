@@ -61,18 +61,21 @@ interface AppStrings {
     // Home Screen & Troubleshooter
     val statusProtected: String
     val statusCustom: String
-    val overallStatusProtected: String
-    val overallStatusNeedsAttention: String
-    val overallStatusNotActiveOnDevice: String
-    val overallStatusChecking: String
-    val overallStatusUnverified: String
+    val devicePrivateDnsTitle: String
+    val profileHealthTitle: String
+    val profileHealthLoading: String
+    val profileHealthUnavailable: String
+    val profileHealthNoCriticalIssues: String
+    val setUpPrivateDnsAction: String
+    val checkDnsConnectionAction: String
+    val retryProfileCheckAction: String
+    val reviewProfileIssuesAction: String
+    val viewProfileCheckAction: String
+    val viewDeviceDnsAction: String
     val protectionModeLabel: String
-    val modeDetectedFormat: String
     val customModeFormat: String
     val recommendedBadge: String
     val currentModeFormat: String
-    val deviceNotActiveBadge: String
-    val fixAction: String
     val changeAction: String
     val previewNotAppliedHint: String
     val allowAnywayAction: String
@@ -85,7 +88,6 @@ interface AppStrings {
     val blockedLabel: String
     val dailyAppsSafe: String
     val dailyAppsCheckWarningPrefix: String
-    val profileStatusHeader: String
     val homeQueryRangeDesc: String
     val protectionLevelHeader: String
     val protectionLevelSubtitle: String
@@ -334,8 +336,6 @@ interface AppStrings {
     val blocklistTapToInspectHint: String
     // Health & Live DNS Connection Check + Calm UX helpers
     val healthCheckEntryTitle: String
-    val healthCheckSheetTitle: String
-    val healthCheckSheetSubtitle: String
     val healthScoreGoodLabel: String
     val healthScoreFairLabel: String
     val healthScoreNeedsAttentionLabel: String
@@ -346,7 +346,6 @@ interface AppStrings {
     val healthConnectionNotUsing: String
     val healthConnectionNotUsingHint: String
     val healthAuditHeader: String
-    val healthReassuranceNote: String
     val listsExplainerDenylist: String
     val listsExplainerAllowlist: String
     val listConflictBadge: String
@@ -706,18 +705,21 @@ interface AppStrings {
             override val copiedPrefix = "Copied"
             override val statusProtected = "Matches preset"
             override val statusCustom = "Custom setup"
-            override val overallStatusProtected = "Protected"
-            override val overallStatusNeedsAttention = "Needs attention"
-            override val overallStatusNotActiveOnDevice = "Not active on this phone"
-            override val overallStatusChecking = "Checking this phone…"
-            override val overallStatusUnverified = "Not verified yet"
+            override val devicePrivateDnsTitle = "Private DNS on this device"
+            override val profileHealthTitle = "NextDNS profile health"
+            override val profileHealthLoading = "Checking profile settings…"
+            override val profileHealthUnavailable = "Could not refresh profile settings"
+            override val profileHealthNoCriticalIssues = "No critical issues found"
+            override val setUpPrivateDnsAction = "Set up Private DNS"
+            override val checkDnsConnectionAction = "Check DNS connection"
+            override val retryProfileCheckAction = "Retry profile check"
+            override val reviewProfileIssuesAction = "Review profile issues"
+            override val viewProfileCheckAction = "View profile check"
+            override val viewDeviceDnsAction = "View device DNS details"
             override val protectionModeLabel = "Protection mode"
-            override val modeDetectedFormat = "%s mode · detected automatically"
             override val customModeFormat = "Custom setup · closest to %s"
             override val recommendedBadge = "Recommended"
             override val currentModeFormat = "Current: %s"
-            override val deviceNotActiveBadge = "Not active"
-            override val fixAction = "Fix"
             override val changeAction = "Change"
             override val previewNotAppliedHint = "Preview only · not applied yet"
             override val allowAnywayAction = "Allow anyway"
@@ -730,7 +732,6 @@ interface AppStrings {
             override val blockedLabel = "Blocked"
             override val dailyAppsSafe = "No rules known to break common daily apps"
             override val dailyAppsCheckWarningPrefix = "May affect apps"
-            override val profileStatusHeader = "Profile status"
             override val homeQueryRangeDesc = "Query range"
             override val protectionLevelHeader = "Protection level"
             override val protectionLevelSubtitle = "Referenced from yokoffing/NextDNS-Config"
@@ -967,19 +968,16 @@ interface AppStrings {
             override val blocklistOpenSource = "View full upstream list"
             override val blocklistTapToInspectHint = "Tap any blocklist to inspect coverage, consequences & sample domains"
             override val healthCheckEntryTitle = "Configuration score"
-            override val healthCheckSheetTitle = "Configuration & device check"
-            override val healthCheckSheetSubtitle = "Verify this phone is actively using this profile and review daily-app safety."
             override val healthScoreGoodLabel = "Great & safe"
             override val healthScoreFairLabel = "Good, minor tips"
             override val healthScoreNeedsAttentionLabel = "Needs attention"
             override val healthConnectionHeader = "This phone's live DNS"
             override val healthConnectionChecking = "Checking live connection via test.nextdns.io..."
-            override val healthConnectionMatched = "Active & protected by this profile"
+            override val healthConnectionMatched = "This device is using the selected profile"
             override val healthConnectionDifferentProfilePrefix = "Connected to NextDNS, but using another profile:"
             override val healthConnectionNotUsing = "This phone is not using NextDNS yet"
             override val healthConnectionNotUsingHint = "Changes here update your NextDNS cloud profile. Copy the Private DNS hostname below into Android Network Settings."
             override val healthAuditHeader = "Profile configuration audit"
-            override val healthReassuranceNote = "No need to overthink: every change can be undone or restored to Set & Forget anytime without harming your phone."
             override val listsExplainerDenylist = "Denylist always blocks domains. Turning a switch off only pauses it safely."
             override val listsExplainerAllowlist = "Allowlist always allows domains (overrides blocklists). Turning off only pauses it safely."
             override val listConflictBadge = "Also in Allowlist"
@@ -1181,14 +1179,14 @@ interface AppStrings {
             override val updateBadgeDesc = "App update available"
             override val navigateBack = "Back"
             override val thisDeviceLabel = "This device"
-            override val deviceStatusVerified = "Private DNS verified"
+            override val deviceStatusVerified = "Using the selected profile"
             override val deviceStatusChecking = "Verifying this device..."
             override val deviceStatusDifferentProfile = "Using a different profile"
             override val deviceStatusReversedHostname = "Private DNS format reversed"
             override val deviceStatusPrivateDnsOff = "Private DNS is off"
             override val deviceStatusNotUsingNextDns = "Not using NextDNS"
-            override val deviceStatusCheckFailed = "Verification failed · Tap to retry"
-            override val deviceStatusUnverified = "Not verified yet · Tap to check"
+            override val deviceStatusCheckFailed = "Could not verify the connection"
+            override val deviceStatusUnverified = "Connection not verified yet"
             override val checkedTimePrefix = "Checked"
             override val lastUpdatedTimeFormat = "Updated %s"
             override val staleRefreshBannerPrefix = "Refresh failed."

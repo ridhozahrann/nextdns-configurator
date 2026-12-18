@@ -13,12 +13,15 @@ import id.ridhozahrann.nextdns.data.model.PrivacyConfig
 import id.ridhozahrann.nextdns.data.model.ProfileHealthReport
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.data.model.SettingsConfig
-import id.ridhozahrann.nextdns.ui.screens.OverallProtectionStatus
+import id.ridhozahrann.nextdns.ui.screens.HomePrimaryAction
+import id.ridhozahrann.nextdns.ui.screens.ProfileHealthStatus
 import id.ridhozahrann.nextdns.ui.screens.detectProfileTier
-import id.ridhozahrann.nextdns.ui.screens.resolveOverallProtectionStatus
+import id.ridhozahrann.nextdns.ui.screens.resolveHomePrimaryAction
+import id.ridhozahrann.nextdns.ui.screens.resolveProfileHealthStatus
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -139,11 +142,15 @@ class HomeProtectionStatusTest {
     }
 
     @Test
-    fun `resolveOverallProtectionStatus enforces device and critical health rules`() {
+    fun `profile health reports critical settings separately from loading and refresh failure`() {
         val healthyReport = ProfileHealthReport(score = 100, items = emptyList())
         assertEquals(
-            OverallProtectionStatus.PROTECTED,
-            resolveOverallProtectionStatus(DeviceDnsVerificationState.VerifiedActiveProfile, healthyReport),
+            ProfileHealthStatus.LOADING,
+            resolveProfileHealthStatus(hasLoaded = false, hasError = false, report = healthyReport),
+        )
+        assertEquals(
+            ProfileHealthStatus.UNAVAILABLE,
+            resolveProfileHealthStatus(hasLoaded = true, hasError = true, report = healthyReport),
         )
 
         val criticalReport = ProfileHealthReport(
@@ -160,8 +167,8 @@ class HomeProtectionStatusTest {
             ),
         )
         assertEquals(
-            OverallProtectionStatus.NEEDS_ATTENTION,
-            resolveOverallProtectionStatus(DeviceDnsVerificationState.VerifiedActiveProfile, criticalReport),
+            ProfileHealthStatus.NEEDS_ATTENTION,
+            resolveProfileHealthStatus(hasLoaded = true, hasError = false, report = criticalReport),
         )
 
         val nonCriticalReport = ProfileHealthReport(
@@ -178,29 +185,42 @@ class HomeProtectionStatusTest {
             ),
         )
         assertEquals(
-            OverallProtectionStatus.PROTECTED,
-            resolveOverallProtectionStatus(DeviceDnsVerificationState.VerifiedActiveProfile, nonCriticalReport),
+            ProfileHealthStatus.NO_CRITICAL_ISSUES,
+            resolveProfileHealthStatus(hasLoaded = true, hasError = false, report = nonCriticalReport),
         )
+    }
 
+    @Test
+    fun `home prioritizes known device problems and otherwise offers a relevant action`() {
+        val deviceIssues = listOf(
+            DeviceDnsVerificationState.PrivateDnsOff,
+            DeviceDnsVerificationState.NotUsingNextDns,
+            DeviceDnsVerificationState.ReversedHostname,
+            DeviceDnsVerificationState.DifferentProfile(),
+        )
+        for (device in deviceIssues) {
+            assertEquals(
+                HomePrimaryAction.SET_UP_PRIVATE_DNS,
+                resolveHomePrimaryAction(device, ProfileHealthStatus.NEEDS_ATTENTION),
+            )
+        }
         assertEquals(
-            OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE,
-            resolveOverallProtectionStatus(DeviceDnsVerificationState.PrivateDnsOff, healthyReport),
+            HomePrimaryAction.REVIEW_PROFILE,
+            resolveHomePrimaryAction(DeviceDnsVerificationState.VerifiedActiveProfile, ProfileHealthStatus.NEEDS_ATTENTION),
         )
         assertEquals(
-            OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE,
-            resolveOverallProtectionStatus(DeviceDnsVerificationState.DifferentProfile(), healthyReport),
+            HomePrimaryAction.RETRY_PROFILE,
+            resolveHomePrimaryAction(DeviceDnsVerificationState.VerifiedActiveProfile, ProfileHealthStatus.UNAVAILABLE),
         )
         assertEquals(
-            OverallProtectionStatus.UNVERIFIED,
-            resolveOverallProtectionStatus(DeviceDnsVerificationState.Unverified, healthyReport),
+            HomePrimaryAction.CHECK_CONNECTION,
+            resolveHomePrimaryAction(DeviceDnsVerificationState.CheckFailed, ProfileHealthStatus.NO_CRITICAL_ISSUES),
         )
-        assertEquals(
-            OverallProtectionStatus.UNVERIFIED,
-            resolveOverallProtectionStatus(DeviceDnsVerificationState.CheckFailed, healthyReport),
+        assertNull(
+            resolveHomePrimaryAction(DeviceDnsVerificationState.Checking, ProfileHealthStatus.LOADING),
         )
-        assertEquals(
-            OverallProtectionStatus.CHECKING,
-            resolveOverallProtectionStatus(DeviceDnsVerificationState.Checking, healthyReport),
+        assertNull(
+            resolveHomePrimaryAction(DeviceDnsVerificationState.VerifiedActiveProfile, ProfileHealthStatus.NO_CRITICAL_ISSUES),
         )
     }
 }

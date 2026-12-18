@@ -1,15 +1,7 @@
-﻿package id.ridhozahrann.nextdns.ui.screens
+package id.ridhozahrann.nextdns.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,15 +9,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,27 +24,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,38 +42,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
 import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.formatCompactCount
-import id.ridhozahrann.nextdns.core.util.openNetworkSettings
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
-import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.HealthFixAction
 import id.ridhozahrann.nextdns.data.model.HomeQueryRange
-import id.ridhozahrann.nextdns.data.model.ProfileHealthReport
 import id.ridhozahrann.nextdns.data.model.resolveDeviceDnsVerificationState
-import id.ridhozahrann.nextdns.ui.components.GroupDivider
+import id.ridhozahrann.nextdns.ui.components.HealthCheckSection
 import id.ridhozahrann.nextdns.ui.components.HealthCheckSheet
 import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
@@ -150,7 +117,7 @@ fun HomeScreen(
     var defaultCleanGuideExtrasInDialog by remember { mutableStateOf(false) }
     var showTroubleshooterSheet by remember { mutableStateOf(false) }
     var showGuideDetailsSheet by remember { mutableStateOf(false) }
-    var showHealthSheet by remember { mutableStateOf(false) }
+    var healthCheckSection by remember(state.activeProfile?.id) { mutableStateOf<HealthCheckSection?>(null) }
     var showRollbackSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(openTroubleshooterToken) {
@@ -258,79 +225,73 @@ fun HomeScreen(
         error = state.dnsConnectionError,
         allProfiles = state.profiles,
     )
-    val overallStatus = resolveOverallProtectionStatus(deviceState, healthReport)
+    val criticalIssues = criticalHealthItems(healthReport)
+    val profileHealth = resolveProfileHealthStatus(
+        hasLoaded = state.hasLoadedProfileData,
+        hasError = state.configError != null,
+        report = healthReport,
+    )
 
     PullToRefreshBox(
         isRefreshing = state.isLoadingConfig && state.hasLoadedProfileData,
         onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize(),
     ) {
-        when {
-            state.configError != null && !state.hasLoadedProfileData -> {
-                HomeErrorState(
-                    message = state.configError,
-                    reloadLabel = strings.reload,
-                    onRetry = onRefresh,
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalLazyScrollbar(listState, draggable = true),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            item(key = "home_status") {
+                HomeStatusSection(
+                    device = deviceState,
+                    profile = profileHealth,
+                    profileIssue = criticalIssues.firstOrNull()?.localizedTitle(isEnglish),
+                    profileError = state.configError,
+                    onOpenDeviceDetails = { healthCheckSection = HealthCheckSection.DEVICE },
+                    onOpenProfileDetails = { healthCheckSection = HealthCheckSection.PROFILE },
+                    onCheckConnection = onCheckDnsConnection,
+                    onRetryProfile = onRefresh,
                 )
             }
 
-            state.isLoadingConfig && !state.hasLoadedProfileData -> {
-                SkeletonList(count = 3)
-            }
-
-            else -> {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalLazyScrollbar(listState, draggable = true),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    item {
-                        QuietStatusSection(
-                            state = state,
-                            detected = detected,
-                            deviceState = deviceState,
-                            overallStatus = overallStatus,
-                            healthReport = healthReport,
-                            strings = strings,
-                            onSelectHomeQueryRange = onSelectHomeQueryRange,
-                            onOpenLogs = onOpenLogs,
-                            onOpenHealthCheck = {
-                                onCheckDnsConnection()
-                                showHealthSheet = true
-                            },
-                        )
-                    }
-
-                    item {
-                        ProtectionModeRow(
-                            detected = detected,
-                            repo = state.selectedGuideRepo,
-                            isEnglish = isEnglish,
-                            strings = strings,
-                            onClick = {
-                                previewTier = detected.tier
-                                showProtectionSheet = true
-                            },
-                        )
-                    }
-
-                    item {
-                        TroubleshooterEntryCard(
-                            strings = strings,
-                            onClick = {
-                                onOpenTroubleshooter()
-                                showTroubleshooterSheet = true
-                            },
-                        )
-                    }
-
-                    item {
-                        Spacer(modifier = Modifier.height(20.dp))
-                    }
+            if (state.hasLoadedProfileData) {
+                item(key = "home_queries") {
+                    HomeQuerySummary(
+                        state = state,
+                        strings = strings,
+                        onSelectHomeQueryRange = onSelectHomeQueryRange,
+                        onOpenLogs = onOpenLogs,
+                    )
                 }
+
+                item(key = "home_protection_mode") {
+                    ProtectionModeRow(
+                        detected = detected,
+                        repo = state.selectedGuideRepo,
+                        isEnglish = isEnglish,
+                        strings = strings,
+                        onClick = {
+                            previewTier = detected.tier
+                            showProtectionSheet = true
+                        },
+                    )
+                }
+
+                item(key = "home_troubleshooter") {
+                    TroubleshooterEntryCard(
+                        strings = strings,
+                        onClick = {
+                            onOpenTroubleshooter()
+                            showTroubleshooterSheet = true
+                        },
+                    )
+                }
+            } else if (state.isLoadingConfig) {
+                item(key = "home_loading") { SkeletonList(count = 2) }
             }
         }
     }
@@ -445,7 +406,7 @@ fun HomeScreen(
         )
     }
 
-    if (showHealthSheet) {
+    healthCheckSection?.let { section ->
         val detectedShortLabel = detected.tier.localizedShortLabel(isEnglish, state.selectedGuideRepo)
         val detectedLabel = if (detected.isCustom) {
             String.format(Locale.ROOT, strings.customModeFormat, detectedShortLabel)
@@ -453,16 +414,17 @@ fun HomeScreen(
             detectedShortLabel
         }
         HealthCheckSheet(
+            section = section,
             state = state,
-            report = healthReport,
+            report = healthReport.copy(items = healthReport.items.sortedBy { it !in criticalIssues }),
             onRetestConnection = onCheckDnsConnection,
             onApplyFix = onApplyHealthFix,
             onCopyHostname = onCopyDomain,
             onResetToSetAndForget = {
-                showHealthSheet = false
+                healthCheckSection = null
                 onResetToSetAndForget()
             },
-            onDismiss = { showHealthSheet = false },
+            onDismiss = { healthCheckSection = null },
             activeGuideLabel = "${state.selectedGuideRepo.displayName} · $detectedLabel",
         )
     }
@@ -481,74 +443,14 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeErrorState(
-    message: String,
-    reloadLabel: String,
-    onRetry: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        TonalGroup {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.ErrorOutline,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(32.dp),
-                )
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Button(onClick = onRetry) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(reloadLabel)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuietStatusSection(
+private fun HomeQuerySummary(
     state: AppUiState,
-    detected: DetectedProfileTier,
-    deviceState: DeviceDnsVerificationState,
-    overallStatus: OverallProtectionStatus,
-    healthReport: ProfileHealthReport,
     strings: AppStrings,
     onSelectHomeQueryRange: (HomeQueryRange) -> Unit,
     onOpenLogs: (blockedOnly: Boolean) -> Unit,
-    onOpenHealthCheck: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
     val semantic = NextDnsThemeTokens.semantic
-    val context = LocalContext.current
-    val statusColor = when (overallStatus) {
-        OverallProtectionStatus.PROTECTED -> semantic.success
-        OverallProtectionStatus.NEEDS_ATTENTION,
-        OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE, -> semantic.warning
-        OverallProtectionStatus.CHECKING -> MaterialTheme.colorScheme.primary
-        OverallProtectionStatus.UNVERIFIED -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
     var rangeMenuExpanded by remember { mutableStateOf(false) }
     val rangeArrowRotation by animateFloatAsState(
         targetValue = if (rangeMenuExpanded) 180f else 0f,
@@ -561,46 +463,6 @@ private fun QuietStatusSection(
         label = "homeStatsAlpha",
     )
 
-    val deviceStatusText = when (deviceState) {
-        DeviceDnsVerificationState.Checking -> strings.deviceStatusChecking
-        DeviceDnsVerificationState.VerifiedActiveProfile -> strings.deviceStatusVerified
-        DeviceDnsVerificationState.ReversedHostname -> strings.deviceStatusReversedHostname
-        is DeviceDnsVerificationState.DifferentProfile -> {
-            val label = deviceState.detectedProfileLabel
-            if (!label.isNullOrBlank()) {
-                "${strings.deviceStatusDifferentProfile} ($label)"
-            } else {
-                strings.deviceStatusDifferentProfile
-            }
-        }
-        DeviceDnsVerificationState.PrivateDnsOff -> strings.deviceStatusPrivateDnsOff
-        DeviceDnsVerificationState.NotUsingNextDns -> strings.deviceStatusNotUsingNextDns
-        DeviceDnsVerificationState.CheckFailed -> strings.deviceStatusCheckFailed
-        DeviceDnsVerificationState.Unverified -> strings.deviceStatusUnverified
-    }
-
-    val heroTitle = when (overallStatus) {
-        OverallProtectionStatus.PROTECTED -> strings.overallStatusProtected
-        OverallProtectionStatus.NEEDS_ATTENTION -> strings.overallStatusNeedsAttention
-        OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE -> strings.overallStatusNotActiveOnDevice
-        OverallProtectionStatus.CHECKING -> strings.overallStatusChecking
-        OverallProtectionStatus.UNVERIFIED -> strings.overallStatusUnverified
-    }
-
-    val tierShortLabel = detected.tier.localizedShortLabel(isEnglish, state.selectedGuideRepo)
-    val heroSubtitle = when (overallStatus) {
-        OverallProtectionStatus.PROTECTED -> if (detected.isCustom) {
-            String.format(Locale.ROOT, strings.customModeFormat, tierShortLabel)
-        } else {
-            String.format(Locale.ROOT, strings.modeDetectedFormat, tierShortLabel)
-        }
-        OverallProtectionStatus.NEEDS_ATTENTION ->
-            criticalHealthItems(healthReport).firstOrNull()?.localizedTitle(isEnglish) ?: deviceStatusText
-        OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE,
-        OverallProtectionStatus.CHECKING,
-        OverallProtectionStatus.UNVERIFIED, -> deviceStatusText
-    }
-
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier
@@ -610,7 +472,7 @@ private fun QuietStatusSection(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = strings.profileStatusHeader,
+                text = strings.querySummaryTitle,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
@@ -700,181 +562,68 @@ private fun QuietStatusSection(
             }
         }
 
-        TonalGroup(
-            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.24f)),
-        ) {
-        // 1. Unified protection status header (tappable -> HealthCheckSheet)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics(mergeDescendants = true) {
-                    stateDescription = "$heroTitle. $heroSubtitle"
-                }
-                .clickable(onClick = onOpenHealthCheck)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = statusColor.copy(alpha = 0.14f),
-                modifier = Modifier.size(40.dp),
+        TonalGroup {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(statsAlpha)
+                    .clickable { onOpenLogs(state.analytics.blockedQueries > 0) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    when (overallStatus) {
-                        OverallProtectionStatus.CHECKING -> {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = statusColor,
-                            )
-                        }
-                        OverallProtectionStatus.PROTECTED -> {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = heroTitle,
-                                tint = statusColor,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        OverallProtectionStatus.NEEDS_ATTENTION,
-                        OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE, -> {
-                            Icon(
-                                imageVector = Icons.Rounded.WarningAmber,
-                                contentDescription = heroTitle,
-                                tint = statusColor,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        OverallProtectionStatus.UNVERIFIED -> {
-                            Icon(
-                                imageVector = Icons.Rounded.Info,
-                                contentDescription = heroTitle,
-                                tint = statusColor,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HeroStatColumn(
+                        label = strings.queriesLabel,
+                        value = formatCompactCount(state.analytics.totalQueries, isEnglish),
+                        modifier = Modifier.weight(1f),
+                    )
+                    HeroStatColumn(
+                        label = strings.blockedLabel,
+                        value = formatCompactCount(state.analytics.blockedQueries, isEnglish),
+                        valueColor = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HeroStatColumn(
+                        label = strings.blockRateLabel,
+                        value = "${state.analytics.blockedPercent}%",
+                        valueColor = if (state.analytics.blockedPercent > 0) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = strings.navLogs,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+
+                if (state.analytics.totalQueries > 0L) {
+                    val blockedFrac = (state.analytics.blockedQueries.toFloat() / state.analytics.totalQueries.toFloat())
+                        .coerceIn(0.02f, 1f)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(semantic.success.copy(alpha = 0.35f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(blockedFrac)
+                                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.85f)),
+                        )
                     }
                 }
             }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = heroTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = heroSubtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val heroActionLabel = when (overallStatus) {
-                OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE,
-                OverallProtectionStatus.NEEDS_ATTENTION, -> strings.fixAction
-                OverallProtectionStatus.UNVERIFIED -> strings.troubleshooterOpenAction
-                OverallProtectionStatus.PROTECTED,
-                OverallProtectionStatus.CHECKING, -> null
-            }
-            if (heroActionLabel != null) {
-                Surface(
-                    modifier = if (overallStatus == OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE) {
-                        Modifier.clickable { openNetworkSettings(context) }
-                    } else {
-                        Modifier
-                    },
-                    shape = RoundedCornerShape(999.dp),
-                    color = statusColor.copy(alpha = 0.14f),
-                ) {
-                    Text(
-                        text = heroActionLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = statusColor,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = strings.healthCheckSheetTitle,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-
-        GroupDivider()
-
-        // 3. Full-width clickable DNS query stats strip + visual blocked ratio bar
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .alpha(statsAlpha)
-                .clickable { onOpenLogs(state.analytics.blockedQueries > 0) }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HeroStatColumn(
-                    label = strings.queriesLabel,
-                    value = formatCompactCount(state.analytics.totalQueries, isEnglish),
-                    modifier = Modifier.weight(1f),
-                )
-                HeroStatColumn(
-                    label = strings.blockedLabel,
-                    value = formatCompactCount(state.analytics.blockedQueries, isEnglish),
-                    valueColor = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.weight(1f),
-                )
-                HeroStatColumn(
-                    label = strings.blockRateLabel,
-                    value = "${state.analytics.blockedPercent}%",
-                    valueColor = if (state.analytics.blockedPercent > 0) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = strings.navLogs,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-
-            if (state.analytics.totalQueries > 0L) {
-                val blockedFrac = (state.analytics.blockedQueries.toFloat() / state.analytics.totalQueries.toFloat())
-                    .coerceIn(0.02f, 1f)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(semantic.success.copy(alpha = 0.35f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(blockedFrac)
-                            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.85f)),
-                    )
-                }
-            }
-        }
-
         }
     }
 }

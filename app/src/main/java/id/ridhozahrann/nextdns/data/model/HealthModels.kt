@@ -150,11 +150,12 @@ fun resolveDeviceDnsVerificationState(
         )
 
     return when {
-        isTesting && dnsTest == null -> DeviceDnsVerificationState.Checking
         androidReversed -> DeviceDnsVerificationState.ReversedHostname
         androidMismatch -> DeviceDnsVerificationState.DifferentProfile(
             detectedProfileLabel = androidDns?.extractedProfileId,
         )
+        androidDns?.isOff == true -> DeviceDnsVerificationState.PrivateDnsOff
+        isTesting && dnsTest == null -> DeviceDnsVerificationState.Checking
         dnsTest != null && connMatchesActive -> DeviceDnsVerificationState.VerifiedActiveProfile
         dnsTest != null && dnsTest.isUsingNextDns -> {
             val otherMatched = allProfiles.firstOrNull {
@@ -166,7 +167,6 @@ fun resolveDeviceDnsVerificationState(
             }
             DeviceDnsVerificationState.DifferentProfile(detectedProfileLabel = label)
         }
-        androidDns?.isOff == true -> DeviceDnsVerificationState.PrivateDnsOff
         dnsTest != null && !dnsTest.isUsingNextDns -> DeviceDnsVerificationState.NotUsingNextDns
         !error.isNullOrBlank() && dnsTest == null -> DeviceDnsVerificationState.CheckFailed
         else -> DeviceDnsVerificationState.Unverified

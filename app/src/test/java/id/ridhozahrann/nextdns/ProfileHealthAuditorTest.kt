@@ -570,7 +570,7 @@ class ProfileHealthAuditorTest {
             DeviceDnsVerificationState.PrivateDnsOff,
             resolveDeviceDnsVerificationState(
                 active,
-                null,
+                DnsConnectionTestResult(status = "ok", profileId = "fp001122334455"),
                 AndroidPrivateDnsStatus(isSupported = true, isPrivateDnsActive = false, serverHostname = null),
                 isTesting = false,
                 error = null,

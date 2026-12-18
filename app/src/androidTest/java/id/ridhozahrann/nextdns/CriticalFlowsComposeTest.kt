@@ -2,6 +2,7 @@ package id.ridhozahrann.nextdns
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -21,6 +22,7 @@ import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotSummary
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
+import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
@@ -40,8 +42,10 @@ import id.ridhozahrann.nextdns.ui.components.WhyBlockedSheet
 import id.ridhozahrann.nextdns.ui.screens.AppLockScreen
 import id.ridhozahrann.nextdns.ui.screens.AuthScreen
 import id.ridhozahrann.nextdns.ui.screens.HomeScreen
+import id.ridhozahrann.nextdns.ui.screens.HomeStatusSection
 import id.ridhozahrann.nextdns.ui.screens.ListsScreen
 import id.ridhozahrann.nextdns.ui.screens.LogsScreen
+import id.ridhozahrann.nextdns.ui.screens.ProfileHealthStatus
 import id.ridhozahrann.nextdns.ui.screens.SettingsScreen
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsTheme
@@ -134,6 +138,40 @@ class CriticalFlowsComposeTest {
         composeRule.onNode(confirmButtonMatcher).assertIsDisplayed().performClick()
 
         assertTrue(applyConfirmed)
+    }
+
+    @Test
+    fun homeStatus_showsDeviceAndProfileSeparately_andChangesThePrimaryAction() {
+        val device = mutableStateOf<DeviceDnsVerificationState>(DeviceDnsVerificationState.PrivateDnsOff)
+        var deviceDetailsOpened = false
+        var profileDetailsOpened = false
+        composeRule.setContent {
+            TestScreenHost {
+                HomeStatusSection(
+                    device = device.value,
+                    profile = ProfileHealthStatus.NEEDS_ATTENTION,
+                    profileIssue = "No blocklists enabled",
+                    profileError = null,
+                    onOpenDeviceDetails = { deviceDetailsOpened = true },
+                    onOpenProfileDetails = { profileDetailsOpened = true },
+                    onCheckConnection = {},
+                    onRetryProfile = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(AppStrings.En.devicePrivateDnsTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.profileHealthTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.deviceStatusPrivateDnsOff).assertIsDisplayed()
+        composeRule.onNodeWithText("No blocklists enabled").assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.reviewProfileIssuesAction).assertDoesNotExist()
+        composeRule.onNodeWithText(AppStrings.En.setUpPrivateDnsAction).performClick()
+        assertTrue(deviceDetailsOpened)
+
+        composeRule.runOnIdle { device.value = DeviceDnsVerificationState.VerifiedActiveProfile }
+        composeRule.onNodeWithText(AppStrings.En.setUpPrivateDnsAction).assertDoesNotExist()
+        composeRule.onNodeWithText(AppStrings.En.reviewProfileIssuesAction).performClick()
+        assertTrue(profileDetailsOpened)
     }
 
     @Test
