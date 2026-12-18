@@ -39,12 +39,18 @@ internal fun detectProfileTier(state: AppUiState): DetectedProfileTier {
     )
 }
 
-internal enum class OverallProtectionStatus {
-    PROTECTED,
+internal enum class ProfileHealthStatus {
+    LOADING,
+    UNAVAILABLE,
     NEEDS_ATTENTION,
-    NOT_ACTIVE_ON_DEVICE,
-    CHECKING,
-    UNVERIFIED,
+    NO_CRITICAL_ISSUES,
+}
+
+internal enum class HomePrimaryAction {
+    SET_UP_PRIVATE_DNS,
+    CHECK_CONNECTION,
+    RETRY_PROFILE,
+    REVIEW_PROFILE,
 }
 
 internal val CRITICAL_HEALTH_ITEM_IDS = setOf(
@@ -57,23 +63,33 @@ internal val CRITICAL_HEALTH_ITEM_IDS = setOf(
 internal fun criticalHealthItems(report: ProfileHealthReport): List<HealthCheckItem> =
     report.items.filter { it.severity == HealthSeverity.WARNING && it.id in CRITICAL_HEALTH_ITEM_IDS }
 
-internal fun resolveOverallProtectionStatus(
+internal fun resolveProfileHealthStatus(
+    hasLoaded: Boolean,
+    hasError: Boolean,
+    report: ProfileHealthReport,
+): ProfileHealthStatus = when {
+    hasError -> ProfileHealthStatus.UNAVAILABLE
+    !hasLoaded -> ProfileHealthStatus.LOADING
+    criticalHealthItems(report).isNotEmpty() -> ProfileHealthStatus.NEEDS_ATTENTION
+    else -> ProfileHealthStatus.NO_CRITICAL_ISSUES
+}
+
+internal fun DeviceDnsVerificationState.requiresSetup(): Boolean = when (this) {
+    DeviceDnsVerificationState.PrivateDnsOff,
+    DeviceDnsVerificationState.NotUsingNextDns,
+    DeviceDnsVerificationState.ReversedHostname,
+    is DeviceDnsVerificationState.DifferentProfile -> true
+    else -> false
+}
+
+internal fun resolveHomePrimaryAction(
     device: DeviceDnsVerificationState,
-    health: ProfileHealthReport,
-): OverallProtectionStatus = when {
-    device is DeviceDnsVerificationState.PrivateDnsOff ||
-        device is DeviceDnsVerificationState.NotUsingNextDns ||
-        device is DeviceDnsVerificationState.DifferentProfile ||
-        device is DeviceDnsVerificationState.ReversedHostname -> OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE
-
-    criticalHealthItems(health).isNotEmpty() -> OverallProtectionStatus.NEEDS_ATTENTION
-
-    device is DeviceDnsVerificationState.Checking -> OverallProtectionStatus.CHECKING
-
-    device is DeviceDnsVerificationState.Unverified ||
-        device is DeviceDnsVerificationState.CheckFailed -> OverallProtectionStatus.UNVERIFIED
-
-    device is DeviceDnsVerificationState.VerifiedActiveProfile -> OverallProtectionStatus.PROTECTED
-
-    else -> OverallProtectionStatus.UNVERIFIED
+    profile: ProfileHealthStatus,
+): HomePrimaryAction? = when {
+    device.requiresSetup() -> HomePrimaryAction.SET_UP_PRIVATE_DNS
+    profile == ProfileHealthStatus.UNAVAILABLE -> HomePrimaryAction.RETRY_PROFILE
+    profile == ProfileHealthStatus.NEEDS_ATTENTION -> HomePrimaryAction.REVIEW_PROFILE
+    device == DeviceDnsVerificationState.Unverified ||
+        device == DeviceDnsVerificationState.CheckFailed -> HomePrimaryAction.CHECK_CONNECTION
+    else -> null
 }

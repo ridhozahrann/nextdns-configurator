@@ -2154,15 +2154,21 @@ class MainViewModel(
         )
     }
 
-    fun refreshAndroidPrivateDns() {
-        val inspected = privateDnsInspector.inspect()
-        _uiState.update { it.copy(androidPrivateDns = inspected) }
-    }
-
     fun checkDnsConnectionIfStale(maxAgeMillis: Long = DNS_CHECK_STALE_MILLIS) {
-        refreshAndroidPrivateDns()
+        val inspected = privateDnsInspector.inspect()
+        val settingsChanged = _uiState.value.androidPrivateDns != inspected
+        if (settingsChanged) {
+            _uiState.update {
+                it.copy(
+                    androidPrivateDns = inspected,
+                    dnsConnectionTest = null,
+                    dnsConnectionCheckedAtMillis = null,
+                    dnsConnectionError = null,
+                )
+            }
+        }
         val current = _uiState.value
-        if (current.authStage != AuthStage.AUTHENTICATED || current.isTestingDnsConnection) return
+        if (current.authStage != AuthStage.AUTHENTICATED || (current.isTestingDnsConnection && !settingsChanged)) return
         val lastChecked = current.dnsConnectionCheckedAtMillis
         if (lastChecked == null || (clockMillis() - lastChecked) >= maxAgeMillis) {
             checkDnsConnection()

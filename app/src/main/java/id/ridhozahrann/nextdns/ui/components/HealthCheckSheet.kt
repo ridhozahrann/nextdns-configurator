@@ -19,7 +19,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,9 +57,15 @@ import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 import java.util.Locale
 
+internal enum class HealthCheckSection {
+    DEVICE,
+    PROFILE,
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HealthCheckSheet(
+internal fun HealthCheckSheet(
+    section: HealthCheckSection,
     state: AppUiState,
     report: ProfileHealthReport,
     onRetestConnection: () -> Unit,
@@ -89,21 +94,7 @@ fun HealthCheckSheet(
         buildPrivateDnsHostname(it, state.privateDnsDeviceName)
     } ?: "xxxxxx.dns.nextdns.io"
 
-    val deviceState = resolveDeviceDnsVerificationState(
-        activeProfile = state.activeProfile,
-        dnsTest = state.dnsConnectionTest,
-        androidDns = state.androidPrivateDns,
-        isTesting = state.isTestingDnsConnection,
-        error = state.dnsConnectionError,
-        allProfiles = state.profiles,
-    )
-    val isDeviceInactive = deviceState is DeviceDnsVerificationState.PrivateDnsOff ||
-        deviceState is DeviceDnsVerificationState.NotUsingNextDns ||
-        deviceState is DeviceDnsVerificationState.DifferentProfile ||
-        deviceState is DeviceDnsVerificationState.ReversedHostname
-
     val (scoreColor, scoreLabel) = when {
-        isDeviceInactive -> semantic.warning to strings.deviceNotActiveBadge
         report.warningCount == 0 && report.score >= 90 -> semantic.success to strings.healthScoreGoodLabel
         report.warningCount == 0 -> MaterialTheme.colorScheme.primary to strings.healthScoreFairLabel
         else -> semantic.warning to strings.healthScoreNeedsAttentionLabel
@@ -132,17 +123,15 @@ fun HealthCheckSheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = strings.healthCheckSheetTitle,
+                            text = when (section) {
+                                HealthCheckSection.DEVICE -> strings.devicePrivateDnsTitle
+                                HealthCheckSection.PROFILE -> strings.profileHealthTitle
+                            },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.semantics { heading() },
                         )
-                        Text(
-                            text = strings.healthCheckSheetSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Surface(
+                        if (section == HealthCheckSection.PROFILE) Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
@@ -156,8 +145,8 @@ fun HealthCheckSheet(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Surface(
+                    if (section == HealthCheckSection.PROFILE) Surface(
+                        modifier = Modifier.padding(start = 12.dp),
                         shape = RoundedCornerShape(16.dp),
                         color = scoreColor.copy(alpha = 0.14f),
                     ) {
@@ -182,8 +171,7 @@ fun HealthCheckSheet(
                 }
             }
 
-            // 1. Live DNS Connection Check (test.nextdns.io)
-            item {
+            if (section == HealthCheckSection.DEVICE) item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -217,17 +205,21 @@ fun HealthCheckSheet(
                 TonalGroup {
                     val conn = state.dnsConnectionTest
                     val androidDns = state.androidPrivateDns
+                    val deviceStatus = resolveDeviceDnsVerificationState(
+                        activeProfile = activeProfile,
+                        dnsTest = conn,
+                        androidDns = androidDns,
+                        isTesting = state.isTestingDnsConnection,
+                        error = state.dnsConnectionError,
+                        allProfiles = state.profiles,
+                    )
                     val androidMismatch = androidDns != null &&
                         androidDns.isDifferentNextDnsProfile(activeProfileId) &&
                         !activeProfileId.isNullOrBlank()
                     val androidReversed = androidDns != null &&
                         androidDns.isLikelyReversedFormat(activeProfileId)
-                    val connMatchesActive = conn != null && (
-                        conn.matchesProfile(activeProfile?.id, activeProfile?.fingerprint) ||
-                            (conn.isUsingNextDns && activeProfile?.fingerprint.isNullOrBlank() && androidDns?.matchesProfile(activeProfile?.id) == true)
-                        )
                     when {
-                        state.isTestingDnsConnection && conn == null -> {
+                        deviceStatus == DeviceDnsVerificationState.Checking -> {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -247,7 +239,7 @@ fun HealthCheckSheet(
                             }
                         }
 
-                        state.dnsConnectionError != null && conn == null -> {
+                        deviceStatus == DeviceDnsVerificationState.CheckFailed -> {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -260,7 +252,7 @@ fun HealthCheckSheet(
                                 ) {
                                     StatusDot(color = semantic.warning)
                                     Text(
-                                        text = state.dnsConnectionError,
+                                        text = state.dnsConnectionError ?: strings.deviceStatusCheckFailed,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -274,7 +266,7 @@ fun HealthCheckSheet(
                             }
                         }
 
-                        conn != null && connMatchesActive && !androidMismatch && !androidReversed -> {
+                        deviceStatus == DeviceDnsVerificationState.VerifiedActiveProfile -> {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -297,9 +289,9 @@ fun HealthCheckSheet(
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     val details = listOfNotNull(
-                                        conn.protocol,
-                                        conn.server,
-                                        conn.deviceName,
+                                        conn?.protocol,
+                                        conn?.server,
+                                        conn?.deviceName,
                                     ).joinToString(" · ")
                                     if (details.isNotBlank()) {
                                         Text(
@@ -336,6 +328,7 @@ fun HealthCheckSheet(
                                     )
                                     val extractedProfileId = androidDns?.extractedProfileId
                                     val headline = when {
+                                        deviceStatus == DeviceDnsVerificationState.PrivateDnsOff -> strings.deviceStatusPrivateDnsOff
                                         androidReversed && !activeProfileId.isNullOrBlank() -> {
                                             String.format(
                                                 Locale.ROOT,
@@ -421,8 +414,7 @@ fun HealthCheckSheet(
                         }
                     }
 
-                    val isFullyVerified = conn != null && connMatchesActive && !androidMismatch && !androidReversed
-                    if (androidDns != null && androidDns.isSupported && !isFullyVerified) {
+                    if (androidDns != null && androidDns.isSupported && deviceStatus != DeviceDnsVerificationState.VerifiedActiveProfile) {
                         GroupDivider()
                         Column(
                             modifier = Modifier
@@ -464,8 +456,7 @@ fun HealthCheckSheet(
                 }
             }
 
-            // 2. Profile Configuration Audit
-            item {
+            if (section == HealthCheckSection.PROFILE) item {
                 SectionHeader(title = strings.healthAuditHeader)
                 Spacer(modifier = Modifier.height(6.dp))
                 TonalGroup {
@@ -552,44 +543,14 @@ fun HealthCheckSheet(
                 }
             }
 
-            // 3. Reassurance & Safe Recovery Card
-            item {
-                TonalGroup(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+            if (section == HealthCheckSection.PROFILE && report.warningCount > 0) item {
+                FilledTonalButton(
+                    onClick = onResetToSetAndForget,
+                    enabled = canEdit && !state.isApplyingGuidePreset,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.VerifiedUser,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = strings.healthReassuranceNote,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
-                        if (report.warningCount > 0) {
-                            FilledTonalButton(
-                                onClick = onResetToSetAndForget,
-                                enabled = canEdit && !state.isApplyingGuidePreset,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                Text("${strings.resetToSetAndForgetTitle} (${state.selectedGuideRepo.displayName})")
-                            }
-                        }
-                    }
+                    Text("${strings.resetToSetAndForgetTitle} (${state.selectedGuideRepo.displayName})")
                 }
             }
         }

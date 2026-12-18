@@ -2213,6 +2213,41 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `returning after a Private DNS change invalidates a recent connection result`() = runTest {
+        var deviceDns = AndroidPrivateDnsStatus()
+        val inspector = object : PrivateDnsInspector {
+            override fun inspect() = deviceDns
+        }
+        val repo = FakeRepository().apply {
+            dnsConnectionResult = DnsConnectionTestResult(status = "unconfigured")
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+            privateDnsInspector = inspector,
+            clockMillis = { 1_700_000_000_000L },
+        )
+        advanceUntilIdle()
+        vm.checkDnsConnectionIfStale()
+        advanceUntilIdle()
+        assertEquals(1, repo.dnsConnectionTestCalls)
+
+        deviceDns = AndroidPrivateDnsStatus(isPrivateDnsActive = true, serverHostname = "prof1.dns.nextdns.io")
+        repo.dnsConnectionResult = DnsConnectionTestResult(status = "ok", profileId = "prof1")
+        vm.checkDnsConnectionIfStale()
+        assertNull(vm.uiState.value.dnsConnectionTest)
+        advanceUntilIdle()
+
+        assertEquals(2, repo.dnsConnectionTestCalls)
+        assertEquals(deviceDns, vm.uiState.value.androidPrivateDns)
+        assertTrue(vm.uiState.value.dnsConnectionTest?.matchesProfile("prof1") == true)
+        vm.dispose()
+    }
+
+    @Test
     fun `homeQueryRange defaults to 30d, persists selections, passes resolved API from, and survives profile switch and logout`() = runTest {
         val repo = FakeRepository().apply {
             profiles = listOf(
