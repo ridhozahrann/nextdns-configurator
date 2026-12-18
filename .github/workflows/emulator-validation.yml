@@ -28,7 +28,13 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest --stacktrace
+          script: >
+            bash -c 'status=0;
+            ./gradlew :app:connectedDebugAndroidTest --stacktrace || status=$?;
+            mkdir -p emulator-screenshots;
+            adb exec-out run-as id.ridhozahrann.nextdns.debug tar -C files -cf - emulator-checks
+            | tar -xf - -C emulator-screenshots || true;
+            exit "$status"'
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -36,3 +42,4 @@ jobs:
           path: |
             app/build/reports/androidTests/connected/
             app/build/outputs/androidTest-results/connected/
+            emulator-screenshots/
