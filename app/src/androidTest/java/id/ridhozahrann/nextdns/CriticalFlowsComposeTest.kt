@@ -244,6 +244,32 @@ class CriticalFlowsComposeTest {
     }
 
     @Test
+    fun logsScreen_failedLoadShowsRetryInsteadOfEmptyResults() {
+        var retryCount = 0
+        composeRule.setContent {
+            TestScreenHost {
+                LogsScreen(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile(id = "abc123", name = "Personal"),
+                        logsLoadError = AppStrings.En.logsLoadError,
+                    ),
+                    onSearchChange = {},
+                    onSelectStatus = {},
+                    onRefresh = { retryCount++ },
+                    onLoadMore = {},
+                    onQuickAddDomain = { _, _ -> },
+                    onCopyDomain = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(AppStrings.En.logsLoadError).assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.noMatchingLogs).assertDoesNotExist()
+        composeRule.onNodeWithText(AppStrings.En.retryAction).performClick()
+        assertEquals(1, retryCount)
+    }
+
+    @Test
     fun appLockScreen_triggersUnlockCallback() {
         var unlocked = false
         composeRule.setContent {

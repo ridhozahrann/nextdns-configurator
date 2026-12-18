@@ -180,7 +180,7 @@ fun LogsScreen(
         }
     }
 
-    LaunchedEffect(state.logStatusFilter, state.logDeviceFilterId, state.logReasonFilter) {
+    LaunchedEffect(state.logStatusFilter, state.logDeviceFilterId, state.logReasonFilter, state.logSearchQuery) {
         if (listState.firstVisibleItemIndex > 0) {
             listState.animateScrollToItem(0)
         }
@@ -499,10 +499,37 @@ fun LogsScreen(
                 }
             }
 
+            state.logsLoadError?.let { error ->
+                item(key = "logs_load_error") {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(error, style = MaterialTheme.typography.bodySmall)
+                                if (state.logs.isNotEmpty()) {
+                                    Text(strings.showingLastLoadedLogs, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            TextButton(onClick = onRefresh) { Text(strings.retryAction) }
+                        }
+                    }
+                }
+            }
+
             when {
                 state.isLoadingLogs && state.logs.isEmpty() -> {
                     item(key = "logs_skeleton") { SkeletonList(count = 4) }
                 }
+
+                displayedLogs.isEmpty() && state.logsLoadError != null -> Unit
 
                 displayedLogs.isEmpty() -> {
                     item(key = "logs_empty") {
