@@ -223,6 +223,7 @@ fun ListsScreen(
                     icon = { Icon(imageVector = Icons.Rounded.Add, contentDescription = null) },
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.semantics { contentDescription = addToListLabel },
                 )
             }
         },
