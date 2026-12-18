@@ -102,8 +102,9 @@ internal fun ApplyYokoffingDialog(
         parentalCatById[it]?.localizedName(isEnglish) ?: it.replace('-', ' ')
     } + diffToggles.filter { it.item.section == "parentalControl" && it.targetValue }
         .map { it.item.localizedTitle(isEnglish) }
-    val addsFilters = evaluation.missingBlocklists.isNotEmpty() ||
+    val changesAppFiltering = evaluation.missingBlocklists.isNotEmpty() ||
         (effectiveIncludeTlds && tldsToAdd.isNotEmpty()) ||
+        (effectiveCleanLists && extraAllowCount > 0) ||
         diffToggles.any { it.targetValue && (it.item.section == "security" || it.item.section == "privacy") }
     val plannedChangeCount = remember(
         evaluation,
@@ -255,7 +256,7 @@ internal fun ApplyYokoffingDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (parentalAdditions.isNotEmpty() || addsFilters) {
+                if (parentalAdditions.isNotEmpty() || changesAppFiltering) {
                     Surface(
                         color = semantic.warningContainer,
                         shape = RoundedCornerShape(10.dp),
@@ -276,7 +277,7 @@ internal fun ApplyYokoffingDialog(
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
-                            if (addsFilters) {
+                            if (changesAppFiltering) {
                                 Text(strings.presetFilterImpact, style = MaterialTheme.typography.bodySmall)
                             }
                         }

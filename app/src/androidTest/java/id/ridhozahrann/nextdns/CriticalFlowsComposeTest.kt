@@ -119,6 +119,7 @@ class CriticalFlowsComposeTest {
                         ),
                         privacy = PrivacyConfig(activeBlocklistIds = setOf("hagezi-multi-normal", "oisd")),
                         denylist = listOf(DomainRule(id = "custom.example", active = true)),
+                        allowlist = listOf(DomainRule(id = "social.example", active = true)),
                     ),
                     onRefresh = {},
                     onSelectTier = {},
@@ -161,6 +162,10 @@ class CriticalFlowsComposeTest {
         composeRule.onNodeWithText(AppStrings.En.presetAppAccessTitle).assertIsDisplayed()
         composeRule.onNodeWithText("social networks", substring = true, ignoreCase = true).assertIsDisplayed()
         composeRule.onNodeWithText(AppStrings.En.applyDialogCleanListsTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(AppStrings.En.presetFilterImpact).assertDoesNotExist()
+        composeRule.onNodeWithText(AppStrings.En.presetAdjustChanges).performScrollTo().performClick()
+        composeRule.onNodeWithText(AppStrings.En.applyDialogCleanListsTitle).performScrollTo().performClick()
+        composeRule.onNodeWithText(AppStrings.En.presetFilterImpact).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(AppStrings.En.cancel).performClick()
         assertFalse(applyConfirmed)
         composeRule.onNodeWithText(String.format(Locale.ROOT, AppStrings.En.presetReviewFormat, dailyLabel))
