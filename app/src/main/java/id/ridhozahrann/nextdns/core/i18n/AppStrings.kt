@@ -150,6 +150,8 @@ interface AppStrings {
     val topBlockedTitle: String
     val noMatchingLogs: String
     val noMatchingLogsHint: String
+    val logsLoadError: String
+    val showingLastLoadedLogs: String
     val loadMore: String
     val loadingMore: String
     val logStatusBlocked: String
@@ -791,6 +793,8 @@ interface AppStrings {
             override val topBlockedTitle = "Top blocked domains"
             override val noMatchingLogs = "No matching logs"
             override val noMatchingLogsHint = "Make sure query logging is enabled in Settings or adjust filters."
+            override val logsLoadError = "Could not load query logs."
+            override val showingLastLoadedLogs = "Showing the last loaded results."
             override val loadMore = "Load more"
             override val loadingMore = "Loading..."
             override val logStatusBlocked = "Blocked"

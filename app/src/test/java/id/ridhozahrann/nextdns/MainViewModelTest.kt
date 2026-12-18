@@ -32,6 +32,7 @@ import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.data.model.FeatureMetadata
 import id.ridhozahrann.nextdns.data.model.HomeQueryRange
 import id.ridhozahrann.nextdns.data.model.LiveLogRefreshInterval
+import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.data.model.LogsPage
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
@@ -50,6 +51,7 @@ import id.ridhozahrann.nextdns.ui.state.decodeLastChange
 import id.ridhozahrann.nextdns.ui.state.encodeLastChange
 import id.ridhozahrann.nextdns.ui.state.SyncStatus
 import id.ridhozahrann.nextdns.ui.state.UiEvent
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -58,6 +60,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -1359,6 +1362,119 @@ class MainViewModelTest {
         assertTrue(!vm.uiState.value.logsLoadMoreError.isNullOrBlank())
         assertEquals("cur_3", vm.uiState.value.nextCursor)
 
+        vm.dispose()
+    }
+
+    @Test
+    fun `live log refresh lets pagination finish and preserves contiguous history`() = runTest {
+        val newest = DnsLogEntry(timestamp = "2026-12-03T10:01:00Z", domain = "new.example", status = "blocked")
+        val first = DnsLogEntry(timestamp = "2026-12-03T10:00:00Z", domain = "first.example", status = "default")
+        val older = DnsLogEntry(timestamp = "2026-12-03T09:59:00Z", domain = "older.example", status = "default")
+        val olderPage = CompletableDeferred<LogsPage>()
+        var firstPageRequests = 0
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String,
+                profileId: String,
+                status: String?,
+                search: String?,
+                device: String?,
+                cursor: String?,
+                limit: Int,
+                locale: String?,
+            ): LogsPage {
+                return when {
+                    cursor == "older" -> olderPage.await()
+                    cursor != null -> error("Unexpected cursor: $cursor")
+                    ++firstPageRequests == 1 -> LogsPage(listOf(first), "older")
+                    else -> LogsPage(listOf(newest, first), "older")
+                }
+            }
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.loadMoreLogs()
+        runCurrent()
+        vm.reloadLogs(silent = true)
+        runCurrent()
+        assertEquals(1, firstPageRequests)
+        assertTrue(vm.uiState.value.isLoadingMoreLogs)
+
+        olderPage.complete(LogsPage(listOf(older), "oldest"))
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isLoadingMoreLogs)
+        assertEquals(listOf(first, older), vm.uiState.value.logs)
+
+        vm.reloadLogs(silent = true)
+        advanceUntilIdle()
+        assertEquals(2, firstPageRequests)
+        assertEquals(listOf(newest, first, older), vm.uiState.value.logs)
+        assertEquals("oldest", vm.uiState.value.nextCursor)
+        vm.dispose()
+    }
+
+    @Test
+    fun `failed filter request clears old results and retry reloads the selected filter`() = runTest {
+        val original = DnsLogEntry(timestamp = "2026-12-03T10:00:00Z", domain = "original.example", status = "default")
+        val blocked = DnsLogEntry(timestamp = "2026-12-03T09:59:00Z", domain = "blocked.example", status = "blocked")
+        val previousProfilePage = CompletableDeferred<LogsPage>()
+        var allLogsRequests = 0
+        var shouldFail = true
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String,
+                profileId: String,
+                status: String?,
+                search: String?,
+                device: String?,
+                cursor: String?,
+                limit: Int,
+                locale: String?,
+            ): LogsPage {
+                if (status != LogStatusFilter.BLOCKED.apiValue) {
+                    return if (++allLogsRequests == 1) LogsPage(listOf(original), "unfiltered") else previousProfilePage.await()
+                }
+                if (shouldFail) throw NextDnsException.fromResponse(503, null)
+                return LogsPage(listOf(blocked), "filtered")
+            }
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertEquals(listOf(original), vm.uiState.value.logs)
+
+        vm.refreshProfileData()
+        runCurrent()
+        vm.setLogStatusFilter(LogStatusFilter.BLOCKED)
+        assertTrue(vm.uiState.value.logs.isEmpty())
+        assertNull(vm.uiState.value.nextCursor)
+        runCurrent()
+        previousProfilePage.complete(LogsPage(listOf(original), "unfiltered"))
+        advanceUntilIdle()
+        assertEquals(LogStatusFilter.BLOCKED, vm.uiState.value.logStatusFilter)
+        assertTrue(vm.uiState.value.logs.isEmpty())
+        assertNull(vm.uiState.value.nextCursor)
+        assertFalse(vm.uiState.value.isLoadingLogs)
+        assertFalse(vm.uiState.value.logsLoadError.isNullOrBlank())
+
+        shouldFail = false
+        vm.reloadLogs()
+        advanceUntilIdle()
+        assertEquals(listOf(blocked), vm.uiState.value.logs)
+        assertEquals("filtered", vm.uiState.value.nextCursor)
+        assertNull(vm.uiState.value.logsLoadError)
         vm.dispose()
     }
 

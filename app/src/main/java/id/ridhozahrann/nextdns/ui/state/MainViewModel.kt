@@ -149,6 +149,7 @@ data class AppUiState(
     val nextCursor: String? = null,
     val isLoadingLogs: Boolean = false,
     val isLoadingMoreLogs: Boolean = false,
+    val logsLoadError: String? = null,
     val logsLoadMoreError: String? = null,
     val logsCapReached: Boolean = false,
     val logStatusFilter: LogStatusFilter = LogStatusFilter.ALL,
@@ -836,6 +837,7 @@ class MainViewModel(
                     rewrites = emptyList(),
                     logs = emptyList(),
                     nextCursor = null,
+                    logsLoadError = null,
                     logsLoadMoreError = null,
                     logsCapReached = false,
                     logDeviceFilterId = null,
@@ -900,6 +902,7 @@ class MainViewModel(
                 rewrites = emptyList(),
                 logs = emptyList(),
                 nextCursor = null,
+                logsLoadError = null,
                 logsLoadMoreError = null,
                 logsCapReached = false,
                 logDeviceFilterId = null,
@@ -972,6 +975,7 @@ class MainViewModel(
                 rewrites = emptyList(),
                 logs = emptyList(),
                 nextCursor = null,
+                logsLoadError = null,
                 logsLoadMoreError = null,
                 logsCapReached = false,
                 logDeviceFilterId = null,
@@ -1476,24 +1480,28 @@ class MainViewModel(
 
     override fun loadAllForActiveProfile() {
         val apiKey = currentApiKey ?: return
-        val profileId = _uiState.value.activeProfile?.id ?: return
+        val query = _uiState.value
+        val profileId = query.activeProfile?.id ?: return
         val sessionId = profileSessionId
         val locale = apiLocale()
-        val homeRange = _uiState.value.homeQueryRange
+        val homeRange = query.homeQueryRange
         val homeAnalyticsFrom = homeRange.resolveApiFrom(Instant.ofEpochMilli(clockMillis()))
         profileLoadJob?.cancel()
         logsController.cancelHomeAnalyticsJob()
+        val logsQueryVersion = logsController.beginProfileLogsLoad()
+        _uiState.update {
+            it.copy(
+                isLoadingConfig = true,
+                isLoadingLists = true,
+                isLoadingLogs = true,
+                isLoadingMoreLogs = false,
+                logsLoadError = null,
+                isLoadingHomeAnalytics = false,
+                configError = null,
+                partialLoadWarning = null,
+            )
+        }
         profileLoadJob = scope.launch {
-            _uiState.update {
-                it.copy(
-                    isLoadingConfig = true,
-                    isLoadingLists = true,
-                    isLoadingLogs = true,
-                    isLoadingHomeAnalytics = false,
-                    configError = null,
-                    partialLoadWarning = null,
-                )
-            }
             try {
                 coroutineScope {
                     val logsDeferred = async {
@@ -1501,9 +1509,9 @@ class MainViewModel(
                             repository.getLogs(
                                 apiKey = apiKey,
                                 profileId = profileId,
-                                status = _uiState.value.logStatusFilter.apiValue,
-                                search = _uiState.value.logSearchQuery,
-                                device = _uiState.value.logDeviceFilterId,
+                                status = query.logStatusFilter.apiValue,
+                                search = query.logSearchQuery,
+                                device = query.logDeviceFilterId,
                                 locale = locale,
                             )
                         }
@@ -1514,7 +1522,7 @@ class MainViewModel(
                                 apiKey = apiKey,
                                 profileId = profileId,
                                 from = homeAnalyticsFrom,
-                                device = _uiState.value.logDeviceFilterId,
+                                device = query.logDeviceFilterId,
                                 locale = locale,
                             )
                         }
@@ -1571,7 +1579,9 @@ class MainViewModel(
 
                     if (!isCurrentSession(profileId, sessionId)) return@coroutineScope
 
-                    val partialFailed = logsPage.isFailure || analytics.isFailure
+                    val logsQueryIsCurrent = logsController.currentQueryVersion() == logsQueryVersion
+                    val currentPage = if (logsQueryIsCurrent) logsPage.getOrNull() else null
+                    val partialFailed = logsQueryIsCurrent && (logsPage.isFailure || analytics.isFailure)
                     val loadedAt = clockMillis()
 
                     _uiState.update {
@@ -1589,7 +1599,12 @@ class MainViewModel(
                             },
                             isLoadingConfig = false,
                             isLoadingLists = false,
-                            isLoadingLogs = false,
+                            isLoadingLogs = if (logsQueryIsCurrent) false else it.isLoadingLogs,
+                            logsLoadError = when {
+                                !logsQueryIsCurrent -> it.logsLoadError
+                                logsPage.isFailure -> s().logsLoadError
+                                else -> null
+                            },
                             isLoadingHomeAnalytics = if (it.homeQueryRange == homeRange) false else it.isLoadingHomeAnalytics,
                             security = sec,
                             privacy = priv,
@@ -1598,13 +1613,15 @@ class MainViewModel(
                             denylist = denyRules ?: it.denylist,
                             allowlist = allowRules ?: it.allowlist,
                             rewrites = rewriteRules ?: it.rewrites,
-                            logs = logsPage.getOrNull()?.entries ?: it.logs,
-                            nextCursor = if (logsPage.isSuccess) {
-                                logsPage.getOrNull()?.nextCursor
+                            logs = currentPage?.entries ?: it.logs,
+                            nextCursor = if (currentPage != null) currentPage.nextCursor else it.nextCursor,
+                            logsLoadMoreError = if (currentPage != null) null else it.logsLoadMoreError,
+                            logsCapReached = if (currentPage != null) false else it.logsCapReached,
+                            analytics = if (logsQueryIsCurrent && it.homeQueryRange == homeRange) {
+                                analytics.getOrDefault(it.analytics)
                             } else {
-                                it.nextCursor
+                                it.analytics
                             },
-                            analytics = if (it.homeQueryRange == homeRange) analytics.getOrDefault(it.analytics) else it.analytics,
                         )
                     }
                 }
@@ -1616,7 +1633,7 @@ class MainViewModel(
                     it.copy(
                         isLoadingConfig = false,
                         isLoadingLists = false,
-                        isLoadingLogs = false,
+                        isLoadingLogs = if (logsController.currentQueryVersion() == logsQueryVersion) false else it.isLoadingLogs,
                         configError = e.localizedMessage(isEn()),
                     )
                 }
@@ -1626,7 +1643,7 @@ class MainViewModel(
                     it.copy(
                         isLoadingConfig = false,
                         isLoadingLists = false,
-                        isLoadingLogs = false,
+                        isLoadingLogs = if (logsController.currentQueryVersion() == logsQueryVersion) false else it.isLoadingLogs,
                         configError = if (isEn()) {
                             "Could not load profile configuration. Pull down to retry."
                         } else {

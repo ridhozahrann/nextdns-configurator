@@ -26,11 +26,20 @@ internal class LogsAnalyticsController(
     private var loadMoreLogsJob: Job? = null
     private var detailedAnalyticsJob: Job? = null
     private var reasonDomainsJob: Job? = null
+    private var hasLoadedMoreLogs = false
 
     fun currentQueryVersion(): Long = logsQueryVersion
 
     fun bumpQueryVersion() {
         logsQueryVersion++
+    }
+
+    fun beginProfileLogsLoad(): Long {
+        host.debouncer.cancel("logs:search")
+        logsLoadJob?.cancel()
+        loadMoreLogsJob?.cancel()
+        hasLoadedMoreLogs = false
+        return ++logsQueryVersion
     }
 
     fun cancelHomeAnalyticsJob() {
@@ -43,11 +52,16 @@ internal class LogsAnalyticsController(
         loadMoreLogsJob?.cancel()
         detailedAnalyticsJob?.cancel()
         reasonDomainsJob?.cancel()
+        hasLoadedMoreLogs = false
     }
 
     fun setLogStatusFilter(filter: LogStatusFilter) {
+        if (host.uiStateFlow.value.logStatusFilter == filter) {
+            reloadLogs()
+            return
+        }
         val clearReason = filter != LogStatusFilter.BLOCKED && filter != LogStatusFilter.ALL
-        host.uiStateFlow.update {
+        updateLogQuery {
             it.copy(
                 logStatusFilter = filter,
                 logReasonFilter = if (clearReason) null else it.logReasonFilter,
@@ -58,9 +72,8 @@ internal class LogsAnalyticsController(
     }
 
     fun updateLogSearchQuery(query: String) {
-        logsQueryVersion++
-        loadMoreLogsJob?.cancel()
-        host.uiStateFlow.update { it.copy(logSearchQuery = query, logsLoadMoreError = null) }
+        if (host.uiStateFlow.value.logSearchQuery == query) return
+        updateLogQuery { it.copy(logSearchQuery = query) }
         host.debouncer.run("logs:search") {
             reloadLogs()
         }
@@ -70,7 +83,7 @@ internal class LogsAnalyticsController(
         val normalizedId = deviceId?.trim()?.takeIf { it.isNotEmpty() }
         val normalizedLabel = deviceLabel?.trim()?.takeIf { it.isNotEmpty() } ?: normalizedId
         if (host.uiStateFlow.value.logDeviceFilterId == normalizedId) return
-        host.uiStateFlow.update {
+        updateLogQuery {
             it.copy(
                 logDeviceFilterId = normalizedId,
                 logDeviceFilterLabel = if (normalizedId != null) normalizedLabel else null,
@@ -90,7 +103,7 @@ internal class LogsAnalyticsController(
         } else {
             prevStatus
         }
-        host.uiStateFlow.update {
+        val updateReason: (AppUiState) -> AppUiState = {
             it.copy(
                 logReasonFilter = reason,
                 logStatusFilter = nextStatus,
@@ -99,7 +112,10 @@ internal class LogsAnalyticsController(
             )
         }
         if (nextStatus != prevStatus) {
+            updateLogQuery(updateReason)
             reloadLogs()
+        } else {
+            host.uiStateFlow.update(updateReason)
         }
         if (reason != null) {
             loadTopDomainsForReason(reason)
@@ -111,7 +127,7 @@ internal class LogsAnalyticsController(
     fun clearLogFilters() {
         reasonDomainsJob?.cancel()
         val hadDevice = host.uiStateFlow.value.logDeviceFilterId != null
-        host.uiStateFlow.update {
+        updateLogQuery {
             it.copy(
                 logStatusFilter = LogStatusFilter.ALL,
                 logSearchQuery = "",
@@ -125,6 +141,25 @@ internal class LogsAnalyticsController(
         reloadLogs()
         if (hadDevice && host.uiStateFlow.value.isDetailedAnalyticsExpanded) {
             loadDetailedAnalytics()
+        }
+    }
+
+    private fun updateLogQuery(transform: (AppUiState) -> AppUiState) {
+        bumpQueryVersion()
+        logsLoadJob?.cancel()
+        loadMoreLogsJob?.cancel()
+        hasLoadedMoreLogs = false
+        val hasApiKey = host.currentApiKey() != null
+        host.uiStateFlow.update { state ->
+            transform(state).copy(
+                logs = emptyList(),
+                nextCursor = null,
+                logsLoadError = null,
+                isLoadingLogs = hasApiKey && state.activeProfile != null,
+                isLoadingMoreLogs = false,
+                logsLoadMoreError = null,
+                logsCapReached = false,
+            )
         }
     }
 
@@ -319,21 +354,25 @@ internal class LogsAnalyticsController(
         val profileId = profile.id
         val sessionId = host.currentProfileSessionId()
         logsQueryVersion++
+        host.debouncer.cancel("logs:search")
         logsLoadJob?.cancel()
         loadMoreLogsJob?.cancel()
         detailedAnalyticsJob?.cancel()
         reasonDomainsJob?.cancel()
         host.cancelTroubleshooterJobs()
+        host.uiStateFlow.update { it.copy(isLoadingLogs = false, isLoadingMoreLogs = false) }
         host.markSaving()
 
         host.launchProfileMutation {
             try {
                 host.repository.clearLogs(apiKey, profileId)
                 if (!host.isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                hasLoadedMoreLogs = false
                 host.uiStateFlow.update {
                     it.copy(
                         logs = emptyList(),
                         nextCursor = null,
+                        logsLoadError = null,
                         logsLoadMoreError = null,
                         logsCapReached = false,
                         recentBlockedLogs = emptyList(),
@@ -372,34 +411,37 @@ internal class LogsAnalyticsController(
         refreshDetailedAnalytics: Boolean = false,
         silent: Boolean = false,
     ) {
+        val query = host.uiStateFlow.value
+        if (silent && (query.isLoadingLogs || logsLoadJob?.isActive == true || loadMoreLogsJob?.isActive == true)) {
+            return
+        }
         val apiKey = host.currentApiKey() ?: return
-        val profileId = host.uiStateFlow.value.activeProfile?.id ?: return
+        val profileId = query.activeProfile?.id ?: return
         val sessionId = host.currentProfileSessionId()
         val queryVersion = ++logsQueryVersion
         val locale = host.apiLocale()
-        logsLoadJob?.cancel()
-        loadMoreLogsJob?.cancel()
-        logsLoadJob = host.scope.launch {
-            if (!silent) {
-                host.uiStateFlow.update {
-                    it.copy(
-                        isLoadingLogs = true,
-                        isLoadingMoreLogs = false,
-                        logsLoadMoreError = null,
-                        logsCapReached = false,
-                    )
-                }
+        if (!silent) {
+            host.debouncer.cancel("logs:search")
+            logsLoadJob?.cancel()
+            loadMoreLogsJob?.cancel()
+            host.uiStateFlow.update {
+                it.copy(
+                    isLoadingLogs = true,
+                    isLoadingMoreLogs = false,
+                    logsLoadError = null,
+                )
             }
+        }
+        logsLoadJob = host.scope.launch {
             try {
-                val state = host.uiStateFlow.value
-                val homeRange = state.homeQueryRange
+                val homeRange = query.homeQueryRange
                 val homeAnalyticsFrom = homeRange.resolveApiFrom(Instant.ofEpochMilli(host.clockMillis()))
                 val page = host.repository.getLogs(
                     apiKey = apiKey,
                     profileId = profileId,
-                    status = state.logStatusFilter.apiValue,
-                    search = state.logSearchQuery,
-                    device = state.logDeviceFilterId,
+                    status = query.logStatusFilter.apiValue,
+                    search = query.logSearchQuery,
+                    device = query.logDeviceFilterId,
                     locale = locale,
                 )
                 val analytics = runCatchingCancellable {
@@ -407,7 +449,7 @@ internal class LogsAnalyticsController(
                         apiKey = apiKey,
                         profileId = profileId,
                         from = homeAnalyticsFrom,
-                        device = state.logDeviceFilterId,
+                        device = query.logDeviceFilterId,
                         locale = locale,
                     )
                 }.getOrDefault(host.uiStateFlow.value.analytics)
@@ -416,15 +458,32 @@ internal class LogsAnalyticsController(
                     return@launch
                 }
 
-                val deduped = page.entries.distinctBy(::logEntryDedupeKey).take(MainViewModel.MAX_LOADED_LOGS)
-                val capped = deduped.size >= MainViewModel.MAX_LOADED_LOGS && page.nextCursor != null
+                val previous = host.uiStateFlow.value
+                // Reuse the older cursor only if the refreshed page connects to the loaded history.
+                val oldestIncomingKey = page.entries.lastOrNull()?.let(::logEntryDedupeKey)
+                val overlapIndex = if (
+                    silent && hasLoadedMoreLogs && page.nextCursor != null && oldestIncomingKey != null
+                ) {
+                    previous.logs.indexOfFirst { logEntryDedupeKey(it) == oldestIncomingKey }
+                } else {
+                    -1
+                }
+                val keepHistory = overlapIndex >= 0
+                val entries = if (keepHistory) page.entries + previous.logs.drop(overlapIndex + 1) else page.entries
+                val deduped = entries.distinctBy(::logEntryDedupeKey)
+                val nextCursor = if (keepHistory) previous.nextCursor else page.nextCursor
+                val capped = deduped.size > MainViewModel.MAX_LOADED_LOGS ||
+                    (deduped.size == MainViewModel.MAX_LOADED_LOGS && nextCursor != null) ||
+                    (keepHistory && previous.logsCapReached)
+                hasLoadedMoreLogs = keepHistory
                 host.uiStateFlow.update {
                     it.copy(
                         isLoadingLogs = false,
-                        logs = deduped,
-                        nextCursor = if (capped) null else page.nextCursor,
+                        logsLoadError = null,
+                        logs = deduped.take(MainViewModel.MAX_LOADED_LOGS),
+                        nextCursor = if (capped) null else nextCursor,
                         logsCapReached = capped,
-                        logsLoadMoreError = null,
+                        logsLoadMoreError = if (keepHistory && !capped) it.logsLoadMoreError else null,
                         analytics = if (it.homeQueryRange == homeRange) analytics else it.analytics,
                     )
                 }
@@ -433,29 +492,13 @@ internal class LogsAnalyticsController(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: NextDnsException) {
+            } catch (e: Exception) {
                 if (!host.isCurrentSession(profileId, sessionId) || logsQueryVersion != queryVersion) {
                     return@launch
                 }
-                host.uiStateFlow.update { it.copy(isLoadingLogs = false) }
                 if (!silent) {
-                    host.eventsFlow.tryEmit(
-                        UiEvent.ShowSnackbar(
-                            if (host.isEn()) "Failed to load logs: ${e.localizedMessage(true)}" else "Gagal memuat log: ${e.userMessage}",
-                        ),
-                    )
-                }
-            } catch (_: Exception) {
-                if (!host.isCurrentSession(profileId, sessionId) || logsQueryVersion != queryVersion) {
-                    return@launch
-                }
-                host.uiStateFlow.update { it.copy(isLoadingLogs = false) }
-                if (!silent) {
-                    host.eventsFlow.tryEmit(
-                        UiEvent.ShowSnackbar(
-                            if (host.isEn()) "Failed to load DNS query logs" else "Gagal memuat log kueri DNS",
-                        ),
-                    )
+                    val message = (e as? NextDnsException)?.localizedMessage(host.isEn()) ?: host.s().logsLoadError
+                    host.uiStateFlow.update { it.copy(isLoadingLogs = false, logsLoadError = message) }
                 }
             }
         }
@@ -468,11 +511,11 @@ internal class LogsAnalyticsController(
         val apiKey = host.currentApiKey() ?: return
         val profileId = state.activeProfile?.id ?: return
         val sessionId = host.currentProfileSessionId()
-        val queryVersion = logsQueryVersion
+        val queryVersion = ++logsQueryVersion
 
-        loadMoreLogsJob?.cancel()
+        logsLoadJob?.cancel()
+        host.uiStateFlow.update { it.copy(isLoadingMoreLogs = true, logsLoadMoreError = null) }
         loadMoreLogsJob = host.scope.launch {
-            host.uiStateFlow.update { it.copy(isLoadingMoreLogs = true, logsLoadMoreError = null) }
             try {
                 val page = host.repository.getLogs(
                     apiKey = apiKey,
@@ -486,6 +529,7 @@ internal class LogsAnalyticsController(
                 if (!host.isCurrentSession(profileId, sessionId) || logsQueryVersion != queryVersion) {
                     return@launch
                 }
+                hasLoadedMoreLogs = true
                 host.uiStateFlow.update { current ->
                     val merged = (current.logs + page.entries).distinctBy(::logEntryDedupeKey)
                     val capped = merged.size >= MainViewModel.MAX_LOADED_LOGS
