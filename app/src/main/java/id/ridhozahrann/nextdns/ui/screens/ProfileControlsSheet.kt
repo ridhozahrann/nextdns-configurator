@@ -143,6 +143,18 @@ private val RETENTION_OPTIONS = listOf(
 
 private val LOCATION_OPTIONS = listOf("ch", "eu", "us")
 
+internal fun FeatureMetadata.isTechnicalProfileControl(): Boolean =
+    isBeta || !isSimple || (section == "settings" && key.startsWith("performance."))
+
+internal fun FeatureMetadata.isVisibleInProfileControls(
+    advanced: Boolean,
+    modeEnabled: Boolean,
+    betaEnabled: Boolean,
+): Boolean =
+    isTechnicalProfileControl() == advanced &&
+        (!isBeta || betaEnabled) &&
+        (isSimple || (advanced && modeEnabled))
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProfileControlsSheet(
@@ -165,11 +177,13 @@ fun ProfileControlsSheet(
     onAddRewrite: (name: String, content: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
     onDeleteRewrite: (DnsRewrite) -> Unit = {},
     onCopyText: (String) -> Unit = {},
+    advancedOnly: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
     val canEdit = state.activeProfile?.canEditSettings != false
+    val advancedMode = advancedOnly && state.isAdvancedMode
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingConfirm by remember { mutableStateOf<PendingConfirm?>(null) }
@@ -201,13 +215,23 @@ fun ProfileControlsSheet(
         }
     }
 
-    val sheetTitle = when (category) {
+    val categoryTitle = when (category) {
         ProfileControlCategory.SECURITY -> strings.controlSecurity
         ProfileControlCategory.PRIVACY -> strings.controlPrivacy
         ProfileControlCategory.PARENTAL -> strings.controlParental
-        ProfileControlCategory.NEXTDNS_SETTINGS -> strings.controlNextDnsSettings
+        ProfileControlCategory.NEXTDNS_SETTINGS -> if (advancedOnly) {
+            strings.advancedLogSettingsTitle
+        } else {
+            strings.profileLoggingTitle
+        }
         ProfileControlCategory.REWRITES -> strings.controlRewrites
     }
+    val sheetTitle = if (advancedOnly) "${strings.sectionAdvancedSettings} · $categoryTitle" else categoryTitle
+
+    fun visibleFeatures(section: String): List<FeatureMetadata> =
+        state.catalog.featuresForSection(section).filter { feature ->
+            feature.isVisibleInProfileControls(advancedOnly, state.isAdvancedMode, state.showBetaFeatures)
+        }
 
     fun requestFeatureToggle(
         section: String,
@@ -270,8 +294,7 @@ fun ProfileControlsSheet(
             ) {
                 when (category) {
                     ProfileControlCategory.SECURITY -> {
-                        val features = state.catalog.featuresForSection("security")
-                            .filter { (state.showBetaFeatures || !it.isBeta) && (state.isAdvancedMode || it.isSimple) }
+                        val features = visibleFeatures("security")
                         if (features.isNotEmpty()) {
                             item {
                                 TonalGroup {
@@ -280,7 +303,7 @@ fun ProfileControlsSheet(
                                         FeatureToggleCard(
                                             metadata = meta,
                                             checked = checked,
-                                            isAdvancedMode = state.isAdvancedMode,
+                                            isAdvancedMode = advancedMode,
                                             onCheckedChange = { next ->
                                                 requestFeatureToggle("security", meta, checked, next)
                                             },
@@ -294,7 +317,7 @@ fun ProfileControlsSheet(
                         }
 
                         val tlds = state.security.tlds
-                        if (state.isAdvancedMode) {
+                        if (advancedMode) {
                         item {
                             SectionHeader(title = "${strings.customTldsHeader} (${tlds.size})")
                             Spacer(modifier = Modifier.height(6.dp))
@@ -404,7 +427,7 @@ fun ProfileControlsSheet(
                         val unknown = state.security.unknownBooleanKeys(
                         state.catalog.knownKeysForSection("security"),
                     ).associateWith { state.security.valueFor(it) }
-                    if (state.isAdvancedMode && unknown.isNotEmpty()) {
+                    if (advancedMode && unknown.isNotEmpty()) {
                         item {
                             DynamicFallbackSection(
                                 title = strings.experimentalSectionTitle,
@@ -421,8 +444,7 @@ fun ProfileControlsSheet(
                 }
 
                 ProfileControlCategory.PRIVACY -> {
-                    val features = state.catalog.featuresForSection("privacy")
-                        .filter { (state.showBetaFeatures || !it.isBeta) && (state.isAdvancedMode || it.isSimple) }
+                    val features = visibleFeatures("privacy")
                     if (features.isNotEmpty()) {
                         item {
                             TonalGroup {
@@ -431,7 +453,7 @@ fun ProfileControlsSheet(
                                     FeatureToggleCard(
                                         metadata = meta,
                                         checked = checked,
-                                        isAdvancedMode = state.isAdvancedMode,
+                                        isAdvancedMode = advancedMode,
                                         onCheckedChange = { next ->
                                             requestFeatureToggle("privacy", meta, checked, next)
                                         },
@@ -444,7 +466,7 @@ fun ProfileControlsSheet(
                         }
                     }
 
-                    val blocklists = state.catalog.blocklists.filter { state.showBetaFeatures || !it.isBeta }
+                    val blocklists = state.catalog.blocklists.filter { it.isBeta == advancedOnly && (!it.isBeta || state.showBetaFeatures) }
                     if (blocklists.isNotEmpty()) {
                         item {
                             SectionHeader(
@@ -483,7 +505,7 @@ fun ProfileControlsSheet(
                         }
                     }
 
-                    item {
+                    if (!advancedOnly) item {
                         val resolvedRegional = RegionalBlocklistRegistry.resolve(
                             overrideCode = state.regionalBlocklistCode,
                             preferIndonesianFallback = !isEnglish,
@@ -568,7 +590,7 @@ fun ProfileControlsSheet(
                     }
 
                     val natives = state.catalog.natives
-                    if (natives.isNotEmpty()) {
+                    if (advancedOnly && natives.isNotEmpty()) {
                         item {
                             SectionHeader(title = strings.nativeTrackingEditorTitle)
                             Spacer(modifier = Modifier.height(6.dp))
@@ -613,7 +635,7 @@ fun ProfileControlsSheet(
                     val unknown = state.privacy.unknownBooleanKeys(
                         state.catalog.knownKeysForSection("privacy"),
                     ).associateWith { state.privacy.valueFor(it) }
-                    if (state.isAdvancedMode && unknown.isNotEmpty()) {
+                    if (advancedMode && unknown.isNotEmpty()) {
                         item {
                             DynamicFallbackSection(
                                 title = strings.experimentalSectionTitle,
@@ -630,8 +652,7 @@ fun ProfileControlsSheet(
                 }
 
                 ProfileControlCategory.PARENTAL -> {
-                    val features = state.catalog.featuresForSection("parentalControl")
-                        .filter { (state.showBetaFeatures || !it.isBeta) && (state.isAdvancedMode || it.isSimple) }
+                    val features = visibleFeatures("parentalControl")
                     if (features.isNotEmpty()) {
                         item {
                             TonalGroup {
@@ -640,7 +661,7 @@ fun ProfileControlsSheet(
                                     FeatureToggleCard(
                                         metadata = meta,
                                         checked = checked,
-                                        isAdvancedMode = state.isAdvancedMode,
+                                        isAdvancedMode = advancedMode,
                                         onCheckedChange = { next ->
                                             requestFeatureToggle("parentalControl", meta, checked, next)
                                         },
@@ -654,7 +675,7 @@ fun ProfileControlsSheet(
                     }
 
                     val categories = state.catalog.parentalCategories
-                    if (categories.isNotEmpty()) {
+                    if (!advancedOnly && categories.isNotEmpty()) {
                         item {
                             SectionHeader(title = strings.categoriesHeader)
                             Spacer(modifier = Modifier.height(6.dp))
@@ -711,7 +732,7 @@ fun ProfileControlsSheet(
                             svc.localizedName(isEnglish).contains(serviceSearch, ignoreCase = true) ||
                             svc.id.contains(serviceSearch, ignoreCase = true)
                     }
-                    if (state.catalog.parentalServices.isNotEmpty()) {
+                    if (!advancedOnly && state.catalog.parentalServices.isNotEmpty()) {
                         item {
                             SectionHeader(title = strings.servicesHeader)
                             Spacer(modifier = Modifier.height(6.dp))
@@ -799,7 +820,7 @@ fun ProfileControlsSheet(
                         }
                     }
 
-                    item {
+                    if (advancedOnly) item {
                         SectionHeader(
                             title = "${strings.recreationHeader} (${state.parentalControl.recreation.timezone})",
                             subtitle = strings.recreationSubtitle,
@@ -893,7 +914,7 @@ fun ProfileControlsSheet(
                     val unknown = state.parentalControl.unknownBooleanKeys(
                         state.catalog.knownKeysForSection("parentalControl"),
                     ).associateWith { state.parentalControl.valueFor(it) }
-                    if (state.isAdvancedMode && unknown.isNotEmpty()) {
+                    if (advancedMode && unknown.isNotEmpty()) {
                         item {
                             DynamicFallbackSection(
                                 title = strings.experimentalSectionTitle,
@@ -910,8 +931,7 @@ fun ProfileControlsSheet(
                 }
 
                 ProfileControlCategory.NEXTDNS_SETTINGS -> {
-                    val features = state.catalog.featuresForSection("settings")
-                        .filter { (state.showBetaFeatures || !it.isBeta) && (state.isAdvancedMode || it.isSimple) }
+                    val features = visibleFeatures("settings")
                     if (features.isNotEmpty()) {
                         item {
                             TonalGroup {
@@ -920,7 +940,7 @@ fun ProfileControlsSheet(
                                     FeatureToggleCard(
                                         metadata = meta,
                                         checked = checked,
-                                        isAdvancedMode = state.isAdvancedMode,
+                                        isAdvancedMode = advancedMode,
                                         onCheckedChange = { next ->
                                             requestFeatureToggle("settings", meta, checked, next)
                                         },
@@ -933,7 +953,7 @@ fun ProfileControlsSheet(
                         }
                     }
 
-                    if (state.isAdvancedMode) {
+                    if (advancedMode) {
                     item {
                         SectionHeader(title = strings.logRetentionTitle)
                         Spacer(modifier = Modifier.height(6.dp))
@@ -975,7 +995,7 @@ fun ProfileControlsSheet(
                     }
                     }
 
-                    if (state.activeProfile?.canEditSettings != false) {
+                    if (advancedOnly && canEdit) {
                         item {
                             TonalGroup {
                                 Row(
@@ -1027,7 +1047,7 @@ fun ProfileControlsSheet(
                     val unknown = state.settings.unknownBooleanKeys(
                         state.catalog.knownKeysForSection("settings"),
                     ).associateWith { state.settings.valueFor(it) }
-                        if (state.isAdvancedMode && unknown.isNotEmpty()) {
+                        if (advancedMode && unknown.isNotEmpty()) {
                         item {
                             DynamicFallbackSection(
                                 title = strings.experimentalSectionTitle,
