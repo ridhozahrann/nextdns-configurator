@@ -1,0 +1,5 @@
+- Home shows device Private DNS and NextDNS profile health separately, with one suggested action when needed.
+- Review what a protection preset could change before applying it.
+- Search for a domain in Logs, see why it was blocked, and allow the exact domain.
+- Lists explains where each rule goes and shows which rules are paused. Undo feedback leaves the add button reachable.
+- Settings makes profile controls and backups easier to find, with technical options under Advanced. Preview a pasted backup before restoring it.
