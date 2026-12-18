@@ -101,7 +101,7 @@ internal fun ApplyYokoffingDialog(
     val parentalAdditions = evaluation.missingParentalCategories.map {
         parentalCatById[it]?.localizedName(isEnglish) ?: it.replace('-', ' ')
     } + diffToggles.filter { it.item.section == "parentalControl" && it.targetValue }
-        .map { it.item.localizedTitle(isEnglish) }
+        .map { it.item.title }
     val changesAppFiltering = evaluation.missingBlocklists.isNotEmpty() ||
         (effectiveIncludeTlds && tldsToAdd.isNotEmpty()) ||
         (effectiveCleanLists && extraAllowCount > 0) ||
