@@ -95,6 +95,9 @@ internal fun TroubleshooterSheet(
     val activeDenyDomainsLower = remember(state.denylist) {
         state.denylist.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
     }
+    val guideExemptDomains = remember(state.yokoffingGuide) {
+        ProfileHealthAuditor.guideExemptDomainSet(state.yokoffingGuide.denylistPacks)
+    }
 
     val availableDevices = remember(state.recentBlockedLogs) {
         state.recentBlockedLogs
@@ -365,6 +368,7 @@ internal fun TroubleshooterSheet(
                                                         rawDomain = entry.domain,
                                                         targetList = DomainListType.ALLOWLIST,
                                                         oppositeActiveDomainsLower = activeDenyDomainsLower,
+                                                        guideExemptDomains = guideExemptDomains,
                                                     )
                                                     if (hint != null && hint.isWarning) {
                                                         pendingGuardedDomain = entry.domain to hint

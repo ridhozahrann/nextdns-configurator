@@ -550,6 +550,9 @@ fun ListsScreen(
         AddDomainDialog(
             listType = activeType,
             oppositeActiveDomainsLower = oppositeActiveLower,
+            guideExemptDomains = remember(state.yokoffingGuide) {
+                ProfileHealthAuditor.guideExemptDomainSet(state.yokoffingGuide.denylistPacks)
+            },
             strings = strings,
             onDismiss = { showAddDialog = false },
             onAdd = { rawDomain, onError, onSuccess ->
@@ -687,6 +690,7 @@ private fun DomainRuleRow(
 private fun AddDomainDialog(
     listType: DomainListType,
     oppositeActiveDomainsLower: Set<String>,
+    guideExemptDomains: Set<String> = emptySet(),
     strings: AppStrings,
     onDismiss: () -> Unit,
     onAdd: (rawDomain: String, onError: (String) -> Unit, onSuccess: () -> Unit) -> Unit,
@@ -701,9 +705,9 @@ private fun AddDomainDialog(
 
     val parsedBulk = remember(rawInput) { parseBulkDomains(rawInput) }
     val isBulkMode = parsedBulk.size > 1
-    val safetyByDomain = remember(parsedBulk, listType, oppositeActiveDomainsLower) {
+    val safetyByDomain = remember(parsedBulk, listType, oppositeActiveDomainsLower, guideExemptDomains) {
         parsedBulk.associateWith { domain ->
-            ProfileHealthAuditor.analyzeDomainInput(domain, listType, oppositeActiveDomainsLower)
+            ProfileHealthAuditor.analyzeDomainInput(domain, listType, oppositeActiveDomainsLower, guideExemptDomains)
         }
     }
     val safetyHint = if (isBulkMode) null else safetyByDomain.values.firstOrNull()
@@ -825,6 +829,14 @@ private fun AddDomainDialog(
                                         tint = semantic.warning,
                                         modifier = Modifier.size(18.dp),
                                     )
+                                    val cappedNames = { domains: List<String>, prefix: String ->
+                                        if (domains.isEmpty()) {
+                                            ""
+                                        } else {
+                                            prefix + domains.take(3).joinToString(", ") +
+                                                if (domains.size > 3) " +${domains.size - 3} more" else ""
+                                        }
+                                    }
                                     Text(
                                         text = String.format(
                                             Locale.ROOT,
@@ -832,12 +844,7 @@ private fun AddDomainDialog(
                                             bulkSafeCount,
                                             bulkCritical.size,
                                             bulkHardBlocked.size,
-                                        ) + listOfNotNull(
-                                            bulkCritical.takeIf { it.isNotEmpty() }
-                                                ?.joinToString(", ", prefix = " — "),
-                                            bulkHardBlocked.takeIf { it.isNotEmpty() }
-                                                ?.joinToString(", ", prefix = " · "),
-                                        ).joinToString(""),
+                                        ) + cappedNames(bulkCritical, " — ") + cappedNames(bulkHardBlocked, " · "),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         fontWeight = FontWeight.Medium,

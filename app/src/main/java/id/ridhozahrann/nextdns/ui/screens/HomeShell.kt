@@ -639,11 +639,12 @@ fun HomeShell(
         val activeDenyLower = remember(state.denylist) {
             state.denylist.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
         }
-        val safetyHint = remember(sharedDomainRequest, activeDenyLower) {
+        val safetyHint = remember(sharedDomainRequest, activeDenyLower, state.yokoffingGuide) {
             ProfileHealthAuditor.analyzeDomainInput(
                 rawDomain = sharedDomainRequest,
                 targetList = DomainListType.ALLOWLIST,
                 oppositeActiveDomainsLower = activeDenyLower,
+                guideExemptDomains = ProfileHealthAuditor.guideExemptDomainSet(state.yokoffingGuide.denylistPacks),
             )
         }
         val semantic = NextDnsThemeTokens.semantic

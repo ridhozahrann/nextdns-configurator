@@ -1,0 +1,3 @@
+- Calmer Home screen with one unified protection status and a protection mode sheet, so setup no longer feels like a stream of decisions
+- Quick Settings tile now opens the troubleshooter, and domains shared from other apps can be allowed in one tap with safety hints
+- Quick allow from the troubleshooter now comes with Undo, and domain safety warnings cover more cases

@@ -1273,7 +1273,7 @@ class MainViewModel(
         _uiState.update { it.copy(isAdvancedMode = enabled) }
     }
 
-    private fun recordLastChange(kind: String, id: String, enabled: Boolean, title: String) {
+    override fun recordLastChange(kind: String, id: String, enabled: Boolean, title: String) {
         val now = clockMillis()
         prefsStore.lastChangeEncoded = encodeLastChange(
             LastChangeRecord(kind = kind, id = id, enabled = enabled, atMillis = now, title = title)
@@ -1302,6 +1302,7 @@ class MainViewModel(
             "native" -> toggleNativeTracker(record.id, inverse, record.title, fromUndo = true)
             "parentalCategory" -> toggleParentalCategory(record.id, inverse, record.title, fromUndo = true)
             "parentalService" -> toggleParentalService(record.id, inverse, record.title, fromUndo = true)
+            "tld" -> toggleTld(record.id, inverse, fromUndo = true)
         }
     }
 

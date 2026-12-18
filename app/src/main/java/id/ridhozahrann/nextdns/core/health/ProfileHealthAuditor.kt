@@ -2,6 +2,7 @@ package id.ridhozahrann.nextdns.core.health
 
 import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
+import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
@@ -59,6 +60,38 @@ object ProfileHealthAuditor {
     private fun matchedCriticalRoot(domain: String): String? =
         criticalDailyDomains.firstOrNull { matchesRootOrSubdomain(domain, it) }
 
+    private fun normalizedDomain(domain: String): String =
+        normalizeDomainInput(domain).removePrefix("*.").lowercase(Locale.ROOT)
+
+    // Apple Private Relay endpoints that both reference guides recommend blocking in the
+    // Denylist (Yokoffing primary list, Khanh optional office pack). Blocking these only
+    // disables the relay itself, so they must never count as essential daily domains.
+    private val relayExemptDomains = setOf(
+        "mask.icloud.com",
+        "mask-h2.icloud.com",
+        "mask-api.icloud.com",
+        "mask-canary.icloud.com",
+        "mask.apple-dns.net",
+        "apple-relay.cloudflare.com",
+        "apple-relay.fastly-edge.com",
+        "doh.dns.apple.com",
+        "doh.dns.apple.com.v.aaplimg.com",
+    )
+
+    /**
+     * Domains the selected guide itself recommends putting in the Denylist (its domain
+     * packs) plus the static relay endpoints above. Each preset has its own stance, so the
+     * audit must not penalize domains the active preset explicitly recommends.
+     */
+    fun guideExemptDomainSet(packs: List<YokoffingDomainPack>): Set<String> =
+        (packs.flatMap { it.domains } + relayExemptDomains)
+            .map { normalizedDomain(it) }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+    private fun exemptSetOf(guideExemptDomains: Set<String>): Set<String> =
+        (guideExemptDomains + relayExemptDomains).map { normalizedDomain(it) }.toSet()
+
     private val sharedGlobalAdDomains = setOf(
         "doubleclick.net",
         "pubads.g.doubleclick.net",
@@ -87,6 +120,7 @@ object ProfileHealthAuditor {
         allowlist: List<DomainRule>,
         guideRepo: GuideReferenceRepo = GuideReferenceRepo.YOKOFFING,
         guideTier: YokoffingTier = YokoffingTier.SET_AND_FORGET,
+        guideExemptDomains: Set<String> = emptySet(),
     ): ProfileHealthReport {
         val items = mutableListOf<HealthCheckItem>()
         var score = 100
@@ -449,9 +483,10 @@ object ProfileHealthAuditor {
             )
         }
 
+        val exemptDomains = exemptSetOf(guideExemptDomains)
         val blockedCritical = activeDeny.filter { rule ->
             val d = rule.id.lowercase(Locale.ROOT).removePrefix("*.")
-            matchedCriticalRoot(d) != null || d in megaTlds
+            (matchedCriticalRoot(d) != null || d in megaTlds) && d !in exemptDomains
         }.map { it.id }
         if (blockedCritical.isNotEmpty()) {
             // First critical domain costs the most; each additional one adds a smaller penalty.
@@ -543,6 +578,7 @@ object ProfileHealthAuditor {
         rawDomain: String,
         targetList: DomainListType,
         oppositeActiveDomainsLower: Set<String>,
+        guideExemptDomains: Set<String> = emptySet(),
     ): DomainSafetyHint? {
         val domain = normalizeDomainInput(rawDomain).removePrefix("*.")
         if (domain.isEmpty()) return null
@@ -556,6 +592,9 @@ object ProfileHealthAuditor {
                     messageEn = "Cannot block $domain: this is NextDNS's own domain. Blocking it can cut this app's sync (api.nextdns.io) off from every device using this profile.",
                     matchedRoot = "nextdns.io",
                 )
+            }
+            if (domain.lowercase(Locale.ROOT) in exemptSetOf(guideExemptDomains)) {
+                return null
             }
             if (!domain.contains('.')) {
                 return if (domain in megaTlds) {

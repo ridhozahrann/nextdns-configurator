@@ -65,6 +65,8 @@ internal interface MainViewModelHost {
         config: ProfileFullConfig,
     ): List<ProfileSnapshotSummary>
 
+    fun recordLastChange(kind: String, id: String, enabled: Boolean, title: String)
+
     fun domainListFor(type: DomainListType): List<DomainRule>
     fun setDomainListFor(type: DomainListType, rules: List<DomainRule>)
     fun applyDomainActiveInMemory(type: DomainListType, domain: String, active: Boolean)

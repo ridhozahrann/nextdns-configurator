@@ -172,6 +172,7 @@ internal class GuideApplyCoordinator(
                 if (!host.isCurrentSession(profileId, sessionId)) return@run
                 host.markSaved()
                 if (!fromUndo) {
+                    host.recordLastChange("tld", normalized, blocked, ".$normalized")
                     host.eventsFlow.tryEmit(
                         UiEvent.ShowSnackbar(
                             message = if (host.isEn()) {

@@ -2,6 +2,7 @@ package id.ridhozahrann.nextdns.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -396,6 +397,10 @@ fun SettingsScreen(
     val visibleAccount = showAccount && sectionVisible("account")
     val visibleAppSecurity = showAppSecurity && sectionVisible("security")
     val visibleAbout = showAbout && sectionVisible("about")
+
+    BackHandler(enabled = settingsPage != null) {
+        settingsPage = null
+    }
 
     LazyColumn(
         state = listState,

@@ -6,6 +6,7 @@ import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
+import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.model.DomainSafetyLevel
 import id.ridhozahrann.nextdns.data.model.HealthFixAction
 import id.ridhozahrann.nextdns.data.model.HealthSeverity
@@ -245,6 +246,49 @@ class ProfileHealthAuditorTest {
         val threeItem = three.items.single { it.id == "list_critical_blocked" }
         assertEquals(-18, threeItem.scoreDelta)
         assertEquals(67, three.score)
+    }
+
+    @Test
+    fun `audit does not penalize guide recommended relay domains but still guards icloud root`() {
+        val relay = auditWithDenylist(listOf("mask.icloud.com", "mask-h2.icloud.com"))
+        assertTrue(relay.items.none { it.id == "list_critical_blocked" })
+        assertEquals(85, relay.score)
+
+        val root = auditWithDenylist(listOf("icloud.com"))
+        assertEquals(-12, root.items.single { it.id == "list_critical_blocked" }.scoreDelta)
+
+        val mailSub = auditWithDenylist(listOf("mail.icloud.com"))
+        assertTrue(mailSub.items.any { it.id == "list_critical_blocked" })
+    }
+
+    @Test
+    fun `guide exempt set comes from selected guide packs plus static relay domains`() {
+        val pack = YokoffingDomainPack(
+            id = "pack1",
+            listType = DomainListType.DENYLIST,
+            title = "Pack",
+            description = "Desc",
+            domains = listOf("*.Example-Domain.com", "ads.example.net"),
+        )
+        val exempt = ProfileHealthAuditor.guideExemptDomainSet(listOf(pack))
+        assertTrue("example-domain.com" in exempt)
+        assertTrue("ads.example.net" in exempt)
+        assertTrue("mask.icloud.com" in exempt)
+
+        val hint = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "ads.example.net",
+            targetList = DomainListType.DENYLIST,
+            oppositeActiveDomainsLower = emptySet(),
+            guideExemptDomains = exempt,
+        )
+        assertNull(hint)
+
+        val relayHint = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "mask-api.icloud.com",
+            targetList = DomainListType.DENYLIST,
+            oppositeActiveDomainsLower = emptySet(),
+        )
+        assertNull(relayHint)
     }
 
     @Test

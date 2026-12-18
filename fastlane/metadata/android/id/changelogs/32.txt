@@ -1,0 +1,3 @@
+- Layar Beranda lebih tenang dengan satu status perlindungan terpadu dan sheet mode proteksi, sehingga pengaturan tidak lagi terasa seperti rentetan keputusan
+- Tile Pengaturan Cepat kini membuka troubleshooter, dan domain yang dibagikan dari aplikasi lain bisa diizinkan dalam satu ketukan dengan petunjuk keamanan
+- Izinkan cepat dari troubleshooter kini dilengkapi Urungkan, dan peringatan keamanan domain mencakup lebih banyak kasus
