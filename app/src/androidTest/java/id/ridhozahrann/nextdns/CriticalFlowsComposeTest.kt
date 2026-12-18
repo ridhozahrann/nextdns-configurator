@@ -13,7 +13,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -397,7 +396,6 @@ class CriticalFlowsComposeTest {
         composeRule.onNodeWithText(AppStrings.En.searchLogsLabel).assertIsDisplayed()
         val searchField = composeRule.onNode(hasSetTextAction())
         searchField.performTextInput(entry.domain)
-        searchField.performImeAction()
         composeRule.onNodeWithText(AppStrings.En.whyBlockedAction).assertIsDisplayed().performClick()
         composeRule.onNodeWithText(AppStrings.En.whyBlockedMenuTitle).assertIsDisplayed()
         composeRule.onAllNodesWithText("OISD").onLast().assertIsDisplayed()

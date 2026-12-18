@@ -586,7 +586,10 @@ fun LogsScreen(
                                 strings = strings,
                                 isAlreadyAllowed = entry.domain.lowercase(Locale.ROOT) in activeAllowDomains,
                                 canEdit = canEdit,
-                                onInspectEntry = { inspectedLogEntry = entry },
+                                onInspectEntry = {
+                                    focusManager.clearFocus()
+                                    inspectedLogEntry = entry
+                                },
                                 onQuickAllow = { onQuickAddDomain(DomainListType.ALLOWLIST, entry.domain) },
                                 onQuickBlock = { onQuickAddDomain(DomainListType.DENYLIST, entry.domain) },
                                 onCopyDomain = { onCopyDomain(entry.domain) },
