@@ -1,10 +1,7 @@
-﻿package id.ridhozahrann.nextdns.ui.screens
+package id.ridhozahrann.nextdns.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,19 +10,18 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -34,13 +30,10 @@ import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -50,13 +43,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,18 +59,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -89,22 +75,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
-import id.ridhozahrann.nextdns.core.util.formatCompactCount
 import id.ridhozahrann.nextdns.core.util.formatLogTimestamp
-import id.ridhozahrann.nextdns.data.model.AnalyticsMetricItem
 import id.ridhozahrann.nextdns.data.model.AnalyticsRange
-import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
-import id.ridhozahrann.nextdns.data.model.DetailedAnalytics
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.LiveLogRefreshInterval
 import id.ridhozahrann.nextdns.data.model.LogReason
 import id.ridhozahrann.nextdns.data.model.LogStatusFilter
-import id.ridhozahrann.nextdns.data.model.StatusSeriesBucket
-import id.ridhozahrann.nextdns.data.model.TopDomainStat
-import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.GroupedListRow
-import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.components.StatusDot
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
@@ -113,10 +91,9 @@ import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 import kotlinx.coroutines.delay
-import java.text.NumberFormat
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LogsScreen(
     state: AppUiState,
@@ -142,8 +119,11 @@ fun LogsScreen(
     val semantic = NextDnsThemeTokens.semantic
     val canEdit = state.activeProfile?.canEditSettings != false
     var liveMode by rememberSaveable { mutableStateOf(false) }
-    var inspectedLogEntry by remember { mutableStateOf<DnsLogEntry?>(null) }
+    var inspectedLogEntry by remember(state.activeProfile?.id) { mutableStateOf<DnsLogEntry?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val focusManager = LocalFocusManager.current
+    val searchQuery = state.logSearchQuery.trim()
+    val hasStatusFilter = state.logStatusFilter != LogStatusFilter.ALL
 
     val activeAllowDomains = remember(state.allowlist) {
         state.allowlist.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
@@ -199,16 +179,15 @@ fun LogsScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.Top,
         ) {
-            item(key = "logs_controls_header") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            stickyHeader(key = "logs_search") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surface,
                 ) {
                     OutlinedTextField(
                         value = state.logSearchQuery,
                         onValueChange = onSearchChange,
+                        label = { Text(strings.searchLogsLabel) },
                         placeholder = { Text(strings.searchLogsPlaceholder) },
                         leadingIcon = {
                             Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
@@ -224,34 +203,29 @@ fun LogsScreen(
                             }
                         },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     )
+                }
+            }
 
-                    Row(
+            item(key = "logs_controls_header") {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            LogStatusFilter.entries.forEach { filter ->
-                                FilterChip(
-                                    selected = state.logStatusFilter == filter,
-                                    onClick = { onSelectStatus(filter) },
-                                    label = {
-                                        Text(
-                                            text = filter.localizedLabel(isEnglish),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                )
-                            }
+                        LogStatusFilter.entries.forEach { filter ->
+                            FilterChip(
+                                selected = state.logStatusFilter == filter,
+                                onClick = { onSelectStatus(filter) },
+                                label = { Text(filter.localizedLabel(isEnglish)) },
+                            )
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -351,7 +325,7 @@ fun LogsScreen(
                                     trailingIcon = {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
-                                            contentDescription = strings.clearSearchDesc,
+                                            contentDescription = strings.clearLogDeviceFilter,
                                             modifier = Modifier.size(16.dp),
                                         )
                                     },
@@ -378,7 +352,7 @@ fun LogsScreen(
                                     trailingIcon = {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
-                                            contentDescription = strings.clearSearchDesc,
+                                            contentDescription = strings.clearLogReasonFilter,
                                             modifier = Modifier.size(16.dp),
                                         )
                                     },
@@ -433,7 +407,7 @@ fun LogsScreen(
                 }
             }
 
-            if (state.analytics.totalQueries > 0L || state.isDetailedAnalyticsExpanded) {
+            if (searchQuery.isEmpty() && (state.analytics.totalQueries > 0L || state.isDetailedAnalyticsExpanded)) {
                 item(key = "analytics_summary") {
                     Box(modifier = Modifier.padding(bottom = 14.dp)) {
                         AnalyticsSummaryGroup(
@@ -465,7 +439,7 @@ fun LogsScreen(
                 }
             }
 
-            state.logReasonFilter?.let { activeReason ->
+            state.logReasonFilter?.takeIf { searchQuery.isEmpty() }?.let { activeReason ->
                 item(key = "top_domains_by_reason") {
                     Box(modifier = Modifier.padding(bottom = 14.dp)) {
                         TopDomainsByReasonGroup(
@@ -542,15 +516,19 @@ fun LogsScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    text = strings.noMatchingLogs,
+                                    text = if (searchQuery.isEmpty()) {
+                                        strings.noMatchingLogs
+                                    } else {
+                                        String.format(Locale.ROOT, strings.noLogsForDomainFormat, searchQuery)
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Medium,
                                 )
                                 Text(
-                                    text = if (state.logReasonFilter != null) {
-                                        strings.noLogsForReasonHint
-                                    } else {
-                                        strings.noMatchingLogsHint
+                                    text = when {
+                                        state.logReasonFilter != null -> strings.noLogsForReasonHint
+                                        searchQuery.isNotEmpty() -> strings.noLogsForDomainHint
+                                        else -> strings.noMatchingLogsHint
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -566,29 +544,19 @@ fun LogsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                val hasAnyFilter = state.logStatusFilter != LogStatusFilter.ALL ||
-                                    state.logSearchQuery.isNotBlank() ||
+                                val hasAnyFilter = hasStatusFilter || searchQuery.isNotEmpty() ||
                                     state.logDeviceFilterId != null ||
                                     state.logReasonFilter != null
-                                if (hasAnyFilter) {
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        if (state.logReasonFilter != null && state.nextCursor != null) {
-                                            Button(
-                                                onClick = onLoadMore,
-                                                enabled = !state.isLoadingMoreLogs,
-                                            ) {
-                                                Text(strings.loadMore)
-                                            }
-                                        }
-                                        FilledTonalButton(onClick = onClearFilters) {
-                                            Text(strings.clearFiltersAction)
+                                when {
+                                    searchQuery.isNotEmpty() && hasStatusFilter && state.logReasonFilter == null -> {
+                                        FilledTonalButton(onClick = { onSelectStatus(LogStatusFilter.ALL) }) {
+                                            Text(strings.showAllLogStatuses)
                                         }
                                     }
-                                } else {
-                                    FilledTonalButton(onClick = onRefresh) {
+                                    hasAnyFilter -> FilledTonalButton(onClick = onClearFilters) {
+                                        Text(strings.clearFiltersAction)
+                                    }
+                                    else -> FilledTonalButton(onClick = onRefresh) {
                                         Text(strings.refresh)
                                     }
                                 }
@@ -622,7 +590,6 @@ fun LogsScreen(
                                 onQuickAllow = { onQuickAddDomain(DomainListType.ALLOWLIST, entry.domain) },
                                 onQuickBlock = { onQuickAddDomain(DomainListType.DENYLIST, entry.domain) },
                                 onCopyDomain = { onCopyDomain(entry.domain) },
-                                onSelectReason = onSelectReasonFilter,
                                 onSelectDevice = { devId, devName ->
                                     onSelectDeviceFilter(devId, devName)
                                 },
@@ -696,11 +663,11 @@ fun LogsScreen(
                 }
             }
 
-                item(key = "logs_bottom_spacer") {
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
+            item(key = "logs_bottom_spacer") {
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
+    }
 
     inspectedLogEntry?.let { entry ->
         WhyBlockedSheet(
@@ -724,7 +691,6 @@ fun LogsScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LogEntryRow(
     entry: DnsLogEntry,
@@ -735,7 +701,6 @@ private fun LogEntryRow(
     onQuickAllow: () -> Unit,
     onQuickBlock: () -> Unit,
     onCopyDomain: () -> Unit,
-    onSelectReason: (LogReason) -> Unit,
     onSelectDevice: (deviceId: String, deviceName: String?) -> Unit,
 ) {
     val isEnglish = strings.isEnglish
@@ -752,17 +717,20 @@ private fun LogEntryRow(
         else -> MaterialTheme.colorScheme.outlineVariant to strings.logStatusNormal
     }
 
-    val reasonDetails = remember(entry) { entry.effectiveReasonDetails() }
+    val firstReason = remember(entry) { entry.effectiveReasonDetails().firstOrNull()?.name }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onInspectEntry),
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                .weight(1f)
+                .clickable(
+                    onClickLabel = if (entry.isBlocked) strings.whyBlockedMenuTitle else strings.queryDetailsMenuTitle,
+                    onClick = onInspectEntry,
+                )
+                .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -792,125 +760,90 @@ private fun LogEntryRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (reasonDetails.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        reasonDetails.forEach { reason ->
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (entry.isBlocked) {
-                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { onSelectReason(reason) },
-                            ) {
-                                Text(
-                                    text = reason.name,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (entry.isBlocked) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-                    }
+                if (!firstReason.isNullOrBlank()) {
+                    Text(
+                        text = firstReason,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 
-            if (canEdit && entry.isBlocked && !isAlreadyAllowed) {
-                Surface(
+            if (entry.isBlocked) {
+                Text(
+                    text = strings.whyBlockedAction,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+
+        Box {
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = strings.quickActionsDesc,
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            if (entry.isBlocked) {
+                                strings.whyBlockedMenuTitle
+                            } else {
+                                strings.queryDetailsMenuTitle
+                            },
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null) },
                     onClick = {
+                        menuExpanded = false
+                        onInspectEntry()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(strings.allowInAllowlist) },
+                    leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
+                    enabled = canEdit && !isAlreadyAllowed,
+                    onClick = {
+                        menuExpanded = false
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onQuickAllow()
                     },
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                ) {
-                    Text(
-                        text = strings.allow,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
-            }
-
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = strings.quickActionsDesc,
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
+                )
+                DropdownMenuItem(
+                    text = { Text(strings.blockInDenylist) },
+                    leadingIcon = { Icon(Icons.Rounded.Block, contentDescription = null) },
+                    enabled = canEdit,
+                    onClick = {
+                        menuExpanded = false
+                        onQuickBlock()
+                    },
+                )
+                if (!entry.deviceId.isNullOrBlank()) {
                     DropdownMenuItem(
-                        text = {
-                            Text(
-                                if (entry.isBlocked) {
-                                    strings.whyBlockedMenuTitle
-                                } else {
-                                    strings.queryDetailsMenuTitle
-                                },
-                            )
-                        },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null) },
+                        text = { Text(strings.filterByDeviceAction) },
+                        leadingIcon = { Icon(Icons.Rounded.Devices, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
-                            onInspectEntry()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(strings.allowInAllowlist) },
-                        leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
-                        enabled = canEdit,
-                        onClick = {
-                            menuExpanded = false
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onQuickAllow()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(strings.blockInDenylist) },
-                        leadingIcon = { Icon(Icons.Rounded.Block, contentDescription = null) },
-                        enabled = canEdit,
-                        onClick = {
-                            menuExpanded = false
-                            onQuickBlock()
-                        },
-                    )
-                    if (!entry.deviceId.isNullOrBlank()) {
-                        DropdownMenuItem(
-                            text = { Text(strings.filterByDeviceAction) },
-                            leadingIcon = { Icon(Icons.Rounded.Devices, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onSelectDevice(entry.deviceId, entry.deviceName)
-                            },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(strings.copy) },
-                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onCopyDomain()
+                            onSelectDevice(entry.deviceId, entry.deviceName)
                         },
                     )
                 }
+                DropdownMenuItem(
+                    text = { Text(strings.copyLogDomain) },
+                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        onCopyDomain()
+                    },
+                )
             }
         }
     }

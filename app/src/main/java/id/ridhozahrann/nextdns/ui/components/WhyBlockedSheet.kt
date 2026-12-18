@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -16,29 +15,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
@@ -291,6 +293,8 @@ fun WhyBlockedSheet(
     val isEnglish = strings.isEnglish
     val semantic = NextDnsThemeTokens.semantic
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showMoreActions by remember(entry) { mutableStateOf(false) }
+    var showTechnicalDetails by remember(entry) { mutableStateOf(false) }
 
     val explanation = remember(entry, catalog, isEnglish) {
         buildDomainBlockExplanation(entry = entry, catalog = catalog, isEnglish = isEnglish)
@@ -351,19 +355,12 @@ fun WhyBlockedSheet(
                     contentDescription = null,
                     tint = if (entry.isBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (entry.isBlocked) strings.whyBlockedMenuTitle else strings.queryDetailsMenuTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(
-                        text = strings.whyBlockedSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = if (entry.isBlocked) strings.whyBlockedMenuTitle else strings.queryDetailsMenuTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
             }
 
             TonalGroup {
@@ -373,12 +370,18 @@ fun WhyBlockedSheet(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = entry.domain,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = entry.domain,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { onCopyDomain(explanation.exactDomain) }) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = strings.copyLogDomain)
+                        }
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -395,31 +398,10 @@ fun WhyBlockedSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (techDetails.isNotEmpty()) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            techDetails.forEach { detail ->
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                ) {
-                                    Text(
-                                        text = detail,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
-            if (explanation.reasons.isEmpty()) {
+            if (explanation.reasons.isEmpty() && entry.isBlocked) {
                 TonalGroup {
                     Text(
                         text = strings.whyBlockedNoReasonHint,
@@ -430,13 +412,14 @@ fun WhyBlockedSheet(
                             .padding(16.dp),
                     )
                 }
-            } else {
+            } else if (explanation.reasons.isNotEmpty()) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 260.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    SectionHeader(
+                        title = if (entry.isBlocked) strings.whyBlockedReasonsTitle else strings.logQueryReasonsTitle,
+                    )
                     explanation.reasons.forEach { item ->
                         TonalGroup {
                             Column(
@@ -454,8 +437,6 @@ fun WhyBlockedSheet(
                                         text = item.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
                                     )
                                     Surface(
@@ -477,16 +458,9 @@ fun WhyBlockedSheet(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                OutlinedButton(
+                                TextButton(
                                     onClick = { onFilterByReason(item.reason) },
-                                    shape = RoundedCornerShape(10.dp),
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.FilterList,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(strings.whyBlockedFilterByReason)
                                 }
                             }
@@ -495,14 +469,21 @@ fun WhyBlockedSheet(
                 }
             }
 
-            if (canEdit) {
-                if (entry.isBlocked || !isExactAllowed) {
+            if (canEdit && entry.isBlocked) {
+                SectionHeader(title = strings.whyBlockedActionsTitle)
+                if (isExactAllowed) {
+                    Text(strings.whyBlockedAlreadyAllowed, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text(
+                        strings.whyBlockedAllowExactHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Button(
                         onClick = {
                             onAllowDomain(explanation.exactDomain)
                             onDismiss()
                         },
-                        enabled = !isExactAllowed,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
                     ) {
@@ -512,83 +493,99 @@ fun WhyBlockedSheet(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isExactAllowed) {
-                                strings.whyBlockedAlreadyAllowed
-                            } else {
-                                String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain)
-                            },
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                explanation.rootDomain?.let { root ->
-                    FilledTonalButton(
-                        onClick = {
-                            onAllowDomain(root)
-                            onDismiss()
-                        },
-                        enabled = !isRootAllowed,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircleOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isRootAllowed) {
-                                "$root — ${strings.whyBlockedAlreadyAllowed}"
-                            } else {
-                                String.format(Locale.ROOT, strings.whyBlockedAllowRootFormat, root)
-                            },
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        text = strings.whyBlockedRootNote,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                if (!entry.isBlocked) {
-                    OutlinedButton(
-                        onClick = {
-                            onBlockDomain(explanation.exactDomain)
-                            onDismiss()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Block,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(strings.blockInDenylist)
+                        Text(String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain))
                     }
                 }
             }
 
-            OutlinedButton(
-                onClick = { onCopyDomain(explanation.exactDomain) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.ContentCopy,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(strings.copy)
+            if (canEdit && (explanation.rootDomain != null || !entry.isBlocked)) {
+                TextButton(onClick = { showMoreActions = !showMoreActions }) {
+                    Text(if (showMoreActions) strings.whyBlockedFewerActions else strings.whyBlockedMoreActions)
+                    Icon(
+                        imageVector = if (showMoreActions) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (showMoreActions) {
+                    if (!entry.isBlocked && !isExactAllowed) {
+                        OutlinedButton(
+                            onClick = {
+                                onAllowDomain(explanation.exactDomain)
+                                onDismiss()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain))
+                        }
+                    }
+                    explanation.rootDomain?.let { root ->
+                        Text(
+                            text = strings.whyBlockedRootNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                onAllowDomain(root)
+                                onDismiss()
+                            },
+                            enabled = !isRootAllowed,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                if (isRootAllowed) {
+                                    "$root · ${strings.whyBlockedAlreadyAllowed}"
+                                } else {
+                                    String.format(Locale.ROOT, strings.whyBlockedAllowRootFormat, root)
+                                },
+                            )
+                        }
+                    }
+                    if (!entry.isBlocked) {
+                        OutlinedButton(
+                            onClick = {
+                                onBlockDomain(explanation.exactDomain)
+                                onDismiss()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(strings.blockInDenylist)
+                        }
+                    }
+                }
+            }
+
+            if (techDetails.isNotEmpty()) {
+                TextButton(onClick = { showTechnicalDetails = !showTechnicalDetails }) {
+                    Text(strings.logQueryTechnicalDetails)
+                    Icon(
+                        imageVector = if (showTechnicalDetails) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (showTechnicalDetails) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        techDetails.forEach { detail ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                Text(
+                                    text = detail,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

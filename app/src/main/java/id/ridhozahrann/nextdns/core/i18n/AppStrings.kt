@@ -160,6 +160,12 @@ interface AppStrings {
     val applyNow: String
     // Logs Screen
     val searchLogsPlaceholder: String
+    val searchLogsLabel: String
+    val noLogsForDomainFormat: String
+    val noLogsForDomainHint: String
+    val showAllLogStatuses: String
+    val clearLogDeviceFilter: String
+    val clearLogReasonFilter: String
     val clearSearchDesc: String
     val querySummaryTitle: String
     val totalQueriesLabel: String
@@ -598,8 +604,15 @@ interface AppStrings {
     val whyBlockedAction: String
     val whyBlockedMenuTitle: String
     val queryDetailsMenuTitle: String
-    val whyBlockedSubtitle: String
     val whyBlockedNoReasonHint: String
+    val whyBlockedReasonsTitle: String
+    val logQueryReasonsTitle: String
+    val whyBlockedActionsTitle: String
+    val whyBlockedAllowExactHint: String
+    val whyBlockedMoreActions: String
+    val whyBlockedFewerActions: String
+    val logQueryTechnicalDetails: String
+    val copyLogDomain: String
     val whyBlockedAllowExactFormat: String // %s = exact domain
     val whyBlockedAllowRootFormat: String // %s = root domain
     val whyBlockedRootNote: String
@@ -816,7 +829,13 @@ interface AppStrings {
             override val applyDialogAllowTitle = "Allow nextdns.io"
             override val applyDialogAllowSubtitle = "Prevents third-party blocklists from blocking NextDNS itself."
             override val applyNow = "Apply preset"
-            override val searchLogsPlaceholder = "Search domain in DNS logs..."
+            override val searchLogsPlaceholder = "example.com"
+            override val searchLogsLabel = "Search by domain"
+            override val noLogsForDomainFormat = "No results for %s"
+            override val noLogsForDomainHint = "Try the domain without the rest of the URL, or check your filters."
+            override val showAllLogStatuses = "Show all statuses"
+            override val clearLogDeviceFilter = "Clear device filter"
+            override val clearLogReasonFilter = "Clear reason filter"
             override val clearSearchDesc = "Clear"
             override val querySummaryTitle = "Query summary"
             override val totalQueriesLabel = "Total"
@@ -1235,13 +1254,20 @@ interface AppStrings {
             override val glossaryTitle = "Glossary"
             override val glossarySubtitle = "What the technical terms in this app mean"
             override val glossaryBody = "CSAM — blocks child sexual abuse material (Project Arachnid list).\nNRD — Newly Registered Domains: blocks domains registered in the last 30 days.\nECS — EDNS Client Subnet: lets websites/CDNs see your approximate region for faster routing.\nBAV — Bypass Age Verification: skips age gates on sites that support it.\nCNAME — an alias record; CNAME flattening follows it so trackers hiding behind aliases still get blocked.\nDNS rebinding — an attack where a site makes your router talk to its LAN devices; blocking it protects home networks.\nBlock page — the warning page shown when a domain is blocked; needs the NextDNS root CA on some browsers.\nTLD — top-level domain ending, e.g. .zip or .com. Blocking a whole TLD affects every site with that ending.\nDoT / DoH — Private DNS over TLS / over HTTPS: the encrypted connection your phone uses to reach NextDNS."
-            override val whyBlockedAction = "Why?"
+            override val whyBlockedAction = "Why blocked?"
             override val whyBlockedMenuTitle = "Why was this blocked?"
             override val queryDetailsMenuTitle = "Query details"
-            override val whyBlockedSubtitle = "Matched rules & blocklists for this query"
-            override val whyBlockedNoReasonHint = "NextDNS did not attach a specific blocklist reason to this query record."
-            override val whyBlockedAllowExactFormat = "Allow exact: %s"
-            override val whyBlockedAllowRootFormat = "Allow root: %s"
+            override val whyBlockedNoReasonHint = "NextDNS did not report which rule blocked this request."
+            override val whyBlockedReasonsTitle = "Matched blocking rules"
+            override val logQueryReasonsTitle = "Matched rules"
+            override val whyBlockedActionsTitle = "What you can do"
+            override val whyBlockedAllowExactHint = "If this block is unexpected, start with the domain shown above."
+            override val whyBlockedMoreActions = "More actions"
+            override val whyBlockedFewerActions = "Fewer actions"
+            override val logQueryTechnicalDetails = "Technical details"
+            override val copyLogDomain = "Copy domain"
+            override val whyBlockedAllowExactFormat = "Allow %s"
+            override val whyBlockedAllowRootFormat = "Allow %s and subdomains"
             override val whyBlockedRootNote = "Allowing the root domain covers all its subdomains in NextDNS."
             override val whyBlockedAlreadyAllowed = "Already in Allowlist"
             override val whyBlockedFilterByReason = "Filter logs by this rule"
