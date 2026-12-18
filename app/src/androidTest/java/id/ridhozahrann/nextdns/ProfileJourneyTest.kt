@@ -62,7 +62,7 @@ class ProfileJourneyTest {
             MainViewModel(
                 repository = repository,
                 keyStore = InMemoryApiKeyStore(),
-                prefsStore = InMemoryPreferencesStore(),
+                prefsStore = InMemoryPreferencesStore(onboardingCompleted = false),
                 catalog = FeatureCatalog.EMPTY,
                 debounceMillis = 0,
             )
