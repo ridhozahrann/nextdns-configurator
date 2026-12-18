@@ -197,6 +197,7 @@ class CriticalFlowsComposeTest {
             }
         }
 
+        composeRule.onNodeWithText(AppStrings.En.sectionBackupAndHistory).performClick()
         val restoreRowMatcher = hasText(AppStrings.En.restoreBackupRowTitle)
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(restoreRowMatcher)
         composeRule.onNode(restoreRowMatcher).performClick()

@@ -16,6 +16,8 @@ interface AppStrings {
     val savedDefault: String
     val saveFailedUnchanged: String
     val undo: String
+    val lastChangeTitle: String
+    val lastChangeUndoHint: String
     val cancel: String
     val save: String
     val delete: String
@@ -573,6 +575,9 @@ interface AppStrings {
     val aboutLicenseSubtitle: String
     val aboutPrivacyNote: String
     val aboutAffiliationDisclaimer: String
+    val glossaryTitle: String
+    val glossarySubtitle: String
+    val glossaryBody: String
     // Why blocked inspector
     val whyBlockedAction: String
     val whyBlockedMenuTitle: String
@@ -657,6 +662,8 @@ interface AppStrings {
             override val savedDefault = "Saved"
             override val saveFailedUnchanged = "Failed to save — settings unchanged"
             override val undo = "Undo"
+            override val lastChangeTitle = "Last change"
+            override val lastChangeUndoHint = "Tap to undo"
             override val cancel = "Cancel"
             override val save = "Save"
             override val delete = "Delete"
@@ -1193,6 +1200,9 @@ interface AppStrings {
             override val aboutLicenseSubtitle = "Open-source license terms"
             override val aboutPrivacyNote = "Privacy: No telemetry or analytics SDKs. Your API key is encrypted locally with Android Keystore and sent only to api.nextdns.io."
             override val aboutAffiliationDisclaimer = "Independent open-source client. Not affiliated with or endorsed by NextDNS, Inc."
+            override val glossaryTitle = "Glossary"
+            override val glossarySubtitle = "What the technical terms in this app mean"
+            override val glossaryBody = "CSAM — blocks child sexual abuse material (Project Arachnid list).\nNRD — Newly Registered Domains: blocks domains registered in the last 30 days.\nECS — EDNS Client Subnet: lets websites/CDNs see your approximate region for faster routing.\nBAV — Bypass Age Verification: skips age gates on sites that support it.\nCNAME — an alias record; CNAME flattening follows it so trackers hiding behind aliases still get blocked.\nDNS rebinding — an attack where a site makes your router talk to its LAN devices; blocking it protects home networks.\nBlock page — the warning page shown when a domain is blocked; needs the NextDNS root CA on some browsers.\nTLD — top-level domain ending, e.g. .zip or .com. Blocking a whole TLD affects every site with that ending.\nDoT / DoH — Private DNS over TLS / over HTTPS: the encrypted connection your phone uses to reach NextDNS."
             override val whyBlockedAction = "Why?"
             override val whyBlockedMenuTitle = "Why was this blocked?"
             override val queryDetailsMenuTitle = "Query details"

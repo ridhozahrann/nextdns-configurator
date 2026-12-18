@@ -44,7 +44,10 @@ import id.ridhozahrann.nextdns.data.model.RiskLevel
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.data.model.SettingsConfig
 import id.ridhozahrann.nextdns.ui.state.AuthStage
+import id.ridhozahrann.nextdns.ui.state.LastChangeRecord
 import id.ridhozahrann.nextdns.ui.state.MainViewModel
+import id.ridhozahrann.nextdns.ui.state.decodeLastChange
+import id.ridhozahrann.nextdns.ui.state.encodeLastChange
 import id.ridhozahrann.nextdns.ui.state.SyncStatus
 import id.ridhozahrann.nextdns.ui.state.UiEvent
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +82,22 @@ class MainViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `last change codec round-trips titles with separators`() {
+        val record = LastChangeRecord(
+            kind = "section",
+            id = "security:csam",
+            enabled = true,
+            atMillis = 123456789L,
+            title = "Block CSAM | pipe & amp",
+        )
+        assertEquals(record, decodeLastChange(encodeLastChange(record)))
+        assertNull(decodeLastChange(null))
+        assertNull(decodeLastChange(""))
+        assertNull(decodeLastChange("not-a-record"))
+        assertNull(decodeLastChange("section|security:csam|maybe|123|Title"))
     }
 
     @Test

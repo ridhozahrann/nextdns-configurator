@@ -44,7 +44,9 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Http
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.MoreVert
@@ -147,6 +149,7 @@ fun SettingsScreen(
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetShowBeta: (Boolean) -> Unit,
     onSetAdvancedMode: (Boolean) -> Unit = {},
+    onUndoLastChange: () -> Unit = {},
     onPrivateDnsDeviceNameChange: (String) -> Unit = {},
     onCopyHostname: (String) -> Unit,
     onToggleSectionBoolean: (section: String, key: String, newValue: Boolean, displayTitle: String?) -> Unit,
@@ -206,6 +209,8 @@ fun SettingsScreen(
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
     var showPasteJsonDialog by remember { mutableStateOf(false) }
     var settingsQuery by rememberSaveable { mutableStateOf("") }
+    var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
+    var showGlossaryDialog by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -373,7 +378,23 @@ fun SettingsScreen(
         "license",
         "mit",
         "privacy",
+        strings.glossaryTitle,
+        "glossary",
+        "terms",
     )
+
+    // Hub mode (no page selected, no query) shows only the hub; searching or opening a
+    // hub row shows the matching section(s).
+    val sectionVisible = { page: String ->
+        settingsPage == page || (settingsPage == null && settingsQuery.isNotEmpty())
+    }
+    val visiblePrefs = showPrefs && sectionVisible("prefs")
+    val visibleDeviceDns = showDeviceDns && sectionVisible("device")
+    val visibleControls = showControls && sectionVisible("controls")
+    val visibleBackup = showBackup && sectionVisible("backup")
+    val visibleAccount = showAccount && sectionVisible("account")
+    val visibleAppSecurity = showAppSecurity && sectionVisible("security")
+    val visibleAbout = showAbout && sectionVisible("about")
 
     LazyColumn(
         state = listState,
@@ -386,7 +407,10 @@ fun SettingsScreen(
         item(key = "settings_search") {
             OutlinedTextField(
                 value = settingsQuery,
-                onValueChange = { settingsQuery = it },
+                onValueChange = {
+                    settingsQuery = it
+                    if (it.isNotEmpty()) settingsPage = null
+                },
                 placeholder = { Text(strings.searchSettingsPlaceholder) },
                 leadingIcon = {
                     Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
@@ -407,7 +431,92 @@ fun SettingsScreen(
             )
         }
 
-        if (!showPrefs && !showDeviceDns && !showControls && !showBackup && !showAccount && !showAppSecurity && !showAbout) {
+        if (settingsPage == null && settingsQuery.isEmpty()) {
+            item(key = "settings_hub") {
+                val hubBackupSubtitle = if (state.profileSnapshots.isEmpty()) {
+                    strings.rollbackHistorySubtitleEmpty
+                } else {
+                    String.format(Locale.ROOT, strings.rollbackHistorySubtitleCountFormat, state.profileSnapshots.size)
+                }
+                TonalGroup {
+                    ProfileControlRow(
+                        icon = Icons.Rounded.Dns,
+                        title = strings.sectionDeviceDns,
+                        subtitle = strings.deviceDnsHint,
+                        onClick = { settingsPage = "device" },
+                    )
+                    GroupDivider()
+                    ProfileControlRow(
+                        icon = Icons.Rounded.Tune,
+                        title = strings.sectionProfileControls,
+                        subtitle = strings.sectionProfileControlsSubtitle,
+                        onClick = { settingsPage = "controls" },
+                    )
+                    GroupDivider()
+                    ProfileControlRow(
+                        icon = Icons.Rounded.History,
+                        title = strings.sectionBackupAndHistory,
+                        subtitle = hubBackupSubtitle,
+                        onClick = { settingsPage = "backup" },
+                    )
+                    GroupDivider()
+                    ProfileControlRow(
+                        icon = Icons.Rounded.Palette,
+                        title = strings.sectionPreferences,
+                        subtitle = state.themeMode.label(isEnglish),
+                        onClick = { settingsPage = "prefs" },
+                    )
+                    GroupDivider()
+                    ProfileControlRow(
+                        icon = Icons.Rounded.Key,
+                        title = strings.sectionAccount,
+                        subtitle = strings.accountsEncryptedNote,
+                        onClick = { settingsPage = "account" },
+                    )
+                    GroupDivider()
+                    ProfileControlRow(
+                        icon = Icons.Rounded.Lock,
+                        title = strings.sectionAppLock,
+                        subtitle = strings.appLockToggleTitle,
+                        onClick = { settingsPage = "security" },
+                    )
+                    GroupDivider()
+                    ProfileControlRow(
+                        icon = Icons.Rounded.RocketLaunch,
+                        title = strings.sectionAboutAndUpdates,
+                        subtitle = strings.aboutPrivacyNote,
+                        onClick = { settingsPage = "about" },
+                    )
+                }
+            }
+        }
+
+        if (settingsPage != null) {
+            item(key = "settings_back") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { settingsPage = null }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = strings.navigateBack,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+
+        if (!visiblePrefs && !visibleDeviceDns && !visibleControls && !visibleBackup && !visibleAccount && !visibleAppSecurity && !visibleAbout) {
             item(key = "settings_empty_search") {
                 TonalGroup {
                     Column(
@@ -436,7 +545,7 @@ fun SettingsScreen(
         }
 
         // 1. Device Private DNS
-        if (showDeviceDns) {
+        if (visibleDeviceDns) {
             item(key = "settings_device_dns") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionHeader(title = strings.sectionDeviceDns)
@@ -552,7 +661,7 @@ fun SettingsScreen(
         }
 
         // 3. Manual Profile Controls
-        if (showControls) {
+        if (visibleControls) {
             item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(
@@ -637,7 +746,7 @@ fun SettingsScreen(
         }
 
         // 4. Backup & History
-        if (showBackup) {
+        if (visibleBackup) {
             item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(title = strings.sectionBackupAndHistory)
@@ -683,6 +792,20 @@ fun SettingsScreen(
                         subtitle = snapSubtitle,
                         onClick = { showRollbackSheet = true },
                     )
+                    if (state.lastChangeTitle != null) {
+                        GroupDivider()
+                        val lastChangeSubtitle = listOfNotNull(
+                            state.lastChangeTitle,
+                            state.lastChangeAtMillis?.let { formatRelativeSyncTime(it, isEnglish = isEnglish) },
+                            strings.lastChangeUndoHint,
+                        ).joinToString(" · ")
+                        ProfileControlRow(
+                            icon = Icons.Rounded.History,
+                            title = strings.lastChangeTitle,
+                            subtitle = lastChangeSubtitle,
+                            onClick = onUndoLastChange,
+                        )
+                    }
                     if (state.profiles.size >= 2 && onOpenCompareProfiles != null) {
                         GroupDivider()
                         ProfileControlRow(
@@ -698,7 +821,7 @@ fun SettingsScreen(
         }
 
         // 4. Preferences (App)
-        if (showPrefs) {
+        if (visiblePrefs) {
             item(key = "settings_prefs") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionHeader(title = strings.sectionPreferences)
@@ -767,7 +890,7 @@ fun SettingsScreen(
         }
 
         // 5. Account
-        if (showAccount) {
+        if (visibleAccount) {
             item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(
@@ -930,7 +1053,7 @@ fun SettingsScreen(
         }
 
         // 5b. App Security
-        if (showAppSecurity) {
+        if (visibleAppSecurity) {
             item(key = "settings_app_security") {
             var timeoutMenuExpanded by remember { mutableStateOf(false) }
             val timeoutArrowRotation by animateFloatAsState(
@@ -1150,7 +1273,7 @@ fun SettingsScreen(
         }
 
         // 6. About & Updates
-        if (showAbout) {
+        if (visibleAbout) {
             item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(title = strings.sectionAboutAndUpdates)
@@ -1182,6 +1305,15 @@ fun SettingsScreen(
                         title = strings.onboardingReplayTitle,
                         subtitle = strings.onboardingReplaySubtitle,
                         onClick = onOpenOnboardingWizard,
+                    )
+
+                    GroupDivider()
+
+                    ProfileControlRow(
+                        icon = Icons.Rounded.Info,
+                        title = strings.glossaryTitle,
+                        subtitle = strings.glossarySubtitle,
+                        onClick = { showGlossaryDialog = true },
                     )
 
                     GroupDivider()
@@ -1461,6 +1593,19 @@ fun SettingsScreen(
             onRestoreSnapshot = onRestoreSnapshot,
             onDeleteSnapshot = onDeleteSnapshot,
             onDismiss = { showRollbackSheet = false },
+        )
+    }
+
+    if (showGlossaryDialog) {
+        AlertDialog(
+            onDismissRequest = { showGlossaryDialog = false },
+            title = { Text(strings.glossaryTitle) },
+            text = { Text(strings.glossaryBody) },
+            confirmButton = {
+                TextButton(onClick = { showGlossaryDialog = false }) {
+                    Text(strings.close)
+                }
+            },
         )
     }
 

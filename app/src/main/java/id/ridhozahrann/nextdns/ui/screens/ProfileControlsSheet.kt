@@ -271,7 +271,7 @@ fun ProfileControlsSheet(
                 when (category) {
                     ProfileControlCategory.SECURITY -> {
                         val features = state.catalog.featuresForSection("security")
-                            .filter { state.showBetaFeatures || !it.isBeta }
+                            .filter { (state.showBetaFeatures || !it.isBeta) && (state.isAdvancedMode || it.isSimple) }
                         if (features.isNotEmpty()) {
                             item {
                                 TonalGroup {
@@ -422,7 +422,7 @@ fun ProfileControlsSheet(
 
                 ProfileControlCategory.PRIVACY -> {
                     val features = state.catalog.featuresForSection("privacy")
-                        .filter { state.showBetaFeatures || !it.isBeta }
+                        .filter { (state.showBetaFeatures || !it.isBeta) && (state.isAdvancedMode || it.isSimple) }
                     if (features.isNotEmpty()) {
                         item {
                             TonalGroup {
@@ -631,7 +631,7 @@ fun ProfileControlsSheet(
 
                 ProfileControlCategory.PARENTAL -> {
                     val features = state.catalog.featuresForSection("parentalControl")
-                        .filter { state.showBetaFeatures || !it.isBeta }
+                        .filter { (state.showBetaFeatures || !it.isBeta) && (state.isAdvancedMode || it.isSimple) }
                     if (features.isNotEmpty()) {
                         item {
                             TonalGroup {
@@ -911,7 +911,7 @@ fun ProfileControlsSheet(
 
                 ProfileControlCategory.NEXTDNS_SETTINGS -> {
                     val features = state.catalog.featuresForSection("settings")
-                        .filter { state.showBetaFeatures || !it.isBeta }
+                        .filter { (state.showBetaFeatures || !it.isBeta) && (state.isAdvancedMode || it.isSimple) }
                     if (features.isNotEmpty()) {
                         item {
                             TonalGroup {

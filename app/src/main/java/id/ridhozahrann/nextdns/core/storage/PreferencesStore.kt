@@ -103,6 +103,9 @@ interface PreferencesStore {
     var onboardingCompleted: Boolean
         get() = false
         set(_) {}
+    var lastChangeEncoded: String?
+        get() = null
+        set(_) {}
     fun readProfileSnapshotsJson(profileId: String): String? = null
     fun writeProfileSnapshotsJson(profileId: String, json: String?) {}
     fun readActiveProfileIdForAccount(accountId: String): String? = activeProfileId
@@ -219,6 +222,16 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
             }
         }
 
+    override var lastChangeEncoded: String?
+        get() = prefs.getString("last_change_encoded", null)
+        set(value) {
+            if (value.isNullOrBlank()) {
+                prefs.edit().remove("last_change_encoded").apply()
+            } else {
+                prefs.edit().putString("last_change_encoded", value).apply()
+            }
+        }
+
     override var lastUpdateCheckMillis: Long?
         get() = if (prefs.contains("last_update_check_millis")) {
             prefs.getLong("last_update_check_millis", 0L).takeIf { it > 0L }
@@ -322,6 +335,7 @@ class InMemoryPreferencesStore(
     override var appLockTimeoutId: String? = null,
     override var hideAppPreview: Boolean = true,
     override var onboardingCompleted: Boolean = true,
+    override var lastChangeEncoded: String? = null,
 ) : PreferencesStore {
     private val snapshotsByProfile = mutableMapOf<String, String>()
     private val activeProfileByAccount = mutableMapOf<String, String>()

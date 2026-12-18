@@ -2,6 +2,8 @@ package id.ridhozahrann.nextdns.ui.state
 
 import android.content.Context
 import androidx.lifecycle.ViewModel
+import java.net.URLDecoder
+import java.net.URLEncoder
 import androidx.lifecycle.ViewModelProvider
 import id.ridhozahrann.nextdns.BuildConfig
 import id.ridhozahrann.nextdns.core.backup.ProfileBackupManager
@@ -124,6 +126,9 @@ data class AppUiState(
     val isMutatingProfile: Boolean = false,
     val privateDnsDeviceName: String = "",
     val isAdvancedMode: Boolean = false,
+    val lastChangeTitle: String? = null,
+    val lastChangeEnabled: Boolean? = null,
+    val lastChangeAtMillis: Long? = null,
     val showBetaFeatures: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val syncStatus: SyncStatus = SyncStatus.Idle,
@@ -199,6 +204,36 @@ data class AppUiState(
         get() = accounts.firstOrNull { it.id == activeAccountId } ?: accounts.firstOrNull()
 }
 
+internal data class LastChangeRecord(
+    val kind: String,
+    val id: String,
+    val enabled: Boolean,
+    val atMillis: Long,
+    val title: String,
+)
+
+internal fun encodeLastChange(record: LastChangeRecord): String {
+    val encodedTitle = URLEncoder.encode(record.title, "UTF-8")
+    return listOf(record.kind, record.id, record.enabled.toString(), record.atMillis.toString(), encodedTitle)
+        .joinToString("|")
+}
+
+internal fun decodeLastChange(raw: String?): LastChangeRecord? {
+    if (raw.isNullOrBlank()) return null
+    val parts = raw.split("|", limit = 5)
+    if (parts.size != 5) return null
+    val enabled = parts[2].toBooleanStrictOrNull() ?: return null
+    val atMillis = parts[3].toLongOrNull() ?: return null
+    val title = runCatching { URLDecoder.decode(parts[4], "UTF-8") }.getOrNull() ?: return null
+    return LastChangeRecord(
+        kind = parts[0],
+        id = parts[1],
+        enabled = enabled,
+        atMillis = atMillis,
+        title = title,
+    )
+}
+
 class MainViewModel(
     override val repository: NextDnsRepository,
     private val keyStore: ApiKeyStore,
@@ -263,6 +298,15 @@ class MainViewModel(
     private val guideController = GuideApplyCoordinator(this)
 
     init {
+        decodeLastChange(prefsStore.lastChangeEncoded)?.let { record ->
+            _uiState.update {
+                it.copy(
+                    lastChangeTitle = record.title,
+                    lastChangeEnabled = record.enabled,
+                    lastChangeAtMillis = record.atMillis,
+                )
+            }
+        }
         restoreSession()
     }
 
@@ -1229,6 +1273,38 @@ class MainViewModel(
         _uiState.update { it.copy(isAdvancedMode = enabled) }
     }
 
+    private fun recordLastChange(kind: String, id: String, enabled: Boolean, title: String) {
+        val now = clockMillis()
+        prefsStore.lastChangeEncoded = encodeLastChange(
+            LastChangeRecord(kind = kind, id = id, enabled = enabled, atMillis = now, title = title)
+        )
+        _uiState.update {
+            it.copy(lastChangeTitle = title, lastChangeEnabled = enabled, lastChangeAtMillis = now)
+        }
+    }
+
+    fun undoLastChange() {
+        val record = decodeLastChange(prefsStore.lastChangeEncoded) ?: return
+        prefsStore.lastChangeEncoded = null
+        _uiState.update {
+            it.copy(lastChangeTitle = null, lastChangeEnabled = null, lastChangeAtMillis = null)
+        }
+        val inverse = !record.enabled
+        when (record.kind) {
+            "section" -> {
+                val section = record.id.substringBefore(":")
+                val key = record.id.substringAfter(":", missingDelimiterValue = "")
+                if (key.isNotEmpty()) {
+                    toggleSectionBoolean(section, key, inverse, record.title, fromUndo = true)
+                }
+            }
+            "blocklist" -> toggleBlocklist(record.id, inverse, record.title, fromUndo = true)
+            "native" -> toggleNativeTracker(record.id, inverse, record.title, fromUndo = true)
+            "parentalCategory" -> toggleParentalCategory(record.id, inverse, record.title, fromUndo = true)
+            "parentalService" -> toggleParentalService(record.id, inverse, record.title, fromUndo = true)
+        }
+    }
+
     fun setShowBetaFeatures(enabled: Boolean) {
         prefsStore.showBetaFeatures = enabled
         _uiState.update { it.copy(showBetaFeatures = enabled) }
@@ -1596,6 +1672,9 @@ class MainViewModel(
                 }
                 if (!isCurrentSession(profileId, sessionId)) return@run
                 markSaved()
+                if (!fromUndo) {
+                    recordLastChange("section", "$section:$key", newValue, displayTitle ?: key)
+                }
                 if (!fromUndo && displayTitle != null) {
                     val statusWord = if (isEn()) {
                         if (newValue) "enabled" else "disabled"
@@ -1670,6 +1749,7 @@ class MainViewModel(
                 if (!isCurrentSession(profileId, sessionId)) return@run
                 markSaved()
                 if (!fromUndo) {
+                    recordLastChange("blocklist", blocklistId, enabled, title)
                     _events.tryEmit(
                         UiEvent.ShowSnackbar(
                             message = if (isEn()) {
@@ -1721,6 +1801,7 @@ class MainViewModel(
                 if (!isCurrentSession(profileId, sessionId)) return@run
                 markSaved()
                 if (!fromUndo) {
+                    recordLastChange("native", nativeId, enabled, title)
                     _events.tryEmit(
                         UiEvent.ShowSnackbar(
                             message = if (isEn()) {
@@ -1779,6 +1860,7 @@ class MainViewModel(
                 if (!isCurrentSession(profileId, sessionId)) return@run
                 markSaved()
                 if (!fromUndo) {
+                    recordLastChange("parentalCategory", categoryId, active, title)
                     _events.tryEmit(
                         UiEvent.ShowSnackbar(
                             message = if (isEn()) {
@@ -1837,6 +1919,7 @@ class MainViewModel(
                 if (!isCurrentSession(profileId, sessionId)) return@run
                 markSaved()
                 if (!fromUndo) {
+                    recordLastChange("parentalService", serviceId, active, title)
                     _events.tryEmit(
                         UiEvent.ShowSnackbar(
                             message = if (isEn()) {
