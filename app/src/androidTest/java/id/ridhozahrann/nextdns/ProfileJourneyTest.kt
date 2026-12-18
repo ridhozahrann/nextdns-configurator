@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -91,6 +92,11 @@ class ProfileJourneyTest {
             composeRule.onNodeWithText(strings.onboardingStep1Title).performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText(strings.onboardingNext).performScrollTo().performClick()
             composeRule.onNodeWithText(strings.onboardingNext).performScrollTo().performClick()
+            composeRule.onNodeWithText(strings.checkAction).performScrollTo().performClick()
+            composeRule.waitUntil(5_000) {
+                val state = viewModel.uiState.value
+                state.dnsConnectionTest != null && state.hasLoadedProfileData
+            }
             composeRule.onNodeWithText(strings.onboardingFinish).performScrollTo().performClick()
             val homeList = composeRule.onNode(hasScrollToNodeAction())
             homeList.performScrollToNode(hasText(strings.deviceStatusVerified))
@@ -101,8 +107,14 @@ class ProfileJourneyTest {
             composeRule.onNodeWithText(strings.navLogs).performClick()
             composeRule.onNode(hasSetTextAction() and hasText(strings.searchLogsLabel))
                 .performTextInput(repository.blockedDomain)
+                .performImeAction()
+            composeRule.waitUntil(5_000) {
+                val state = viewModel.uiState.value
+                !state.isLoadingLogs && state.logs.any { it.domain == repository.blockedDomain }
+            }
+            composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(strings.whyBlockedAction))
             composeRule.onNodeWithText(strings.whyBlockedAction).performClick()
-            composeRule.onNodeWithText(strings.whyBlockedReasonsTitle).assertIsDisplayed()
+            composeRule.onNodeWithText(strings.whyBlockedReasonsTitle).performScrollTo().assertIsDisplayed()
             val allowLabel = String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, repository.blockedDomain)
             composeRule.onNodeWithText(allowLabel).performScrollTo().performClick()
             composeRule.waitUntil(5_000) { viewModel.uiState.value.allowlist.any { it.id == repository.blockedDomain } }
@@ -110,6 +122,7 @@ class ProfileJourneyTest {
             composeRule.onNodeWithText(strings.navLists).performClick()
             composeRule.onNodeWithText("Allowlist").performClick()
             val ruleSwitch = String.format(Locale.ROOT, strings.domainRuleSwitchFormat, repository.blockedDomain)
+            composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(repository.blockedDomain))
             composeRule.onNodeWithContentDescription(ruleSwitch).performClick()
             composeRule.waitUntil(5_000) { viewModel.uiState.value.allowlist.any { !it.active } }
             composeRule.onNodeWithText(strings.pausedNotDeleted).assertIsDisplayed()
@@ -137,7 +150,11 @@ class ProfileJourneyTest {
             composeRule.onNodeWithText(strings.rollbackRestoreAction).performClick()
             composeRule.waitUntil(5_000) {
                 val state = viewModel.uiState.value
-                state.denylist.isEmpty() && state.profileSnapshots.isNotEmpty() && !state.isApplyingGuidePreset
+                state.denylist.isEmpty() && state.profileSnapshots.isNotEmpty() &&
+                    !state.isApplyingGuidePreset && state.allowlist.singleOrNull() == DomainRule(
+                        repository.blockedDomain,
+                        active = true,
+                    )
             }
         } finally {
             composeRule.runOnIdle { viewModel.dispose() }
