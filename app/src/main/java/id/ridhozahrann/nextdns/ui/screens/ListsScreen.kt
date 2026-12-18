@@ -2,10 +2,11 @@ package id.ridhozahrann.nextdns.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +21,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -40,9 +43,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +69,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -139,7 +143,7 @@ fun filterAndSortDomainRules(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ListsScreen(
     state: AppUiState,
@@ -159,10 +163,11 @@ fun ListsScreen(
     val isEnglish = strings.isEnglish
     val canEdit = state.activeProfile?.canEditSettings != false
 
-    var showAddDialog by remember { mutableStateOf(false) }
-    var packsExpanded by remember { mutableStateOf(false) }
-
     val activeType = state.activeListType
+    val activeListLabel = activeType.shortLabel(isEnglish)
+    val addToListLabel = "${strings.addToTitlePrefix} $activeListLabel"
+    var showAddDialog by remember(state.activeProfile?.id, activeType, canEdit) { mutableStateOf(false) }
+    var packsExpanded by remember { mutableStateOf(false) }
     var activeFilter by rememberSaveable(activeType) { mutableStateOf(ListRuleFilter.ALL) }
     var activeSort by rememberSaveable { mutableStateOf(ListRuleSort.DEFAULT) }
 
@@ -212,13 +217,13 @@ fun ListsScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             if (canEdit) {
-                FloatingActionButton(
+                ExtendedFloatingActionButton(
                     onClick = { showAddDialog = true },
+                    text = { Text(addToListLabel) },
+                    icon = { Icon(imageVector = Icons.Rounded.Add, contentDescription = null) },
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    Icon(imageVector = Icons.Rounded.Add, contentDescription = strings.addDomainButton)
-                }
+                )
             }
         },
     ) { innerPadding ->
@@ -231,26 +236,22 @@ fun ListsScreen(
                 color = MaterialTheme.colorScheme.background,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     val types = DomainListType.entries
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         types.forEachIndexed { idx, type ->
-                            val count = if (type == DomainListType.DENYLIST) {
-                                state.denylist.size
-                            } else {
-                                state.allowlist.size
-                            }
                             SegmentedButton(
                                 shape = SegmentedButtonDefaults.itemShape(idx, types.size),
                                 selected = activeType == type,
                                 onClick = { onSelectListType(type) },
                                 label = {
                                     Text(
-                                        text = "${type.shortLabel(isEnglish)} · $count",
+                                        text = type.shortLabel(isEnglish),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -258,6 +259,12 @@ fun ListsScreen(
                             )
                         }
                     }
+                    Text(
+                        text = if (activeType == DomainListType.DENYLIST) strings.denylistPurpose else strings.allowlistPurpose,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                 }
             }
 
@@ -290,8 +297,8 @@ fun ListsScreen(
                             OutlinedTextField(
                                 value = state.listSearchQuery,
                                 onValueChange = onSearchChange,
-                                placeholder = {
-                                    Text("${strings.searchDomainPlaceholderPrefix} ${activeType.localizedLabel(isEnglish)}...")
+                                label = {
+                                    Text("${strings.searchDomainPlaceholderPrefix} $activeListLabel")
                                 },
                                 leadingIcon = {
                                     Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
@@ -311,12 +318,9 @@ fun ListsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 val filterOptions = buildList {
                                     add(ListRuleFilter.ALL to strings.listFilterAll)
@@ -474,22 +478,22 @@ fun ListsScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
+                                    val hasFilterOrSearch = state.listSearchQuery.isNotBlank() || activeFilter != ListRuleFilter.ALL
                                     Text(
-                                        text = "${strings.emptyListTitlePrefix} ${activeType.localizedLabel(isEnglish)}",
+                                        text = if (hasFilterOrSearch) {
+                                            strings.noDomainMatch
+                                        } else {
+                                            "${strings.emptyListTitlePrefix} $activeListLabel"
+                                        },
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Medium,
                                     )
-                                    val hasFilterOrSearch = state.listSearchQuery.isNotBlank() || activeFilter != ListRuleFilter.ALL
-                                    Text(
-                                        text = when {
-                                            hasFilterOrSearch -> strings.noDomainMatch
-                                            activeType == DomainListType.DENYLIST -> strings.emptyDenylistHint
-                                            else -> strings.emptyAllowlistHint
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
                                     if (hasFilterOrSearch) {
+                                        Text(
+                                            text = strings.listNoMatchingRulesHint,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                         FilledTonalButton(
                                             onClick = {
                                                 onSearchChange("")
@@ -497,10 +501,6 @@ fun ListsScreen(
                                             },
                                         ) {
                                             Text(strings.clearFiltersAction)
-                                        }
-                                    } else if (canEdit) {
-                                        FilledTonalButton(onClick = { showAddDialog = true }) {
-                                            Text("${strings.addDomainButton} (${activeType.localizedLabel(isEnglish)})")
                                         }
                                     }
                                 }
@@ -546,7 +546,7 @@ fun ListsScreen(
         }
     }
 
-    if (showAddDialog) {
+    if (canEdit && showAddDialog) {
         AddDomainDialog(
             listType = activeType,
             oppositeActiveDomainsLower = oppositeActiveLower,
@@ -576,27 +576,30 @@ private fun DomainRuleRow(
     onSearchInLogs: () -> Unit,
 ) {
     var menuExpanded by remember(rule.id) { mutableStateOf(false) }
+    val status = when {
+        !rule.active -> strings.pausedNotDeleted
+        hasAllowlistConflict -> strings.listConflictBadge
+        listType == DomainListType.DENYLIST -> strings.activeBlocked
+        else -> strings.activeAllowed
+    }
+    val statusColor = if (hasAllowlistConflict) {
+        NextDnsThemeTokens.semantic.warning
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { menuExpanded = true }
             .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val statusDesc = when {
-            !rule.active -> strings.pausedNotDeleted
-            listType == DomainListType.DENYLIST -> strings.activeBlocked
-            else -> strings.activeAllowed
-        }
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier
                 .weight(1f)
-                .semantics(mergeDescendants = true) {
-                    stateDescription = statusDesc
-                },
+                .clickable(onClickLabel = strings.quickActionsDesc) { menuExpanded = true },
         ) {
             Text(
                 text = rule.id,
@@ -611,31 +614,20 @@ private fun DomainRuleRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!rule.active) {
-                Text(
-                    text = strings.pausedNotDeleted,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (hasAllowlistConflict) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
-                ) {
-                    Text(
-                        text = strings.listConflictBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelMedium,
+                color = statusColor,
+            )
         }
         Switch(
             checked = rule.active,
             enabled = canEdit,
             onCheckedChange = onToggleActive,
+            modifier = Modifier.semantics {
+                contentDescription = String.format(Locale.ROOT, strings.domainRuleSwitchFormat, rule.id)
+                stateDescription = status
+            },
         )
         Box {
             IconButton(onClick = { menuExpanded = true }) {
@@ -722,6 +714,9 @@ private fun AddDomainDialog(
     val singleNeedsConfirm = !isBulkMode && safetyHint?.level == DomainSafetyLevel.CRITICAL
     val singleHardBlocked = !isBulkMode && safetyHint?.level == DomainSafetyLevel.HARD_BLOCK
     val confirmMatches = confirmText.trim().equals(singleNormalized, ignoreCase = true)
+    val inputError = errorMessage ?: strings.domainInputRequired.takeIf {
+        rawInput.isNotBlank() && parsedBulk.isEmpty()
+    }
 
     fun submitDomains(domainsToSubmit: List<String>) {
         val allowBareTld = (listType == DomainListType.DENYLIST)
@@ -752,9 +747,12 @@ private fun AddDomainDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
-        title = { Text("${strings.addToTitlePrefix} ${listType.localizedLabel(isEnglish)}") },
+        title = { Text("${strings.addToTitlePrefix} ${listType.shortLabel(isEnglish)}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     text = if (listType == DomainListType.DENYLIST) {
                         strings.addDenylistHint
@@ -775,8 +773,9 @@ private fun AddDomainDialog(
                     enabled = !isSubmitting,
                     label = { Text(strings.domainFieldLabel) },
                     placeholder = { Text(strings.domainFieldPlaceholder) },
-                    isError = errorMessage != null,
-                    supportingText = errorMessage?.let { msg -> { Text(msg) } } ?: { Text(strings.bulkAddHint) },
+                    isError = inputError != null,
+                    supportingText = { Text(inputError ?: strings.bulkAddHint) },
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                     singleLine = false,
                     minLines = 1,
                     maxLines = 5,
@@ -854,7 +853,7 @@ private fun AddDomainDialog(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { bulkUnderstand = !bulkUnderstand }
+                                            .clickable(enabled = !isSubmitting) { bulkUnderstand = !bulkUnderstand }
                                             .padding(vertical = 2.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -969,7 +968,7 @@ private fun AddDomainDialog(
         },
         confirmButton = {
             val canSubmit = when {
-                isSubmitting -> false
+                isSubmitting || parsedBulk.isEmpty() -> false
                 singleHardBlocked -> false
                 singleNeedsConfirm -> confirmMatches
                 isBulkMode && bulkHardBlocked.isNotEmpty() -> bulkSafeCount > 0
@@ -991,7 +990,7 @@ private fun AddDomainDialog(
                                 safetyByDomain[it]?.level != DomainSafetyLevel.HARD_BLOCK
                             }
                         )
-                        else -> submitDomains(parsedBulk.ifEmpty { listOf(rawInput) })
+                        else -> submitDomains(parsedBulk)
                     }
                 },
             ) {
@@ -1007,7 +1006,9 @@ private fun AddDomainDialog(
                             isBulkMode && bulkHardBlocked.isNotEmpty() -> strings.addSafeOnlyAction
                             isBulkMode && bulkCritical.isNotEmpty() -> strings.addAllAction
                             singleNeedsConfirm -> strings.blockAnywayAction
-                            else -> strings.addAction
+                            isBulkMode -> strings.addMultipleDomainsAction
+                            listType == DomainListType.DENYLIST -> strings.blockDomainAction
+                            else -> strings.allowDomainAction
                         }
                     )
                 }
