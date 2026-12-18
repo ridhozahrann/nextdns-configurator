@@ -161,7 +161,11 @@ class CriticalFlowsComposeTest {
         composeRule.onNodeWithText(AppStrings.En.presetAppAccessTitle).assertIsDisplayed()
         composeRule.onNodeWithText("social networks", substring = true, ignoreCase = true).assertIsDisplayed()
         composeRule.onNodeWithText(AppStrings.En.applyDialogCleanListsTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(AppStrings.En.cancel).performClick()
         assertFalse(applyConfirmed)
+        composeRule.onNodeWithText(String.format(Locale.ROOT, AppStrings.En.presetReviewFormat, dailyLabel))
+            .performScrollTo()
+            .performClick()
 
         val confirmButtonMatcher = hasText(AppStrings.En.applyNow, substring = true) and androidx.compose.ui.test.hasClickAction()
         composeRule.onNode(confirmButtonMatcher).assertIsDisplayed().performClick()
