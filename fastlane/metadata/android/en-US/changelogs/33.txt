@@ -1,0 +1,8 @@
+- Settings now opens as a hub: tap a category to open only that section, and search still jumps straight to matching sections
+- Simple mode (Settings > Preferences) shows only core toggles; Advanced mode reveals rewrites, custom TLDs, recreation schedules, and experimental options
+- Stronger domain safety guard: essential domains are matched including subdomains, NextDNS's own domain and whole mega-TLDs like .com cannot be blocked, critical domains need type-to-confirm, and bulk adds offer "safe only"
+- Fixed the duplicated "Recommended" badge overlapping the protection mode choices
+- Tapping anywhere on a settings row now toggles it, Lists sorting is an explicit menu, and the Home status Fix action opens Private DNS settings directly
+- New Glossary in About explains common terms (CSAM, NRD, ECS, BAV, CNAME, rebinding)
+- Your last change is remembered under Backup & History with one-tap Undo, and the latest rollback snapshot is shown at a glance
+- Sign-in puts the API key first with inline length validation

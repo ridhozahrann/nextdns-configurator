@@ -1,0 +1,8 @@
+- Setelan kini terbuka sebagai hub: ketuk kategori untuk membuka section tersebut saja, dan pencarian tetap langsung ke section yang cocok
+- Mode Simple (Setelan > Preferensi) hanya menampilkan toggle inti; mode Advanced membuka rewrites, custom TLD, jadwal recreation, dan opsi eksperimental
+- Penjaga domain lebih kuat: domain penting dicocokkan termasuk subdomain, domain NextDNS sendiri dan mega-TLD utuh seperti .com tidak bisa diblokir, domain kritis wajib ketik konfirmasi, dan tambah massal menawarkan "aman saja"
+- Memperbaiki badge "Recommended" ganda yang menimpa pilihan mode proteksi
+- Mengetuk di mana saja pada baris setelan kini mengubah toggle-nya, urutan Lists berupa menu eksplisit, dan aksi Fix di status Home langsung membuka setelan Private DNS
+- Glosarium baru di Tentang menjelaskan istilah umum (CSAM, NRD, ECS, BAV, CNAME, rebinding)
+- Perubahan terakhir Anda tersimpan di Backup & Riwayat dengan Undo sekali ketuk, dan snapshot rollback terbaru ditampilkan sekilas
+- Login menempatkan API key di urutan pertama dengan validasi panjang inline
