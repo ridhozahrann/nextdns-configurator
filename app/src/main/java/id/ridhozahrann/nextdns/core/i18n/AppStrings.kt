@@ -75,6 +75,24 @@ interface AppStrings {
     val protectionModeLabel: String
     val customModeFormat: String
     val recommendedBadge: String
+    val protectionMoreOptions: String
+    val protectionFewerOptions: String
+    val protectionAdvancedOptions: String
+    val presetEverydayImpact: String
+    val presetBalancedImpact: String
+    val presetStrictImpact: String
+    val presetHomeImpact: String
+    val presetOfficeImpact: String
+    val presetReviewFormat: String
+    val presetGuidePickerSubtitle: String
+    val presetYokoffingGuideDescription: String
+    val presetKhanhGuideDescription: String
+    val presetAppAccessTitle: String
+    val presetParentalBlocksFormat: String
+    val presetFilterImpact: String
+    val presetRecoveryHint: String
+    val presetAdjustChanges: String
+    val presetHideAdjustments: String
     val currentModeFormat: String
     val changeAction: String
     val previewNotAppliedHint: String
@@ -91,7 +109,6 @@ interface AppStrings {
     val homeQueryRangeDesc: String
     val protectionLevelHeader: String
     val protectionLevelSubtitle: String
-    val applyPresetPrefix: String
     val profileAlreadyMatches: String
     val applyingPreset: String
     val reviewGuideDetails: String
@@ -140,7 +157,6 @@ interface AppStrings {
     val applyDialogTldSubtitle: String
     val applyDialogAllowTitle: String
     val applyDialogAllowSubtitle: String
-    val applyDialogWebNote: String
     val applyNow: String
     // Logs Screen
     val searchLogsPlaceholder: String
@@ -523,7 +539,6 @@ interface AppStrings {
     val regionalOtherActiveHeader: String
     // UI polish, Bulk Add, Troubleshooter, DNS Rewrites & Auto-Update badge
     val checkAction: String
-    val changesCountFormat: String // %d
     val blockRateLabel: String
     val searchInLogsAction: String
     val bulkAddHint: String
@@ -719,6 +734,24 @@ interface AppStrings {
             override val protectionModeLabel = "Protection mode"
             override val customModeFormat = "Custom setup · closest to %s"
             override val recommendedBadge = "Recommended"
+            override val protectionMoreOptions = "More options"
+            override val protectionFewerOptions = "Fewer options"
+            override val protectionAdvancedOptions = "Advanced"
+            override val presetEverydayImpact = "Designed for everyday use with fewer accidental blocks."
+            override val presetBalancedImpact = "Blocks more trackers. Some app features may need an exception."
+            override val presetStrictImpact = "Uses stronger filters. App features and some websites may need exceptions."
+            override val presetHomeImpact = "For shared home devices. Includes parental blocking for gambling sites."
+            override val presetOfficeImpact = "For work networks. Blocks additional categories of sites."
+            override val presetReviewFormat = "Review changes for %s"
+            override val presetGuidePickerSubtitle = "The reference guide provides the settings used in each preset."
+            override val presetYokoffingGuideDescription = "Modes for different levels of filtering: Set & Forget, Balanced, and Strict."
+            override val presetKhanhGuideDescription = "Modes for different devices and networks: Phone & Laptop, Home & PC, and Office."
+            override val presetAppAccessTitle = "App and site access"
+            override val presetParentalBlocksFormat = "Turns on parental controls for %s."
+            override val presetFilterImpact = "New filters can affect messaging, social media, or sign-in. If an app stops loading, check its blocked requests in Logs."
+            override val presetRecoveryHint = "After applying, use Undo or restore the previous configuration from Change history & rollback."
+            override val presetAdjustChanges = "Adjust changes"
+            override val presetHideAdjustments = "Hide adjustments"
             override val currentModeFormat = "Current: %s"
             override val changeAction = "Change"
             override val previewNotAppliedHint = "Preview only · not applied yet"
@@ -735,7 +768,6 @@ interface AppStrings {
             override val homeQueryRangeDesc = "Query range"
             override val protectionLevelHeader = "Protection level"
             override val protectionLevelSubtitle = "Referenced from yokoffing/NextDNS-Config"
-            override val applyPresetPrefix = "Apply"
             override val profileAlreadyMatches = "Profile matches this preset"
             override val applyingPreset = "Applying preset..."
             override val reviewGuideDetails = "Review settings & packs"
@@ -783,7 +815,6 @@ interface AppStrings {
             override val applyDialogTldSubtitle = "Optional; skip for minimal maintenance."
             override val applyDialogAllowTitle = "Allow nextdns.io"
             override val applyDialogAllowSubtitle = "Prevents third-party blocklists from blocking NextDNS itself."
-            override val applyDialogWebNote = "Web-only options are left untouched so your profile stays predictable."
             override val applyNow = "Apply preset"
             override val searchLogsPlaceholder = "Search domain in DNS logs..."
             override val clearSearchDesc = "Clear"
@@ -1150,7 +1181,6 @@ interface AppStrings {
             override val regionalSectionSubtitle = "Optional local lists (no GPS or IP tracking)"
             override val regionalOtherActiveHeader = "Other active regional lists"
             override val checkAction = "Check"
-            override val changesCountFormat = "%d changes"
             override val blockRateLabel = "Blocked rate"
             override val searchInLogsAction = "Search in Logs"
             override val bulkAddHint = "Paste one or multiple domains (one per line)"

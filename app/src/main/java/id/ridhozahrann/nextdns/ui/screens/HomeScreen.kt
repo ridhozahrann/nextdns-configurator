@@ -330,7 +330,6 @@ fun HomeScreen(
     if (showApplyDialog) {
         ApplyYokoffingDialog(
             repo = state.selectedGuideRepo,
-            guide = state.yokoffingGuide,
             tier = previewTier,
             evaluation = previewEvaluation,
             catalog = state.catalog,
