@@ -285,7 +285,7 @@ class CriticalFlowsComposeTest {
 
         composeRule.onNode(hasSetTextAction() and hasText(AppStrings.En.pasteJsonHint))
             .performTextInput("{bad")
-        composeRule.onNodeWithText(AppStrings.En.rollbackRestoreAction).performClick()
+        composeRule.onNodeWithText(AppStrings.En.reviewBackupAction).performClick()
 
         composeRule.onNodeWithText(AppStrings.En.importInvalidJsonError).assertIsDisplayed()
     }
@@ -373,6 +373,7 @@ class CriticalFlowsComposeTest {
     fun logsScreen_searchOpensBlockReasonAndAllowsTheRequestedDomain() {
         val query = mutableStateOf("")
         val entry = DnsLogEntry(
+            timestamp = null,
             domain = "media.example.com",
             status = "blocked",
             reasonDetails = listOf(LogReason(id = "blocklist:oisd", name = "OISD")),
