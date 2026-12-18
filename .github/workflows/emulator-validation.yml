@@ -18,6 +18,8 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
       - name: Enable emulator acceleration
         run: sudo chmod a+rw /dev/kvm
       - name: Run Compose tests on Android 36

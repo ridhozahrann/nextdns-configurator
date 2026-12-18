@@ -134,8 +134,9 @@ class ProfileJourneyTest {
             composeRule.onNodeWithText(strings.restoreBackupRowTitle).performClick()
             composeRule.onNodeWithText(strings.pasteJsonDialogTitle).performClick()
             composeRule.onNode(hasSetTextAction() and hasText(strings.pasteJsonHint)).performTextReplacement(backup)
-            composeRule.onNodeWithText(strings.rollbackRestoreAction).performClick()
+            composeRule.onNodeWithText(strings.reviewBackupAction).performClick()
             composeRule.onNodeWithText(strings.importConfirmTitle).assertIsDisplayed()
+            composeRule.runOnIdle { check(viewModel.uiState.value.denylist.any { it.id == "extra.example.com" }) }
             captureScreen("05-backup-preview")
             composeRule.onNodeWithText(strings.rollbackRestoreAction).performClick()
             composeRule.waitUntil(5_000) {
@@ -197,6 +198,7 @@ class ProfileJourneyTest {
             locale: String?,
         ): LogsPage {
             val blocked = DnsLogEntry(
+                timestamp = null,
                 domain = blockedDomain,
                 status = "blocked",
                 reasonDetails = listOf(LogReason(id = "blocklist:oisd", name = "OISD")),
