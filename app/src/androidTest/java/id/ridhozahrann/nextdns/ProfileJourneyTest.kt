@@ -131,6 +131,7 @@ class ProfileJourneyTest {
             val backup = composeRule.runOnIdle { checkNotNull(viewModel.exportActiveProfileBackupJson()) }
 
             composeRule.onNodeWithText("Denylist").performClick()
+            composeRule.onNodeWithText(strings.undo).assertIsDisplayed()
             composeRule.onNodeWithContentDescription("${strings.addToTitlePrefix} Denylist").performClick()
             composeRule.onNode(hasSetTextAction() and hasText(strings.domainFieldLabel))
                 .performTextInput("extra.example.com")
