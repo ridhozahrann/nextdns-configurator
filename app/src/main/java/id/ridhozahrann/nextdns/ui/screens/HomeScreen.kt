@@ -330,7 +330,6 @@ fun HomeScreen(
     if (showApplyDialog) {
         ApplyYokoffingDialog(
             repo = state.selectedGuideRepo,
-            guide = state.yokoffingGuide,
             tier = previewTier,
             evaluation = previewEvaluation,
             catalog = state.catalog,
@@ -345,7 +344,14 @@ fun HomeScreen(
             defaultCleanGuideExtras = defaultCleanGuideExtrasInDialog,
             isEnglish = isEnglish,
             strings = strings,
-            onDismiss = { showApplyDialog = false },
+            onDismiss = {
+                showApplyDialog = false
+                if (defaultCleanGuideExtrasInDialog) {
+                    showGuideDetailsSheet = true
+                } else {
+                    showProtectionSheet = true
+                }
+            },
             onConfirm = { includeTlds, includeAllow, cleanExtraLists, cleanGuideExtras ->
                 showApplyDialog = false
                 showProtectionSheet = false

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -22,6 +23,8 @@ import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotSummary
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
+import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
+import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.DomainListType
@@ -50,6 +53,7 @@ import id.ridhozahrann.nextdns.ui.screens.SettingsScreen
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -100,8 +104,9 @@ class CriticalFlowsComposeTest {
     }
 
     @Test
-    fun homeScreen_opensApplyPresetDialog_andConfirms() {
+    fun homeScreen_reviewsPresetImpactBeforeApplying() {
         var applyConfirmed = false
+        var cleanExistingRules = true
         composeRule.setContent {
             TestScreenHost {
                 HomeScreen(
@@ -109,10 +114,19 @@ class CriticalFlowsComposeTest {
                         activeProfile = NextDnsProfile(id = "abc123", name = "Personal"),
                         hasLoadedProfileData = true,
                         isLoadingConfig = false,
+                        yokoffingGuide = YokoffingGuideData(
+                            recommendedParentalCategories = mapOf(YokoffingTier.SET_AND_FORGET to listOf("social-networks")),
+                        ),
+                        privacy = PrivacyConfig(activeBlocklistIds = setOf("hagezi-multi-normal", "oisd")),
+                        denylist = listOf(DomainRule(id = "custom.example", active = true)),
+                        allowlist = listOf(DomainRule(id = "social.example", active = true)),
                     ),
                     onRefresh = {},
                     onSelectTier = {},
-                    onApplyFullGuide = { _, _, _, _, _ -> applyConfirmed = true },
+                    onApplyFullGuide = { _, _, _, cleanLists, _ ->
+                        applyConfirmed = true
+                        cleanExistingRules = cleanLists
+                    },
                     onSyncGuide = {},
                     onToggleSectionBoolean = { _, _, _, _ -> },
                     onApplyBlocklistTier = {},
@@ -131,13 +145,38 @@ class CriticalFlowsComposeTest {
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(modeRowMatcher)
         composeRule.onNode(modeRowMatcher).performClick()
 
-        val applyCtaMatcher = hasText(AppStrings.En.applyPresetPrefix, substring = true)
-        composeRule.onNode(applyCtaMatcher).assertIsDisplayed().performClick()
+        val dailyLabel = YokoffingTier.SET_AND_FORGET.localizedLabel(isEnglish = true)
+        val strictLabel = YokoffingTier.STRICT.localizedLabel(isEnglish = true)
+        composeRule.onNodeWithText(dailyLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(strictLabel).assertDoesNotExist()
+        composeRule.onNodeWithText(AppStrings.En.protectionMoreOptions).performScrollTo().performClick()
+        composeRule.onNodeWithText(strictLabel).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.protectionAdvancedOptions).performScrollTo().performClick()
+        composeRule.onNodeWithText(AppStrings.En.guideReferenceLabel, substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.protectionFewerOptions).performScrollTo().performClick()
+        composeRule.onNodeWithText(dailyLabel).performScrollTo().performClick()
+        composeRule.onNodeWithText(String.format(Locale.ROOT, AppStrings.En.presetReviewFormat, dailyLabel))
+            .performScrollTo()
+            .performClick()
 
-        val confirmButtonMatcher = hasText(AppStrings.En.applyNow, substring = true)
+        composeRule.onNodeWithText(AppStrings.En.presetAppAccessTitle).assertIsDisplayed()
+        composeRule.onNodeWithText("social networks", substring = true, ignoreCase = true).assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.applyDialogCleanListsTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(AppStrings.En.presetFilterImpact).assertDoesNotExist()
+        composeRule.onNodeWithText(AppStrings.En.presetAdjustChanges).performScrollTo().performClick()
+        composeRule.onNodeWithText(AppStrings.En.applyDialogCleanListsTitle).performScrollTo().performClick()
+        composeRule.onNodeWithText(AppStrings.En.presetFilterImpact).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.cancel).performClick()
+        assertFalse(applyConfirmed)
+        composeRule.onNodeWithText(String.format(Locale.ROOT, AppStrings.En.presetReviewFormat, dailyLabel))
+            .performScrollTo()
+            .performClick()
+
+        val confirmButtonMatcher = hasText(AppStrings.En.applyNow, substring = true) and androidx.compose.ui.test.hasClickAction()
         composeRule.onNode(confirmButtonMatcher).assertIsDisplayed().performClick()
 
         assertTrue(applyConfirmed)
+        assertFalse(cleanExistingRules)
     }
 
     @Test

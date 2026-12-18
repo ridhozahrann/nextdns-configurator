@@ -1,16 +1,9 @@
-﻿package id.ridhozahrann.nextdns.ui.screens
+package id.ridhozahrann.nextdns.ui.screens
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,48 +11,35 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,40 +49,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
-import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
-import id.ridhozahrann.nextdns.core.i18n.LocalStrings
-import id.ridhozahrann.nextdns.core.util.formatCompactCount
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
-import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
-import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
-import id.ridhozahrann.nextdns.data.model.DomainListType
-import id.ridhozahrann.nextdns.data.model.HealthFixAction
-import id.ridhozahrann.nextdns.data.model.HomeQueryRange
-import id.ridhozahrann.nextdns.data.model.ProfileHealthReport
-import id.ridhozahrann.nextdns.data.model.resolveDeviceDnsVerificationState
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
-import id.ridhozahrann.nextdns.ui.components.HealthCheckSheet
-import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
-import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
-import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 import java.util.Locale
@@ -174,11 +134,11 @@ internal fun ProtectionLevelSection(
     val isEnglish = strings.isEnglish
     val semantic = NextDnsThemeTokens.semantic
     val selectedRepo = state.selectedGuideRepo
-    val tiers = YokoffingTier.entries
+    val dailyTier = YokoffingTier.SET_AND_FORGET
+    var showMoreOptions by remember { mutableStateOf(false) }
+    var showAdvancedOptions by remember { mutableStateOf(false) }
     var showGuidePickerSheet by remember { mutableStateOf(false) }
-    val presetSummary = remember(state.yokoffingGuide, previewTier, isEnglish) {
-        state.yokoffingGuide.presetSummaryFor(previewTier, isEnglish)
-    }
+    val visibleTiers = if (showMoreOptions) YokoffingTier.entries else listOf(dailyTier, previewTier).distinct()
     val detectedTierLabel = detected.tier.localizedShortLabel(isEnglish, selectedRepo)
     val detectedModeText = if (detected.isCustom) {
         String.format(Locale.ROOT, strings.customModeFormat, detectedTierLabel)
@@ -187,51 +147,13 @@ internal fun ProtectionLevelSection(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = strings.protectionLevelHeader,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { heading() },
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Surface(
-                onClick = { showGuidePickerSheet = true },
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = selectedRepo.displayName,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.ArrowDropDown,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-
+        Text(
+            text = strings.protectionLevelHeader,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp).semantics { heading() },
+        )
         TonalGroup {
             Column(
                 modifier = Modifier
@@ -246,79 +168,98 @@ internal fun ProtectionLevelSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    tiers.forEachIndexed { index, tier ->
-                        SegmentedButton(
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = tiers.size,
-                            ),
-                            selected = tier == previewTier,
-                            onClick = { onPreviewTier(tier) },
-                            icon = {},
-                            label = {
-                AnimatedContent(
-                                    targetState = tier.localizedShortLabel(isEnglish, selectedRepo),
-                                    transitionSpec = {
-                                        fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(100))
-                                    },
-                                    label = "tierLabelTransition",
-                                ) { labelText ->
+                Column(
+                    modifier = Modifier.selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    visibleTiers.forEach { tier ->
+                        val label = tier.localizedLabel(isEnglish, selectedRepo)
+                        val impact = when (tier) {
+                            YokoffingTier.SET_AND_FORGET -> strings.presetEverydayImpact
+                            YokoffingTier.RECOMMENDED -> if (selectedRepo == GuideReferenceRepo.KHANH) {
+                                strings.presetHomeImpact
+                            } else {
+                                strings.presetBalancedImpact
+                            }
+                            YokoffingTier.STRICT -> if (selectedRepo == GuideReferenceRepo.KHANH) {
+                                strings.presetOfficeImpact
+                            } else {
+                                strings.presetStrictImpact
+                            }
+                        }
+                        Surface(
+                            color = if (tier == previewTier) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainer
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectable(
+                                        selected = tier == previewTier,
+                                        role = Role.RadioButton,
+                                        enabled = !state.isApplyingGuidePreset,
+                                        onClick = { onPreviewTier(tier) },
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = tier == previewTier, onClick = null)
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(label, style = MaterialTheme.typography.titleSmall)
+                                    if (tier == dailyTier) {
+                                        Text(
+                                            strings.recommendedBadge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                     Text(
-                                        text = labelText,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        impact,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                            },
-                        )
-                    }
-                }
-
-                if (previewTier == YokoffingTier.SET_AND_FORGET) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = semantic.success.copy(alpha = 0.12f),
-                    ) {
-                        Text(
-                            text = "${previewTier.localizedShortLabel(isEnglish, selectedRepo)} · ${strings.recommendedBadge}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = semantic.success,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
-                }
-
-                AnimatedContent(
-                    targetState = presetSummary,
-                    transitionSpec = {
-                        fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(120))
-                    },
-                    label = "presetSummaryTransition",
-                ) { summary ->
-                    Text(
-                        text = buildAnnotatedString {
-                            if (summary.techHighlights.isNotBlank()) {
-                                withStyle(
-                                    SpanStyle(
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                ) {
-                                    append(summary.techHighlights)
-                                }
-                                append(" · ")
                             }
-                            append(summary.roleSummary)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        lineHeight = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                        }
+                    }
                 }
 
+                TextButton(onClick = { showMoreOptions = !showMoreOptions }) {
+                    Text(if (showMoreOptions) strings.protectionFewerOptions else strings.protectionMoreOptions)
+                }
+                if (showMoreOptions) {
+                    TextButton(onClick = { showAdvancedOptions = !showAdvancedOptions }) {
+                        Text(strings.protectionAdvancedOptions)
+                        Icon(
+                            imageVector = if (showAdvancedOptions) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    if (showAdvancedOptions) {
+                        val summary = remember(state.yokoffingGuide, previewTier, isEnglish) {
+                            state.yokoffingGuide.presetSummaryFor(previewTier, isEnglish)
+                        }
+                        TextButton(
+                            onClick = { showGuidePickerSheet = true },
+                            enabled = !state.isApplyingGuidePreset,
+                        ) {
+                            Text("${strings.guideReferenceLabel} · ${selectedRepo.displayName}")
+                        }
+                        Text(
+                            text = listOf(summary.techHighlights, summary.roleSummary)
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 val syncWarning = state.guideSyncWarning
                 if (!syncWarning.isNullOrBlank()) {
                     Surface(
@@ -417,7 +358,6 @@ internal fun ProtectionLevelSection(
                     }
 
                     else -> {
-                        val changesLabel = String.format(Locale.ROOT, strings.changesCountFormat, diffCount)
                         if (previewTier != detected.tier || detected.isCustom) {
                             Text(
                                 text = strings.previewNotAppliedHint,
@@ -436,7 +376,11 @@ internal fun ProtectionLevelSection(
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Text(
-                                text = "${strings.applyPresetPrefix} ${previewTier.localizedLabel(isEnglish, selectedRepo)} · $changesLabel",
+                                text = String.format(
+                                    Locale.ROOT,
+                                    strings.presetReviewFormat,
+                                    previewTier.localizedLabel(isEnglish, selectedRepo),
+                                ),
                                 maxLines = 2,
                                 textAlign = TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis,
@@ -518,29 +462,22 @@ internal fun ProtectionLevelSection(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "Reference Guide",
+                    text = strings.guideReferenceLabel,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Choose which community NextDNS guide drives your protection presets.",
+                    text = strings.presetGuidePickerSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 GuideReferenceRepo.entries.forEach { repo ->
                     val isSelected = repo == selectedRepo
-                    val badgeText = when (repo) {
-                        GuideReferenceRepo.YOKOFFING -> "Default"
-                        GuideReferenceRepo.KHANH -> "Zero-breakage"
-                    }
                     val description = when (repo) {
-                        GuideReferenceRepo.YOKOFFING ->
-                            "Comprehensive & tiered (Set & Forget · Balanced · Strict) with optional TLD and native tracking controls."
-                        GuideReferenceRepo.KHANH ->
-                            "Zero-breakage daily driver (Phone & Laptop · Home & PC · Office) built on HaGeZi Multi NORMAL + OISD."
+                        GuideReferenceRepo.YOKOFFING -> strings.presetYokoffingGuideDescription
+                        GuideReferenceRepo.KHANH -> strings.presetKhanhGuideDescription
                     }
-
                     Surface(
                         onClick = {
                             onSelectGuideRepo(repo)
@@ -570,32 +507,10 @@ internal fun ProtectionLevelSection(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        text = repo.displayName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = MaterialTheme.colorScheme.secondaryContainer,
-                                    ) {
-                                        Text(
-                                            text = badgeText,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                }
                                 Text(
-                                    text = repo.repoSlug,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = repo.displayName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
                                     text = description,

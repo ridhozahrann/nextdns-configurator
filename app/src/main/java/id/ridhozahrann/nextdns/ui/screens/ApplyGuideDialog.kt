@@ -31,26 +31,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
-import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
+import java.util.Locale
 
 @Composable
 internal fun ApplyYokoffingDialog(
     repo: GuideReferenceRepo,
-    guide: YokoffingGuideData,
     tier: YokoffingTier,
     evaluation: GuideEvaluationSummary,
     catalog: FeatureCatalog,
@@ -88,10 +83,13 @@ internal fun ApplyYokoffingDialog(
     var cleanExtraLists by remember(repo, tier, defaultCleanLists, hasExtraLists) {
         mutableStateOf(defaultCleanLists && hasExtraLists)
     }
-    var cleanGuideExtras by remember(repo, tier, defaultCleanLists, defaultCleanGuideExtras, hasGuideExtras, evaluation.coreDiffCount) {
-        mutableStateOf(hasGuideExtras && (defaultCleanGuideExtras || (defaultCleanLists && !hasExtraLists) || evaluation.coreDiffCount == 0))
+    var cleanGuideExtras by remember(repo, tier, defaultCleanLists, defaultCleanGuideExtras, hasGuideExtras, hasExtraLists) {
+        mutableStateOf(hasGuideExtras && (defaultCleanGuideExtras || (defaultCleanLists && !hasExtraLists)))
     }
     var showDiffPreview by remember { mutableStateOf(false) }
+    var showApplyOptions by remember(defaultCleanLists, defaultCleanGuideExtras) {
+        mutableStateOf(defaultCleanLists || defaultCleanGuideExtras)
+    }
 
     val effectiveIncludeTlds = recommendedTldCount > 0 && includeTlds
     val effectiveCleanLists = hasExtraLists && cleanExtraLists
@@ -100,6 +98,14 @@ internal fun ApplyYokoffingDialog(
     val diffToggles = remember(evaluation) {
         evaluation.evaluatedToggles.filter { it.isSupportedByApi && !it.isMatched }
     }
+    val parentalAdditions = evaluation.missingParentalCategories.map {
+        parentalCatById[it]?.localizedName(isEnglish) ?: it.replace('-', ' ')
+    } + diffToggles.filter { it.item.section == "parentalControl" && it.targetValue }
+        .map { it.item.title }
+    val changesAppFiltering = evaluation.missingBlocklists.isNotEmpty() ||
+        (effectiveIncludeTlds && tldsToAdd.isNotEmpty()) ||
+        (effectiveCleanLists && extraAllowCount > 0) ||
+        diffToggles.any { it.targetValue && (it.item.section == "security" || it.item.section == "privacy") }
     val plannedChangeCount = remember(
         evaluation,
         diffToggles,
@@ -243,35 +249,40 @@ internal fun ApplyYokoffingDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("${strings.applyDialogTitle}: ${repo.displayName} — ${tier.localizedLabel(isEnglish, repo)}")
+            Text("${strings.applyDialogTitle}: ${tier.localizedLabel(isEnglish, repo)}")
         },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val presetSummary = remember(guide, tier, isEnglish) {
-                    guide.presetSummaryFor(tier, isEnglish)
-                }
-                Text(
-                    text = buildAnnotatedString {
-                        if (presetSummary.techHighlights.isNotBlank()) {
-                            withStyle(
-                                SpanStyle(
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                            ) {
-                                append(presetSummary.techHighlights)
+                if (parentalAdditions.isNotEmpty() || changesAppFiltering) {
+                    Surface(
+                        color = semantic.warningContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = strings.presetAppAccessTitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (parentalAdditions.isNotEmpty()) {
+                                Text(
+                                    text = String.format(Locale.ROOT, strings.presetParentalBlocksFormat, parentalAdditions.distinct().joinToString(", ")),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                             }
-                            append(" · ")
+                            if (changesAppFiltering) {
+                                Text(strings.presetFilterImpact, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
-                        append(presetSummary.roleSummary)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    lineHeight = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                    }
+                }
 
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -355,7 +366,23 @@ internal fun ApplyYokoffingDialog(
                     }
                 }
 
-                if (recommendedTldCount > 0) {
+                if (!effectiveCleanLists) {
+                    Text(
+                        text = strings.applyDialogCleanListsNote,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = strings.presetRecoveryHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = { showApplyOptions = !showApplyOptions }) {
+                    Text(if (showApplyOptions) strings.presetHideAdjustments else strings.presetAdjustChanges)
+                }
+
+                if (showApplyOptions && recommendedTldCount > 0) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -382,7 +409,7 @@ internal fun ApplyYokoffingDialog(
                     }
                 }
 
-                Row(
+                if (showApplyOptions) Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { includeAllowlist = !includeAllowlist }
@@ -407,7 +434,7 @@ internal fun ApplyYokoffingDialog(
                     }
                 }
 
-                if (hasExtraLists) {
+                if (showApplyOptions && hasExtraLists) {
                     val countPhrase = buildList {
                         if (extraDenyCount > 0) add("$extraDenyCount Denylist")
                         if (extraAllowCount > 0) {
@@ -439,15 +466,9 @@ internal fun ApplyYokoffingDialog(
                             )
                         }
                     }
-                } else {
-                    Text(
-                        text = strings.applyDialogCleanListsNote,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
 
-                if (hasGuideExtras) {
+                if (showApplyOptions && hasGuideExtras) {
                     val guideExtrasPhrase = buildList {
                         if (extraNativeCount > 0) {
                             add("$extraNativeCount ${strings.applyDialogNativeTrackerUnit}")
@@ -483,11 +504,6 @@ internal fun ApplyYokoffingDialog(
                     }
                 }
 
-                Text(
-                    text = strings.applyDialogWebNote,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         },
         confirmButton = {
