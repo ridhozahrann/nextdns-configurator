@@ -53,6 +53,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -113,6 +114,9 @@ fun HomeShell(
     val context = LocalContext.current
     val strings = LocalStrings.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHost = remember(snackbarHostState) {
+        movableContentOf { SnackbarHost(hostState = snackbarHostState) }
+    }
     val coroutineScope = rememberCoroutineScope()
 
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.HOME) }
@@ -316,7 +320,9 @@ fun HomeShell(
                 }
             }
         },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            if (selectedTab != HomeTab.LISTS) snackbarHost()
+        },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -565,6 +571,9 @@ fun HomeShell(
                                 selectedTab = HomeTab.LOGS
                             },
                             listState = listsListState,
+                            snackbarHost = {
+                                if (selectedTab == HomeTab.LISTS) snackbarHost()
+                            },
                         )
 
                         HomeTab.SETTINGS -> SettingsScreen(

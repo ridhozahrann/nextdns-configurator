@@ -1,0 +1,5 @@
+- Home menampilkan status Private DNS perangkat dan kesehatan profil NextDNS secara terpisah, dengan satu tindakan yang disarankan bila perlu.
+- Tinjau dampak preset perlindungan sebelum menerapkannya.
+- Cari domain di Logs, lihat alasan pemblokirannya, dan izinkan domain tersebut.
+- Lists menjelaskan tujuan aturan dan menandai aturan yang dijeda. Tombol tambah tetap bisa dipakai saat pesan Undo tampil.
+- Pengaturan profil dan backup lebih mudah ditemukan di Settings. Opsi teknis ada di Advanced, dan backup yang ditempel bisa ditinjau sebelum dipulihkan.

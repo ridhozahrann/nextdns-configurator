@@ -461,6 +461,7 @@ interface AppStrings {
     val importBackupTitle: String
     val importBackupSubtitle: String
     val restoreBackupRowTitle: String
+    val reviewBackupAction: String
     val restoreBackupRowSubtitle: String
     val deviceEndpointsRowTitle: String
     val rollbackHistoryTitle: String
@@ -1135,6 +1136,7 @@ interface AppStrings {
             override val importBackupTitle = "Import backup file (.json)"
             override val importBackupSubtitle = "Apply a saved JSON backup onto the active profile (a rollback snapshot is saved first)."
             override val restoreBackupRowTitle = "Restore backup"
+            override val reviewBackupAction = "Review backup"
             override val restoreBackupRowSubtitle = "Import a .json file or paste exported JSON text"
             override val deviceEndpointsRowTitle = "Device name & DoH URL"
             override val rollbackHistoryTitle = "Change history & rollback"

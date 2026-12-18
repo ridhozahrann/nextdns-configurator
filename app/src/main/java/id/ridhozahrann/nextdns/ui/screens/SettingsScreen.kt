@@ -1963,7 +1963,7 @@ fun SettingsScreen(
                         }
                     },
                 ) {
-                    Text(strings.rollbackRestoreAction)
+                    Text(strings.reviewBackupAction)
                 }
             },
             dismissButton = {

@@ -62,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -91,6 +92,7 @@ fun AuthScreen(
     val context = LocalContext.current
     val strings = LocalStrings.current
     val clipboard = LocalClipboard.current
+    val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
     var accountLabelInput by rememberSaveable { mutableStateOf("") }
     var apiKeyInput by rememberSaveable { mutableStateOf("") }
@@ -105,6 +107,7 @@ fun AuthScreen(
         }
         localValidationError = null
         apiKeyInput = cleaned
+        focusManager.clearFocus()
         onSubmitApiKey(cleaned, accountLabelInput.trim())
     }
 

@@ -285,7 +285,7 @@ class CriticalFlowsComposeTest {
 
         composeRule.onNode(hasSetTextAction() and hasText(AppStrings.En.pasteJsonHint))
             .performTextInput("{bad")
-        composeRule.onNodeWithText(AppStrings.En.rollbackRestoreAction).performClick()
+        composeRule.onNodeWithText(AppStrings.En.reviewBackupAction).performClick()
 
         composeRule.onNodeWithText(AppStrings.En.importInvalidJsonError).assertIsDisplayed()
     }
@@ -373,6 +373,7 @@ class CriticalFlowsComposeTest {
     fun logsScreen_searchOpensBlockReasonAndAllowsTheRequestedDomain() {
         val query = mutableStateOf("")
         val entry = DnsLogEntry(
+            timestamp = null,
             domain = "media.example.com",
             status = "blocked",
             reasonDetails = listOf(LogReason(id = "blocklist:oisd", name = "OISD")),
@@ -622,7 +623,7 @@ class CriticalFlowsComposeTest {
             }
         }
 
-        composeRule.onNodeWithText("${AppStrings.En.addToTitlePrefix} Denylist").performClick()
+        composeRule.onNodeWithContentDescription("${AppStrings.En.addToTitlePrefix} Denylist").performClick()
         composeRule.onNodeWithText(AppStrings.En.addDenylistHint).assertIsDisplayed()
         composeRule.onNodeWithText(AppStrings.En.blockDomainAction).assertIsNotEnabled()
         composeRule.onNodeWithText(AppStrings.En.cancel).performClick()
@@ -630,7 +631,7 @@ class CriticalFlowsComposeTest {
 
         composeRule.onNodeWithText("Allowlist").performClick()
         composeRule.onNodeWithText(AppStrings.En.allowlistPurpose).assertIsDisplayed()
-        composeRule.onNodeWithText("${AppStrings.En.addToTitlePrefix} Allowlist").performClick()
+        composeRule.onNodeWithContentDescription("${AppStrings.En.addToTitlePrefix} Allowlist").performClick()
         composeRule.onNodeWithText(AppStrings.En.addAllowlistHint).assertIsDisplayed()
         val domainInput = hasSetTextAction() and hasText(AppStrings.En.domainFieldLabel)
         composeRule.onNode(domainInput).performTextInput("https://media.example.com/player")

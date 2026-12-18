@@ -1,0 +1,233 @@
+package id.ridhozahrann.nextdns
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import id.ridhozahrann.nextdns.core.i18n.AppStrings
+import id.ridhozahrann.nextdns.core.i18n.LocalStrings
+import id.ridhozahrann.nextdns.core.storage.AppThemeMode
+import id.ridhozahrann.nextdns.core.storage.InMemoryApiKeyStore
+import id.ridhozahrann.nextdns.core.storage.InMemoryPreferencesStore
+import id.ridhozahrann.nextdns.data.api.NextDnsApiClient
+import id.ridhozahrann.nextdns.data.api.NextDnsRepository
+import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
+import id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult
+import id.ridhozahrann.nextdns.data.model.DnsLogEntry
+import id.ridhozahrann.nextdns.data.model.DomainListType
+import id.ridhozahrann.nextdns.data.model.DomainRule
+import id.ridhozahrann.nextdns.data.model.FeatureCatalog
+import id.ridhozahrann.nextdns.data.model.LogReason
+import id.ridhozahrann.nextdns.data.model.LogsPage
+import id.ridhozahrann.nextdns.data.model.NextDnsProfile
+import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
+import id.ridhozahrann.nextdns.data.model.PrivacyConfig
+import id.ridhozahrann.nextdns.data.model.ProfileFullConfig
+import id.ridhozahrann.nextdns.data.model.SecurityConfig
+import id.ridhozahrann.nextdns.data.model.SettingsConfig
+import id.ridhozahrann.nextdns.ui.screens.AuthScreen
+import id.ridhozahrann.nextdns.ui.screens.HomeShell
+import id.ridhozahrann.nextdns.ui.state.AuthStage
+import id.ridhozahrann.nextdns.ui.state.MainViewModel
+import id.ridhozahrann.nextdns.ui.theme.NextDnsTheme
+import okhttp3.OkHttpClient
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.Locale
+
+@RunWith(AndroidJUnit4::class)
+class ProfileJourneyTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun signInSearchBlockedQueryManageRulesAndRestoreBackup() {
+        val strings = AppStrings.En
+        val repository = JourneyRepository()
+        val viewModel = composeRule.runOnIdle {
+            MainViewModel(
+                repository = repository,
+                keyStore = InMemoryApiKeyStore(),
+                prefsStore = InMemoryPreferencesStore(onboardingCompleted = false),
+                catalog = FeatureCatalog.EMPTY,
+                debounceMillis = 0,
+            )
+        }
+        try {
+            composeRule.setContent {
+                val state by viewModel.uiState.collectAsState()
+                CompositionLocalProvider(LocalStrings provides strings) {
+                    NextDnsTheme(themeMode = AppThemeMode.LIGHT) {
+                        when (state.authStage) {
+                            AuthStage.UNAUTHENTICATED -> AuthScreen(
+                                isLoading = state.isAuthenticating,
+                                errorMessage = state.authError,
+                                onSubmitApiKey = viewModel::loginWithApiKey,
+                            )
+                            AuthStage.AUTHENTICATED -> HomeShell(state = state, viewModel = viewModel)
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+
+            val keyField = hasSetTextAction() and hasText(strings.apiKeyLabel)
+            composeRule.onNode(keyField).performTextInput("emulator_fixture_key_only")
+            composeRule.onNodeWithText(strings.connectAccount).performScrollTo().performClick()
+            composeRule.waitUntil(5_000) { viewModel.uiState.value.showOnboardingWizard }
+            composeRule.onNodeWithText(strings.onboardingStep1Title).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText(strings.onboardingNext).performScrollTo().performClick()
+            composeRule.onNodeWithText(strings.onboardingNext).performScrollTo().performClick()
+            composeRule.onNodeWithText(strings.checkAction).performScrollTo().performClick()
+            composeRule.waitUntil(5_000) {
+                val state = viewModel.uiState.value
+                state.dnsConnectionTest != null && state.hasLoadedProfileData
+            }
+            composeRule.onNodeWithText(strings.onboardingFinish).performScrollTo().performClick()
+            val homeList = composeRule.onNode(hasScrollToNodeAction())
+            homeList.performScrollToNode(hasText(strings.deviceStatusVerified))
+            composeRule.onNodeWithText(strings.deviceStatusVerified).assertIsDisplayed()
+            homeList.performScrollToNode(hasText(strings.profileHealthNoCriticalIssues))
+            composeRule.onNodeWithText(strings.profileHealthNoCriticalIssues).assertIsDisplayed()
+
+            composeRule.onNodeWithText(strings.navLogs).performClick()
+            val logSearch = composeRule.onNode(hasSetTextAction() and hasText(strings.searchLogsLabel))
+            logSearch.performTextInput(repository.blockedDomain)
+            logSearch.performImeAction()
+            composeRule.waitUntil(5_000) {
+                val state = viewModel.uiState.value
+                !state.isLoadingLogs && state.logs.any { it.domain == repository.blockedDomain }
+            }
+            composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(strings.whyBlockedAction))
+            composeRule.onNodeWithText(strings.whyBlockedAction).performClick()
+            composeRule.onNodeWithText(strings.whyBlockedReasonsTitle).performScrollTo().assertIsDisplayed()
+            val allowLabel = String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, repository.blockedDomain)
+            composeRule.onNodeWithText(allowLabel).performScrollTo().performClick()
+            composeRule.waitUntil(5_000) { viewModel.uiState.value.allowlist.any { it.id == repository.blockedDomain } }
+
+            composeRule.onNodeWithText(strings.navLists).performClick()
+            composeRule.onNodeWithText("Allowlist").performClick()
+            val ruleSwitch = String.format(Locale.ROOT, strings.domainRuleSwitchFormat, repository.blockedDomain)
+            composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(repository.blockedDomain))
+            composeRule.onNodeWithContentDescription(ruleSwitch).performClick()
+            composeRule.waitUntil(5_000) { viewModel.uiState.value.allowlist.any { !it.active } }
+            composeRule.onNodeWithText(strings.pausedNotDeleted).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(ruleSwitch).performClick()
+            composeRule.waitUntil(5_000) { viewModel.uiState.value.allowlist.singleOrNull()?.active == true }
+            val backup = composeRule.runOnIdle { checkNotNull(viewModel.exportActiveProfileBackupJson()) }
+
+            composeRule.onNodeWithText("Denylist").performClick()
+            composeRule.onNodeWithText(strings.undo).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("${strings.addToTitlePrefix} Denylist").performClick()
+            composeRule.onNode(hasSetTextAction() and hasText(strings.domainFieldLabel))
+                .performTextInput("extra.example.com")
+            composeRule.onNodeWithText(strings.blockDomainAction).performClick()
+            composeRule.waitUntil(5_000) { viewModel.uiState.value.denylist.any { it.id == "extra.example.com" } }
+
+            composeRule.onNodeWithText(strings.navSettings).performClick()
+            composeRule.onNodeWithText(strings.sectionProfileControls).assertIsDisplayed()
+            composeRule.onNodeWithText(strings.sectionBackupAndHistory).performClick()
+            composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(strings.restoreBackupRowTitle))
+            composeRule.onNodeWithText(strings.restoreBackupRowTitle).performClick()
+            composeRule.onNodeWithText(strings.pasteJsonDialogTitle).performClick()
+            composeRule.onNode(hasSetTextAction() and hasText(strings.pasteJsonHint)).performTextReplacement(backup)
+            composeRule.onNodeWithText(strings.reviewBackupAction).performClick()
+            composeRule.onNodeWithText(strings.importConfirmTitle).assertIsDisplayed()
+            composeRule.runOnIdle { check(viewModel.uiState.value.denylist.any { it.id == "extra.example.com" }) }
+            composeRule.onNodeWithText(strings.rollbackRestoreAction).performClick()
+            composeRule.waitUntil(5_000) {
+                val state = viewModel.uiState.value
+                state.denylist.isEmpty() && state.profileSnapshots.isNotEmpty() &&
+                    !state.isApplyingGuidePreset && state.allowlist.singleOrNull() == DomainRule(
+                        repository.blockedDomain,
+                        active = true,
+                    )
+            }
+        } finally {
+            composeRule.runOnIdle { viewModel.dispose() }
+        }
+    }
+
+    private class JourneyRepository : NextDnsRepository by NextDnsApiClient(
+        client = OkHttpClient.Builder()
+            .addInterceptor { error("Unexpected network call in the emulator fixture") }
+            .build(),
+    ) {
+        val blockedDomain = "media.example.com"
+        private val profile = NextDnsProfile(id = "abc123", name = "Emulator profile")
+        private var config = ProfileFullConfig(
+            security = SecurityConfig(boolToggles = mapOf("threatIntelligenceFeeds" to true, "dnsRebinding" to true)),
+            privacy = PrivacyConfig(activeBlocklistIds = setOf("oisd")),
+            parentalControl = ParentalControlConfig(),
+            settings = SettingsConfig(boolToggles = mapOf("logs.enabled" to true, "csam" to true)),
+            denylist = emptyList(),
+            allowlist = emptyList(),
+        )
+
+        override suspend fun getProfiles(apiKey: String) = listOf(profile)
+
+        override suspend fun getProfileFull(apiKey: String, profileId: String, locale: String?) = config
+
+        override suspend fun testDnsConnection() = DnsConnectionTestResult(status = "ok", profileId = profile.id)
+
+        override suspend fun getLogs(
+            apiKey: String,
+            profileId: String,
+            status: String?,
+            search: String?,
+            device: String?,
+            cursor: String?,
+            limit: Int,
+            locale: String?,
+        ): LogsPage {
+            val blocked = DnsLogEntry(
+                timestamp = null,
+                domain = blockedDomain,
+                status = "blocked",
+                reasonDetails = listOf(LogReason(id = "blocklist:oisd", name = "OISD")),
+            )
+            val matches = (status == null || status == blocked.status) && blockedDomain.contains(search.orEmpty())
+            return LogsPage(if (matches) listOf(blocked) else emptyList(), nextCursor = null)
+        }
+
+        override suspend fun getAnalyticsSummary(
+            apiKey: String, profileId: String, from: String?, device: String?, locale: String?,
+        ) = AnalyticsStatusSummary(totalQueries = 1, blockedQueries = 1)
+
+        override suspend fun getDomainList(apiKey: String, profileId: String, type: DomainListType) = rules(type)
+
+        override suspend fun addDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) {
+            writeRules(type, rules(type) + DomainRule(domain, active = true))
+        }
+
+        override suspend fun patchDomainActive(
+            apiKey: String, profileId: String, type: DomainListType, domain: String, active: Boolean,
+        ) {
+            writeRules(type, rules(type).map { if (it.id == domain) it.copy(active = active) else it })
+        }
+
+        override suspend fun deleteDomain(apiKey: String, profileId: String, type: DomainListType, domain: String) {
+            writeRules(type, rules(type).filterNot { it.id == domain })
+        }
+
+        private fun rules(type: DomainListType) = if (type == DomainListType.DENYLIST) config.denylist else config.allowlist
+
+        private fun writeRules(type: DomainListType, rules: List<DomainRule>) {
+            config = if (type == DomainListType.DENYLIST) config.copy(denylist = rules) else config.copy(allowlist = rules)
+        }
+    }
+}

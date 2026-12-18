@@ -158,6 +158,7 @@ fun ListsScreen(
     onCopyDomain: (String) -> Unit = {},
     onSearchInLogs: (String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    snackbarHost: @Composable () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -215,6 +216,7 @@ fun ListsScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = snackbarHost,
         floatingActionButton = {
             if (canEdit) {
                 ExtendedFloatingActionButton(
@@ -223,6 +225,7 @@ fun ListsScreen(
                     icon = { Icon(imageVector = Icons.Rounded.Add, contentDescription = null) },
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.semantics { contentDescription = addToListLabel },
                 )
             }
         },
