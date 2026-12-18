@@ -3,6 +3,7 @@ package id.ridhozahrann.nextdns
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -50,6 +51,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.Locale
 
 @RunWith(AndroidJUnit4::class)
 class CriticalFlowsComposeTest {
@@ -80,9 +82,11 @@ class CriticalFlowsComposeTest {
 
         val apiKeyField = hasSetTextAction() and hasText(AppStrings.En.apiKeyLabel)
         composeRule.onNode(apiKeyField).performTextInput("short")
-        composeRule.onNodeWithText(AppStrings.En.connectAccount).performClick()
 
-        composeRule.onNodeWithText(AppStrings.En.authApiKeyTooShort).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            String.format(Locale.ROOT, AppStrings.En.authApiKeyMinLengthFormat, 16)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.connectAccount).assertIsNotEnabled()
         assertNull(submittedKey)
 
         composeRule.onNode(apiKeyField).performTextReplacement("nextdns_valid_api_key_123456")

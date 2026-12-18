@@ -76,6 +76,7 @@ import id.ridhozahrann.nextdns.ui.components.accountDisplayLabel
 import id.ridhozahrann.nextdns.ui.state.UiEvent
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collectLatest
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 private const val MIN_API_KEY_LENGTH = 16
@@ -191,32 +192,6 @@ fun AuthScreen(
                         }
 
                         OutlinedTextField(
-                            value = accountLabelInput,
-                            onValueChange = {
-                                accountLabelInput = it.filterNot { ch -> ch == '\n' || ch == '\r' }.take(32)
-                            },
-                            label = {
-                                Text(
-                                    text = strings.accountLabelOptionalField,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            placeholder = {
-                                Text(
-                                    text = strings.accountLabelPlaceholder,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            singleLine = true,
-                            enabled = !isLoading,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        OutlinedTextField(
                             value = apiKeyInput,
                             onValueChange = {
                                 apiKeyInput = it.filterNot { ch -> ch == '\n' || ch == '\r' }
@@ -298,6 +273,52 @@ fun AuthScreen(
                             } else {
                                 PasswordVisualTransformation()
                             },
+                            supportingText = {
+                                val cleanedLength = apiKeyInput.filterNot { it.isWhitespace() }.length
+                                if (cleanedLength in 1 until MIN_API_KEY_LENGTH) {
+                                    Text(
+                                        text = String.format(
+                                            Locale.ROOT,
+                                            strings.authApiKeyMinLengthFormat,
+                                            MIN_API_KEY_LENGTH,
+                                        ),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            },
+                            singleLine = true,
+                            enabled = !isLoading,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    if (apiKeyInput.isNotBlank() && !isLoading) {
+                                        submitKey()
+                                    }
+                                },
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        OutlinedTextField(
+                            value = accountLabelInput,
+                            onValueChange = {
+                                accountLabelInput = it.filterNot { ch -> ch == '\n' || ch == '\r' }.take(32)
+                            },
+                            label = {
+                                Text(
+                                    text = strings.accountLabelOptionalField,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            placeholder = {
+                                Text(
+                                    text = strings.accountLabelPlaceholder,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                             singleLine = true,
                             enabled = !isLoading,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -330,7 +351,7 @@ fun AuthScreen(
 
                         Button(
                             onClick = { submitKey() },
-                            enabled = apiKeyInput.isNotBlank() && !isLoading,
+                            enabled = apiKeyInput.filterNot { it.isWhitespace() }.length >= MIN_API_KEY_LENGTH && !isLoading,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()

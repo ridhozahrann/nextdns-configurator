@@ -106,6 +106,7 @@ import id.ridhozahrann.nextdns.core.util.UpdateCheckState
 import id.ridhozahrann.nextdns.core.util.buildDohUrl
 import id.ridhozahrann.nextdns.core.util.buildPrivateDnsHostname
 import id.ridhozahrann.nextdns.core.util.formatLocationLabel
+import id.ridhozahrann.nextdns.core.util.formatRelativeSyncTime
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
 import id.ridhozahrann.nextdns.data.model.DnsRewrite
 import id.ridhozahrann.nextdns.data.model.ProfileFullConfig
@@ -145,6 +146,7 @@ fun SettingsScreen(
     state: AppUiState,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetShowBeta: (Boolean) -> Unit,
+    onSetAdvancedMode: (Boolean) -> Unit = {},
     onPrivateDnsDeviceNameChange: (String) -> Unit = {},
     onCopyHostname: (String) -> Unit,
     onToggleSectionBoolean: (section: String, key: String, newValue: Boolean, displayTitle: String?) -> Unit,
@@ -266,6 +268,8 @@ fun SettingsScreen(
         strings.sectionPreferences,
         strings.appearanceLabel,
         strings.showBetaTitle,
+        strings.advancedModeTitle,
+        "advanced",
         "theme",
         "dark",
         "light",
@@ -612,19 +616,21 @@ fun SettingsScreen(
                         subtitle = "$retention · $location",
                         onClick = { activeCategory = ProfileControlCategory.NEXTDNS_SETTINGS },
                     )
-                    GroupDivider()
+                    if (state.isAdvancedMode) {
+                        GroupDivider()
 
-                    val rewritesSummary = String.format(
-                        Locale.ROOT,
-                        strings.rewritesSummaryFormat,
-                        state.rewrites.size,
-                    )
-                    ProfileControlRow(
-                        icon = Icons.Rounded.SwapHoriz,
-                        title = strings.controlRewrites,
-                        subtitle = rewritesSummary,
-                        onClick = { activeCategory = ProfileControlCategory.REWRITES },
-                    )
+                        val rewritesSummary = String.format(
+                            Locale.ROOT,
+                            strings.rewritesSummaryFormat,
+                            state.rewrites.size,
+                        )
+                        ProfileControlRow(
+                            icon = Icons.Rounded.SwapHoriz,
+                            title = strings.controlRewrites,
+                            subtitle = rewritesSummary,
+                            onClick = { activeCategory = ProfileControlCategory.REWRITES },
+                        )
+                    }
                 }
             }
         }
@@ -662,7 +668,14 @@ fun SettingsScreen(
                     val snapSubtitle = if (state.profileSnapshots.isEmpty()) {
                         strings.rollbackHistorySubtitleEmpty
                     } else {
-                        String.format(Locale.ROOT, strings.rollbackHistorySubtitleCountFormat, state.profileSnapshots.size)
+                        val latest = state.profileSnapshots.firstOrNull()
+                        val base = String.format(Locale.ROOT, strings.rollbackHistorySubtitleCountFormat, state.profileSnapshots.size)
+                        if (latest != null) {
+                            "$base · ${latest.localizedLabel(isEnglish)} · " +
+                                formatRelativeSyncTime(latest.timestampMillis, isEnglish = isEnglish)
+                        } else {
+                            base
+                        }
                     }
                     ProfileControlRow(
                         icon = Icons.Rounded.History,
@@ -720,6 +733,32 @@ fun SettingsScreen(
                             Switch(
                                 checked = state.showBetaFeatures,
                                 onCheckedChange = onSetShowBeta,
+                            )
+                        }
+                        GroupDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSetAdvancedMode(!state.isAdvancedMode) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.advancedModeTitle,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = strings.advancedModeSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = state.isAdvancedMode,
+                                onCheckedChange = onSetAdvancedMode,
                             )
                         }
                     }

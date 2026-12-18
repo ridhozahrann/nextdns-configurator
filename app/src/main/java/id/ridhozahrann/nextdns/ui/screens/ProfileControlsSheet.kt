@@ -280,7 +280,7 @@ fun ProfileControlsSheet(
                                         FeatureToggleCard(
                                             metadata = meta,
                                             checked = checked,
-                                            isAdvancedMode = true,
+                                            isAdvancedMode = state.isAdvancedMode,
                                             onCheckedChange = { next ->
                                                 requestFeatureToggle("security", meta, checked, next)
                                             },
@@ -294,6 +294,7 @@ fun ProfileControlsSheet(
                         }
 
                         val tlds = state.security.tlds
+                        if (state.isAdvancedMode) {
                         item {
                             SectionHeader(title = "${strings.customTldsHeader} (${tlds.size})")
                             Spacer(modifier = Modifier.height(6.dp))
@@ -398,11 +399,12 @@ fun ProfileControlsSheet(
                             }
                             Spacer(modifier = Modifier.height(16.dp))
                         }
+                        }
 
                         val unknown = state.security.unknownBooleanKeys(
                         state.catalog.knownKeysForSection("security"),
                     ).associateWith { state.security.valueFor(it) }
-                    if (unknown.isNotEmpty()) {
+                    if (state.isAdvancedMode && unknown.isNotEmpty()) {
                         item {
                             DynamicFallbackSection(
                                 title = strings.experimentalSectionTitle,
@@ -429,7 +431,7 @@ fun ProfileControlsSheet(
                                     FeatureToggleCard(
                                         metadata = meta,
                                         checked = checked,
-                                        isAdvancedMode = true,
+                                        isAdvancedMode = state.isAdvancedMode,
                                         onCheckedChange = { next ->
                                             requestFeatureToggle("privacy", meta, checked, next)
                                         },
@@ -611,7 +613,7 @@ fun ProfileControlsSheet(
                     val unknown = state.privacy.unknownBooleanKeys(
                         state.catalog.knownKeysForSection("privacy"),
                     ).associateWith { state.privacy.valueFor(it) }
-                    if (unknown.isNotEmpty()) {
+                    if (state.isAdvancedMode && unknown.isNotEmpty()) {
                         item {
                             DynamicFallbackSection(
                                 title = strings.experimentalSectionTitle,
@@ -638,7 +640,7 @@ fun ProfileControlsSheet(
                                     FeatureToggleCard(
                                         metadata = meta,
                                         checked = checked,
-                                        isAdvancedMode = true,
+                                        isAdvancedMode = state.isAdvancedMode,
                                         onCheckedChange = { next ->
                                             requestFeatureToggle("parentalControl", meta, checked, next)
                                         },
@@ -891,7 +893,7 @@ fun ProfileControlsSheet(
                     val unknown = state.parentalControl.unknownBooleanKeys(
                         state.catalog.knownKeysForSection("parentalControl"),
                     ).associateWith { state.parentalControl.valueFor(it) }
-                    if (unknown.isNotEmpty()) {
+                    if (state.isAdvancedMode && unknown.isNotEmpty()) {
                         item {
                             DynamicFallbackSection(
                                 title = strings.experimentalSectionTitle,
@@ -918,7 +920,7 @@ fun ProfileControlsSheet(
                                     FeatureToggleCard(
                                         metadata = meta,
                                         checked = checked,
-                                        isAdvancedMode = true,
+                                        isAdvancedMode = state.isAdvancedMode,
                                         onCheckedChange = { next ->
                                             requestFeatureToggle("settings", meta, checked, next)
                                         },
@@ -931,6 +933,7 @@ fun ProfileControlsSheet(
                         }
                     }
 
+                    if (state.isAdvancedMode) {
                     item {
                         SectionHeader(title = strings.logRetentionTitle)
                         Spacer(modifier = Modifier.height(6.dp))
@@ -969,6 +972,7 @@ fun ProfileControlsSheet(
                             },
                         )
                         Spacer(modifier = Modifier.height(16.dp))
+                    }
                     }
 
                     if (state.activeProfile?.canEditSettings != false) {
@@ -1023,7 +1027,7 @@ fun ProfileControlsSheet(
                     val unknown = state.settings.unknownBooleanKeys(
                         state.catalog.knownKeysForSection("settings"),
                     ).associateWith { state.settings.valueFor(it) }
-                        if (unknown.isNotEmpty()) {
+                        if (state.isAdvancedMode && unknown.isNotEmpty()) {
                         item {
                             DynamicFallbackSection(
                                 title = strings.experimentalSectionTitle,

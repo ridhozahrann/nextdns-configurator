@@ -571,6 +571,7 @@ fun HomeShell(
                             state = state,
                             onSetThemeMode = viewModel::setThemeMode,
                             onSetShowBeta = viewModel::setShowBetaFeatures,
+                            onSetAdvancedMode = viewModel::setAdvancedMode,
                             onPrivateDnsDeviceNameChange = viewModel::setPrivateDnsDeviceName,
                             onCopyHostname = ::copyToClipboard,
                             onToggleSectionBoolean = { section, key, nextVal, title ->

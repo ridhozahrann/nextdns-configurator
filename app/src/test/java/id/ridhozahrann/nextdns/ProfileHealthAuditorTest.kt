@@ -6,6 +6,7 @@ import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
+import id.ridhozahrann.nextdns.data.model.DomainSafetyLevel
 import id.ridhozahrann.nextdns.data.model.HealthFixAction
 import id.ridhozahrann.nextdns.data.model.HealthSeverity
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
@@ -170,6 +171,80 @@ class ProfileHealthAuditorTest {
             oppositeActiveDomainsLower = emptySet(),
         )
         assertNull(normalDomain)
+    }
+
+    @Test
+    fun `analyzeDomainInput guards subdomains, nextdns io, and bare TLDs`() {
+        val subCritical = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "api.whatsapp.net",
+            targetList = DomainListType.DENYLIST,
+            oppositeActiveDomainsLower = emptySet(),
+        )
+        assertEquals(DomainSafetyLevel.CRITICAL, subCritical?.level)
+        assertEquals("whatsapp.net", subCritical?.matchedRoot)
+
+        val googleSub = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "accounts.google.com",
+            targetList = DomainListType.DENYLIST,
+            oppositeActiveDomainsLower = emptySet(),
+        )
+        assertEquals(DomainSafetyLevel.CRITICAL, googleSub?.level)
+        assertEquals("google.com", googleSub?.matchedRoot)
+
+        val nextDnsSub = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "api.nextdns.io",
+            targetList = DomainListType.DENYLIST,
+            oppositeActiveDomainsLower = emptySet(),
+        )
+        assertEquals(DomainSafetyLevel.HARD_BLOCK, nextDnsSub?.level)
+
+        val nextDnsAllow = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "nextdns.io",
+            targetList = DomainListType.ALLOWLIST,
+            oppositeActiveDomainsLower = emptySet(),
+        )
+        assertNull(nextDnsAllow)
+
+        val megaTld = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "com",
+            targetList = DomainListType.DENYLIST,
+            oppositeActiveDomainsLower = emptySet(),
+        )
+        assertEquals(DomainSafetyLevel.HARD_BLOCK, megaTld?.level)
+
+        val bareTld = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "zip",
+            targetList = DomainListType.DENYLIST,
+            oppositeActiveDomainsLower = emptySet(),
+        )
+        assertEquals(DomainSafetyLevel.CRITICAL, bareTld?.level)
+        assertEquals("zip", bareTld?.matchedRoot)
+    }
+
+    private fun auditWithDenylist(domains: List<String>) = ProfileHealthAuditor.audit(
+        security = SecurityConfig(
+            boolToggles = mapOf("threatIntelligenceFeeds" to true, "csam" to true, "dnsRebinding" to true),
+        ),
+        privacy = PrivacyConfig(activeBlocklistIds = emptySet()),
+        parentalControl = ParentalControlConfig.EMPTY,
+        settings = SettingsConfig(
+            boolToggles = mapOf("performance.cacheBoost" to true, "performance.ecs" to true),
+        ),
+        denylist = domains.map { DomainRule(id = it, active = true) },
+        allowlist = listOf(DomainRule("nextdns.io", active = true)),
+    )
+
+    @Test
+    fun `audit counts subdomain critical domains with tiered penalty`() {
+        val one = auditWithDenylist(listOf("api.whatsapp.net"))
+        val oneItem = one.items.single { it.id == "list_critical_blocked" }
+        assertEquals(-12, oneItem.scoreDelta)
+        assertEquals(73, one.score)
+
+        val three = auditWithDenylist(listOf("whatsapp.net", "google.com", "gstatic.com"))
+        val threeItem = three.items.single { it.id == "list_critical_blocked" }
+        assertEquals(-18, threeItem.scoreDelta)
+        assertEquals(67, three.score)
     }
 
     @Test

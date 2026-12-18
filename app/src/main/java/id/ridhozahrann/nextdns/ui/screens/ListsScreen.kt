@@ -22,6 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -83,6 +86,7 @@ import id.ridhozahrann.nextdns.core.util.validateDomain
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
+import id.ridhozahrann.nextdns.data.model.DomainSafetyLevel
 import id.ridhozahrann.nextdns.ui.components.DomainPackRow
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.GroupedListRow
@@ -335,23 +339,56 @@ fun ListsScreen(
                                     ListRuleSort.NAME_ASC -> strings.listSortAsc
                                     ListRuleSort.NAME_DESC -> strings.listSortDesc
                                 }
-                                AssistChip(
-                                    onClick = {
-                                        activeSort = when (activeSort) {
-                                            ListRuleSort.DEFAULT -> ListRuleSort.NAME_ASC
-                                            ListRuleSort.NAME_ASC -> ListRuleSort.NAME_DESC
-                                            ListRuleSort.NAME_DESC -> ListRuleSort.DEFAULT
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Rounded.SwapVert,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
+                                var sortMenuExpanded by remember { mutableStateOf(false) }
+                                Box {
+                                    AssistChip(
+                                        onClick = { sortMenuExpanded = true },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SwapVert,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.ArrowDropDown,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        },
+                                        label = { Text("${strings.listSortLabel}: $sortLabel", maxLines = 1) },
+                                    )
+                                    DropdownMenu(
+                                        expanded = sortMenuExpanded,
+                                        onDismissRequest = { sortMenuExpanded = false },
+                                    ) {
+                                        val sortOptions = listOf(
+                                            ListRuleSort.DEFAULT to strings.listSortDefault,
+                                            ListRuleSort.NAME_ASC to strings.listSortAsc,
+                                            ListRuleSort.NAME_DESC to strings.listSortDesc,
                                         )
-                                    },
-                                    label = { Text(sortLabel, maxLines = 1) },
-                                )
+                                        sortOptions.forEach { (option, label) ->
+                                            DropdownMenuItem(
+                                                text = { Text(label) },
+                                                trailingIcon = if (option == activeSort) {
+                                                    {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Check,
+                                                            contentDescription = null,
+                                                        )
+                                                    }
+                                                } else {
+                                                    null
+                                                },
+                                                onClick = {
+                                                    activeSort = option
+                                                    sortMenuExpanded = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -659,14 +696,53 @@ private fun AddDomainDialog(
     var rawInput by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
+    var confirmText by remember { mutableStateOf("") }
+    var bulkUnderstand by remember { mutableStateOf(false) }
 
     val parsedBulk = remember(rawInput) { parseBulkDomains(rawInput) }
     val isBulkMode = parsedBulk.size > 1
-    val safetyHint = remember(rawInput, listType, oppositeActiveDomainsLower, isBulkMode) {
-        if (isBulkMode) {
-            null
+    val safetyByDomain = remember(parsedBulk, listType, oppositeActiveDomainsLower) {
+        parsedBulk.associateWith { domain ->
+            ProfileHealthAuditor.analyzeDomainInput(domain, listType, oppositeActiveDomainsLower)
+        }
+    }
+    val safetyHint = if (isBulkMode) null else safetyByDomain.values.firstOrNull()
+    val bulkHardBlocked = parsedBulk.filter {
+        safetyByDomain[it]?.level == DomainSafetyLevel.HARD_BLOCK
+    }
+    val bulkCritical = parsedBulk.filter {
+        safetyByDomain[it]?.level == DomainSafetyLevel.CRITICAL
+    }
+    val bulkSafeCount = parsedBulk.size - bulkCritical.size - bulkHardBlocked.size
+    val singleNormalized = parsedBulk.firstOrNull().orEmpty()
+    val singleNeedsConfirm = !isBulkMode && safetyHint?.level == DomainSafetyLevel.CRITICAL
+    val singleHardBlocked = !isBulkMode && safetyHint?.level == DomainSafetyLevel.HARD_BLOCK
+    val confirmMatches = confirmText.trim().equals(singleNormalized, ignoreCase = true)
+
+    fun submitDomains(domainsToSubmit: List<String>) {
+        val allowBareTld = (listType == DomainListType.DENYLIST)
+        val clientError = domainsToSubmit.firstNotNullOfOrNull { domain ->
+            validateDomain(
+                input = domain,
+                isEnglish = isEnglish,
+                allowBareTld = allowBareTld,
+            )?.let { "$domain: $it" }
+        }
+        if (clientError != null) {
+            errorMessage = clientError
         } else {
-            ProfileHealthAuditor.analyzeDomainInput(rawInput, listType, oppositeActiveDomainsLower)
+            isSubmitting = true
+            onAdd(
+                domainsToSubmit.joinToString("\n"),
+                { serverOrDupError ->
+                    isSubmitting = false
+                    errorMessage = serverOrDupError
+                },
+                {
+                    isSubmitting = false
+                    onCloseAfterSuccess()
+                },
+            )
         }
     }
 
@@ -689,6 +765,8 @@ private fun AddDomainDialog(
                     onValueChange = {
                         rawInput = it
                         errorMessage = null
+                        confirmText = ""
+                        bulkUnderstand = false
                     },
                     enabled = !isSubmitting,
                     label = { Text(strings.domainFieldLabel) },
@@ -724,6 +802,68 @@ private fun AddDomainDialog(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 fontWeight = FontWeight.Medium,
                             )
+                        }
+                    }
+                    if (bulkCritical.isNotEmpty() || bulkHardBlocked.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    val semantic = NextDnsThemeTokens.semantic
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = null,
+                                        tint = semantic.warning,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = String.format(
+                                            Locale.ROOT,
+                                            strings.bulkSafetySummaryFormat,
+                                            bulkSafeCount,
+                                            bulkCritical.size,
+                                            bulkHardBlocked.size,
+                                        ) + listOfNotNull(
+                                            bulkCritical.takeIf { it.isNotEmpty() }
+                                                ?.joinToString(", ", prefix = " — "),
+                                            bulkHardBlocked.takeIf { it.isNotEmpty() }
+                                                ?.joinToString(", ", prefix = " · "),
+                                        ).joinToString(""),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                                if (bulkCritical.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { bulkUnderstand = !bulkUnderstand }
+                                            .padding(vertical = 2.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(
+                                            checked = bulkUnderstand,
+                                            onCheckedChange = null,
+                                        )
+                                        Text(
+                                            text = strings.bulkUnderstandRisksLabel,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 } else {
@@ -797,44 +937,54 @@ private fun AddDomainDialog(
                             )
                         }
                     }
+                    if (singleNeedsConfirm) {
+                        OutlinedTextField(
+                            value = confirmText,
+                            onValueChange = { confirmText = it },
+                            enabled = !isSubmitting,
+                            label = { Text(strings.typeToConfirmLabel) },
+                            placeholder = {
+                                Text(
+                                    String.format(
+                                        Locale.ROOT,
+                                        strings.typeDomainToConfirmFormat,
+                                        singleNormalized,
+                                    )
+                                )
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
+            val canSubmit = when {
+                isSubmitting -> false
+                singleHardBlocked -> false
+                singleNeedsConfirm -> confirmMatches
+                isBulkMode && bulkHardBlocked.isNotEmpty() -> bulkSafeCount > 0
+                isBulkMode && bulkCritical.isNotEmpty() -> bulkUnderstand
+                else -> true
+            }
             Button(
-                enabled = !isSubmitting,
+                enabled = canSubmit,
                 onClick = {
-                    val allowBareTld = (listType == DomainListType.DENYLIST)
-                    val clientError = if (parsedBulk.size > 1) {
-                        parsedBulk.firstNotNullOfOrNull { domain ->
-                            validateDomain(
-                                input = domain,
-                                isEnglish = isEnglish,
-                                allowBareTld = allowBareTld,
-                            )?.let { "$domain: $it" }
-                        }
-                    } else {
-                        validateDomain(
-                            input = rawInput,
-                            isEnglish = isEnglish,
-                            allowBareTld = allowBareTld,
+                    when {
+                        isBulkMode && bulkHardBlocked.isNotEmpty() -> submitDomains(
+                            parsedBulk.filter {
+                                safetyByDomain[it]?.level != DomainSafetyLevel.HARD_BLOCK &&
+                                    safetyByDomain[it]?.level != DomainSafetyLevel.CRITICAL
+                            }
                         )
-                    }
-                    if (clientError != null) {
-                        errorMessage = clientError
-                    } else {
-                        isSubmitting = true
-                        onAdd(
-                            rawInput,
-                            { serverOrDupError ->
-                                isSubmitting = false
-                                errorMessage = serverOrDupError
-                            },
-                            {
-                                isSubmitting = false
-                                onCloseAfterSuccess()
-                            },
+                        isBulkMode && bulkCritical.isNotEmpty() -> submitDomains(
+                            parsedBulk.filter {
+                                safetyByDomain[it]?.level != DomainSafetyLevel.HARD_BLOCK
+                            }
                         )
+                        else -> submitDomains(parsedBulk.ifEmpty { listOf(rawInput) })
                     }
                 },
             ) {
@@ -844,7 +994,15 @@ private fun AddDomainDialog(
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    Text(strings.addAction)
+                    Text(
+                        when {
+                            singleHardBlocked -> strings.domainNotAllowedAction
+                            isBulkMode && bulkHardBlocked.isNotEmpty() -> strings.addSafeOnlyAction
+                            isBulkMode && bulkCritical.isNotEmpty() -> strings.addAllAction
+                            singleNeedsConfirm -> strings.blockAnywayAction
+                            else -> strings.addAction
+                        }
+                    )
                 }
             }
         },

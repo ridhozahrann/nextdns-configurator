@@ -38,6 +38,7 @@ interface AppStrings {
     val authSubtitle: String
     val authCardTitle: String
     val authCardHint: String
+    val authApiKeyMinLengthFormat: String // %d minimum characters
     val apiKeyLabel: String
     val pasteApiKeyDesc: String
     val apiKeyPlaceholder: String
@@ -188,6 +189,8 @@ interface AppStrings {
     val appearanceLabel: String
     val showBetaTitle: String
     val showBetaSubtitle: String
+    val advancedModeTitle: String
+    val advancedModeSubtitle: String
     val sectionDeviceDns: String
     val deviceDnsHint: String
     val androidDnsSettings: String
@@ -522,6 +525,14 @@ interface AppStrings {
     val searchInLogsAction: String
     val bulkAddHint: String
     val bulkDomainsDetectedFormat: String // %d
+    val typeDomainToConfirmFormat: String // %s domain to type
+    val typeToConfirmLabel: String
+    val blockAnywayAction: String
+    val domainNotAllowedAction: String
+    val addSafeOnlyAction: String
+    val addAllAction: String
+    val bulkSafetySummaryFormat: String // %1$d safe, %2$d need confirmation, %3$d will be skipped
+    val bulkUnderstandRisksLabel: String
     val troubleshooterSearchPlaceholder: String
     val troubleshooterAllDevices: String
     val tapToExpandOrCopyHint: String
@@ -624,6 +635,7 @@ interface AppStrings {
     val listSortDefault: String
     val listSortAsc: String
     val listSortDesc: String
+    val listSortLabel: String
     // Profile comparison sync
     val compareSyncActionFormat: String // %s source -> %s target
     val compareSyncDialogTitle: String
@@ -666,6 +678,7 @@ interface AppStrings {
             override val authSubtitle = "Manage your NextDNS security, privacy, and query logs with clear, safe-by-default controls."
             override val authCardTitle = "Sign in with X-Api-Key"
             override val authCardHint = "Open my.nextdns.io/account in a browser, scroll to the API section, and copy your key."
+            override val authApiKeyMinLengthFormat = "API key must be at least %d characters"
             override val apiKeyLabel = "API Key"
             override val pasteApiKeyDesc = "Paste API key from clipboard"
             override val apiKeyPlaceholder = "e.g. a8f4e42e896ff37f..."
@@ -810,6 +823,8 @@ interface AppStrings {
             override val appearanceLabel = "Appearance"
             override val showBetaTitle = "Show beta & experimental toggles"
             override val showBetaSubtitle = "Displays BETA features and newly detected API boolean keys."
+            override val advancedModeTitle = "Advanced mode"
+            override val advancedModeSubtitle = "Shows DNS rewrites, custom TLDs, recreation schedules, log retention/location, and experimental toggles."
             override val sectionDeviceDns = "Device Private DNS"
             override val deviceDnsHint = "This app configures your NextDNS cloud profile. To route DNS on this phone, set Private DNS in Android network settings to:"
             override val androidDnsSettings = "Network settings"
@@ -1131,6 +1146,14 @@ interface AppStrings {
             override val searchInLogsAction = "Search in Logs"
             override val bulkAddHint = "Paste one or multiple domains (one per line)"
             override val bulkDomainsDetectedFormat = "%d domains ready to add"
+            override val typeDomainToConfirmFormat = "Type %s to confirm"
+            override val typeToConfirmLabel = "Confirmation"
+            override val blockAnywayAction = "Block anyway"
+            override val domainNotAllowedAction = "Not allowed"
+            override val addSafeOnlyAction = "Add safe only"
+            override val addAllAction = "Add all"
+            override val bulkSafetySummaryFormat = "%1\$d safe · %2\$d need confirmation · %3\$d will be skipped"
+            override val bulkUnderstandRisksLabel = "I understand these may break daily apps on all devices using this profile"
             override val troubleshooterSearchPlaceholder = "Filter blocked domains..."
             override val troubleshooterAllDevices = "All devices"
             override val tapToExpandOrCopyHint = "Tap domain to inspect & copy"
@@ -1228,6 +1251,7 @@ interface AppStrings {
             override val listSortDefault = "Default"
             override val listSortAsc = "A–Z"
             override val listSortDesc = "Z–A"
+            override val listSortLabel = "Sort"
             override val compareSyncActionFormat = "Copy %s to %s"
             override val compareSyncDialogTitle = "Copy profile configuration?"
             override val compareSyncDialogMessageFormat = "This will apply %d differences from \"%s\" onto \"%s\". A rollback snapshot of \"%s\" will be saved automatically first."

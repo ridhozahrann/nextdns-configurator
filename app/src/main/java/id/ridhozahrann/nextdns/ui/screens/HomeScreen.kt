@@ -65,6 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -85,6 +86,7 @@ import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.formatCompactCount
+import id.ridhozahrann.nextdns.core.util.openNetworkSettings
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
@@ -536,6 +538,7 @@ private fun QuietStatusSection(
 ) {
     val isEnglish = strings.isEnglish
     val semantic = NextDnsThemeTokens.semantic
+    val context = LocalContext.current
     val statusColor = when (overallStatus) {
         OverallProtectionStatus.PROTECTED -> semantic.success
         OverallProtectionStatus.NEEDS_ATTENTION,
@@ -780,6 +783,11 @@ private fun QuietStatusSection(
             }
             if (heroActionLabel != null) {
                 Surface(
+                    modifier = if (overallStatus == OverallProtectionStatus.NOT_ACTIVE_ON_DEVICE) {
+                        Modifier.clickable { openNetworkSettings(context) }
+                    } else {
+                        Modifier
+                    },
                     shape = RoundedCornerShape(999.dp),
                     color = statusColor.copy(alpha = 0.14f),
                 ) {

@@ -257,21 +257,6 @@ internal fun ProtectionLevelSection(
                             onClick = { onPreviewTier(tier) },
                             icon = {},
                             label = {
-                                if (previewTier == YokoffingTier.SET_AND_FORGET) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = semantic.success.copy(alpha = 0.12f),
-                    ) {
-                        Text(
-                            text = "${previewTier.localizedShortLabel(isEnglish, selectedRepo)} · ${strings.recommendedBadge}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = semantic.success,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
-                }
-
                 AnimatedContent(
                                     targetState = tier.localizedShortLabel(isEnglish, selectedRepo),
                                     transitionSpec = {

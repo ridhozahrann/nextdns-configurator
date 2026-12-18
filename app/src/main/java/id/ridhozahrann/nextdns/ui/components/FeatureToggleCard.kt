@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,6 +52,12 @@ fun FeatureToggleCard(
                         if (isEnglish) "Off" else "Nonaktif"
                     }
                 }
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange,
+                )
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -103,7 +111,7 @@ fun FeatureToggleCard(
             Switch(
                 checked = checked,
                 enabled = enabled,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = null,
             )
         }
 
@@ -180,6 +188,12 @@ fun DynamicFallbackSection(
                                 if (isEnglish) "Off" else "Nonaktif"
                             }
                         }
+                        .toggleable(
+                            value = value,
+                            enabled = enabled,
+                            role = Role.Switch,
+                            onValueChange = { onToggleUnknown(key, it) },
+                        )
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -199,7 +213,7 @@ fun DynamicFallbackSection(
                     Switch(
                         checked = value,
                         enabled = enabled,
-                        onCheckedChange = { onToggleUnknown(key, it) },
+                        onCheckedChange = null,
                     )
                 }
                 if (index < entries.lastIndex) {

@@ -98,11 +98,24 @@ data class ProfileHealthReport(
     val isHealthy: Boolean get() = warningCount == 0 && score >= 80
 }
 
+enum class DomainSafetyLevel {
+    INFO,
+    WARNING,
+    CRITICAL,
+    HARD_BLOCK,
+}
+
 data class DomainSafetyHint(
-    val isWarning: Boolean,
+    val level: DomainSafetyLevel = DomainSafetyLevel.WARNING,
     val messageId: String,
     val messageEn: String,
+    val matchedRoot: String? = null,
 ) {
+    val isWarning: Boolean
+        get() = level == DomainSafetyLevel.WARNING ||
+            level == DomainSafetyLevel.CRITICAL ||
+            level == DomainSafetyLevel.HARD_BLOCK
+
     fun localizedMessage(isEnglish: Boolean): String = if (isEnglish) messageEn else messageId
 }
 

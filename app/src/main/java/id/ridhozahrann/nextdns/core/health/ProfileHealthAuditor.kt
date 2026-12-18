@@ -6,6 +6,7 @@ import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.DomainSafetyHint
+import id.ridhozahrann.nextdns.data.model.DomainSafetyLevel
 import id.ridhozahrann.nextdns.data.model.HealthCheckItem
 import id.ridhozahrann.nextdns.data.model.HealthFixAction
 import id.ridhozahrann.nextdns.data.model.HealthSeverity
@@ -48,6 +49,15 @@ object ProfileHealthAuditor {
         "tokopedia.com",
         "shopee.co.id",
     )
+
+    // Blocking one of these bare TLDs in the Denylist would break nearly every website.
+    private val megaTlds = setOf("com", "net", "org", "io", "co", "id")
+
+    private fun matchesRootOrSubdomain(domain: String, root: String): Boolean =
+        domain == root || domain.endsWith(".$root")
+
+    private fun matchedCriticalRoot(domain: String): String? =
+        criticalDailyDomains.firstOrNull { matchesRootOrSubdomain(domain, it) }
 
     private val sharedGlobalAdDomains = setOf(
         "doubleclick.net",
@@ -441,21 +451,23 @@ object ProfileHealthAuditor {
 
         val blockedCritical = activeDeny.filter { rule ->
             val d = rule.id.lowercase(Locale.ROOT).removePrefix("*.")
-            d in criticalDailyDomains
+            matchedCriticalRoot(d) != null || d in megaTlds
         }.map { it.id }
         if (blockedCritical.isNotEmpty()) {
-            score -= 12
+            // First critical domain costs the most; each additional one adds a smaller penalty.
+            val penalty = minOf(12 + (blockedCritical.size - 1) * 3, 18)
+            score -= penalty
             items += HealthCheckItem(
                 id = "list_critical_blocked",
                 severity = HealthSeverity.WARNING,
                 titleId = "Domain penting harian ada di Denylist",
                 titleEn = "Essential daily domain found in Denylist",
-                messageId = "Memblokir ${blockedCritical.take(3).joinToString(", ")} dapat mengganggu aplikasi harian, notifikasi, atau akses NextDNS.",
-                messageEn = "Blocking ${blockedCritical.take(3).joinToString(", ")} may break daily apps, notifications, or NextDNS access.",
+                messageId = "Memblokir ${blockedCritical.size} domain penting (${blockedCritical.take(3).joinToString(", ")}) dapat mengganggu aplikasi harian, notifikasi, atau akses NextDNS.",
+                messageEn = "Blocking ${blockedCritical.size} essential domain(s) (${blockedCritical.take(3).joinToString(", ")}) may break daily apps, notifications, or NextDNS access.",
                 fixLabelId = "Buka Blokir",
                 fixLabelEn = "Unblock",
                 fixAction = HealthFixAction.RemoveFromDenylist(blockedCritical),
-                scoreDelta = -12,
+                scoreDelta = -penalty,
             )
         }
 
@@ -533,37 +545,66 @@ object ProfileHealthAuditor {
         oppositeActiveDomainsLower: Set<String>,
     ): DomainSafetyHint? {
         val domain = normalizeDomainInput(rawDomain).removePrefix("*.")
-        if (domain.isEmpty() || !domain.contains('.')) return null
+        if (domain.isEmpty()) return null
+
+        if (targetList == DomainListType.DENYLIST) {
+            // Hard blocks first: no override path exists for these in the UI.
+            if (matchesRootOrSubdomain(domain, "nextdns.io")) {
+                return DomainSafetyHint(
+                    level = DomainSafetyLevel.HARD_BLOCK,
+                    messageId = "Tidak bisa memblokir $domain: ini adalah domain NextDNS sendiri. Memblokirnya dapat memutus sinkronisasi aplikasi ini (api.nextdns.io) dari semua perangkat profil ini.",
+                    messageEn = "Cannot block $domain: this is NextDNS's own domain. Blocking it can cut this app's sync (api.nextdns.io) off from every device using this profile.",
+                    matchedRoot = "nextdns.io",
+                )
+            }
+            if (!domain.contains('.')) {
+                return if (domain in megaTlds) {
+                    DomainSafetyHint(
+                        level = DomainSafetyLevel.HARD_BLOCK,
+                        messageId = "Tidak bisa memblokir .$domain: itu akan memblokir hampir semua situs dengan akhiran tersebut.",
+                        messageEn = "Cannot block .$domain: that would block almost every site with this ending.",
+                        matchedRoot = domain,
+                    )
+                } else {
+                    DomainSafetyHint(
+                        level = DomainSafetyLevel.CRITICAL,
+                        messageId = "Hati-hati: .$domain adalah satu akhiran domain utuh. Memblokirnya memengaruhi semua situs dengan akhiran itu di semua perangkat profil ini.",
+                        messageEn = "Careful: .$domain is an entire domain ending. Blocking it affects every site with that ending on all devices using this profile.",
+                        matchedRoot = domain,
+                    )
+                }
+            }
+            matchedCriticalRoot(domain)?.let { root ->
+                return DomainSafetyHint(
+                    level = DomainSafetyLevel.CRITICAL,
+                    messageId = "Hati-hati: $domain berada di bawah $root, layanan harian penting (pesan, notifikasi, perbankan, atau NextDNS). Memblokirnya bisa membuat aplikasi berhenti berfungsi di semua perangkat profil ini.",
+                    messageEn = "Careful: $domain sits under $root, an essential daily service (messaging, notifications, banking, or NextDNS). Blocking it may break apps on all devices using this profile.",
+                    matchedRoot = root,
+                )
+            }
+        }
 
         if (domain in oppositeActiveDomainsLower) {
             return if (targetList == DomainListType.DENYLIST) {
                 DomainSafetyHint(
-                    isWarning = true,
+                    level = DomainSafetyLevel.WARNING,
                     messageId = "Domain ini sedang aktif di Allowlist. Di NextDNS, Allowlist selalu menang sehingga blokir tidak akan berlaku sebelum dihapus/dijeda dari Allowlist.",
                     messageEn = "This domain is currently active in Allowlist. In NextDNS, Allowlist always overrides Denylist.",
                 )
             } else {
                 DomainSafetyHint(
-                    isWarning = false,
+                    level = DomainSafetyLevel.INFO,
                     messageId = "Domain ini ada di Denylist — menambahkannya ke Allowlist akan otomatis membatalkan pemblokirannya.",
                     messageEn = "This domain is in Denylist — adding it to Allowlist will automatically override the block.",
                 )
             }
         }
 
-        if (targetList == DomainListType.DENYLIST && domain in criticalDailyDomains) {
-            return DomainSafetyHint(
-                isWarning = true,
-                messageId = "Hati-hati: $domain dipakai oleh layanan harian penting (pesan, notifikasi, perbankan, atau NextDNS). Memblokir domain utama ini bisa membuat aplikasi berhenti berfungsi.",
-                messageEn = "Careful: $domain is used by essential daily services (messaging, notifications, banking, or NextDNS). Blocking this root domain may break apps.",
-            )
-        }
-
         if (targetList == DomainListType.ALLOWLIST &&
-            sharedGlobalAdDomains.any { ind -> domain == ind || domain.endsWith(".$ind") }
+            sharedGlobalAdDomains.any { ind -> matchesRootOrSubdomain(domain, ind) }
         ) {
             return DomainSafetyHint(
-                isWarning = true,
+                level = DomainSafetyLevel.WARNING,
                 messageId = "Konsekuensi iklan: $domain adalah domain jaringan iklan global. Mengizinkannya bisa membuat lebih banyak iklan muncul di berbagai situs & aplikasi.",
                 messageEn = "Ad trade-off: $domain is a shared ad-network domain. Allowing it can let more ads appear across websites and apps.",
             )
