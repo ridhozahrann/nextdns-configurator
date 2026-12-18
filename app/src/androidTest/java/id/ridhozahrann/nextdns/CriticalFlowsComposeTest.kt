@@ -32,6 +32,7 @@ import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.data.model.LiveLogRefreshInterval
 import id.ridhozahrann.nextdns.data.model.LogReason
+import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
 import id.ridhozahrann.nextdns.data.model.PrivacyConfig
@@ -367,6 +368,70 @@ class CriticalFlowsComposeTest {
     }
 
     @Test
+    fun logsScreen_searchOpensBlockReasonAndAllowsTheRequestedDomain() {
+        val query = mutableStateOf("")
+        val entry = DnsLogEntry(
+            domain = "media.example.com",
+            status = "blocked",
+            reasonDetails = listOf(LogReason(id = "blocklist:oisd", name = "OISD")),
+        )
+        var addedRule: Pair<DomainListType, String>? = null
+        composeRule.setContent {
+            TestScreenHost {
+                LogsScreen(
+                    state = AppUiState(
+                        logSearchQuery = query.value,
+                        logs = if (query.value == entry.domain) listOf(entry) else emptyList(),
+                    ),
+                    onSearchChange = { query.value = it },
+                    onSelectStatus = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onQuickAddDomain = { type, domain -> addedRule = type to domain },
+                    onCopyDomain = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(AppStrings.En.searchLogsLabel).assertIsDisplayed()
+        val searchField = composeRule.onNode(hasSetTextAction())
+        searchField.performTextInput(entry.domain)
+        composeRule.onNodeWithText(AppStrings.En.whyBlockedAction).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(AppStrings.En.whyBlockedMenuTitle).assertIsDisplayed()
+        composeRule.onAllNodesWithText("OISD").onLast().assertIsDisplayed()
+        assertNull(addedRule)
+
+        val allowRequest = String.format(Locale.ROOT, AppStrings.En.whyBlockedAllowExactFormat, entry.domain)
+        composeRule.onNodeWithText(allowRequest).performScrollTo().performClick()
+        assertEquals(DomainListType.ALLOWLIST to entry.domain, addedRule)
+    }
+
+    @Test
+    fun logsScreen_emptySearchCanBroadenStatusWithoutClearingDomain() {
+        val query = mutableStateOf("missing.example")
+        val status = mutableStateOf(LogStatusFilter.BLOCKED)
+        composeRule.setContent {
+            TestScreenHost {
+                LogsScreen(
+                    state = AppUiState(logSearchQuery = query.value, logStatusFilter = status.value),
+                    onSearchChange = { query.value = it },
+                    onSelectStatus = { status.value = it },
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onQuickAddDomain = { _, _ -> },
+                    onCopyDomain = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(String.format(Locale.ROOT, AppStrings.En.noLogsForDomainFormat, query.value))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.showAllLogStatuses).assertIsDisplayed().performClick()
+        assertEquals(LogStatusFilter.ALL, status.value)
+        assertEquals("missing.example", query.value)
+    }
+
+    @Test
     fun whyBlockedSheet_displaysExplanation_andOffersExactAndRootAllow() {
         var allowedDomain: String? = null
         val entry = DnsLogEntry(
@@ -394,8 +459,13 @@ class CriticalFlowsComposeTest {
 
         composeRule.onNodeWithText("ads.metrics.example.com").assertIsDisplayed()
         composeRule.onNodeWithText("OISD").assertIsDisplayed()
-        composeRule.onNodeWithText("Allow exact: ads.metrics.example.com").assertIsDisplayed()
-        composeRule.onNodeWithText("Allow root: example.com").assertIsDisplayed().performClick()
+        val exactAction = String.format(Locale.ROOT, AppStrings.En.whyBlockedAllowExactFormat, entry.domain)
+        val rootAction = String.format(Locale.ROOT, AppStrings.En.whyBlockedAllowRootFormat, "example.com")
+        composeRule.onNodeWithText(exactAction).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(rootAction).assertDoesNotExist()
+        composeRule.onNodeWithText(AppStrings.En.whyBlockedMoreActions).performScrollTo().performClick()
+        composeRule.onNodeWithText(AppStrings.En.whyBlockedRootNote).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(rootAction).performScrollTo().performClick()
 
         assertEquals("example.com", allowedDomain)
     }
