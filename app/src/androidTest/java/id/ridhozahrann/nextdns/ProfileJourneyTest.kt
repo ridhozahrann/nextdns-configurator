@@ -105,9 +105,9 @@ class ProfileJourneyTest {
             composeRule.onNodeWithText(strings.profileHealthNoCriticalIssues).assertIsDisplayed()
 
             composeRule.onNodeWithText(strings.navLogs).performClick()
-            composeRule.onNode(hasSetTextAction() and hasText(strings.searchLogsLabel))
-                .performTextInput(repository.blockedDomain)
-                .performImeAction()
+            val logSearch = composeRule.onNode(hasSetTextAction() and hasText(strings.searchLogsLabel))
+            logSearch.performTextInput(repository.blockedDomain)
+            logSearch.performImeAction()
             composeRule.waitUntil(5_000) {
                 val state = viewModel.uiState.value
                 !state.isLoadingLogs && state.logs.any { it.domain == repository.blockedDomain }
