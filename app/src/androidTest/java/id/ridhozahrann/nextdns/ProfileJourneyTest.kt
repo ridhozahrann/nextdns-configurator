@@ -1,6 +1,5 @@
 package id.ridhozahrann.nextdns
 
-import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -17,7 +16,6 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
@@ -48,7 +46,6 @@ import okhttp3.OkHttpClient
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.util.Locale
 
 @RunWith(AndroidJUnit4::class)
@@ -89,21 +86,23 @@ class ProfileJourneyTest {
 
             val keyField = hasSetTextAction() and hasText(strings.apiKeyLabel)
             composeRule.onNode(keyField).performTextInput("emulator_fixture_key_only")
-            composeRule.onNodeWithText(strings.connectAccount).performClick()
-            composeRule.onNodeWithText(strings.onboardingStep1Title).assertIsDisplayed()
-            composeRule.onNodeWithText(strings.onboardingNext).performClick()
-            composeRule.onNodeWithText(strings.onboardingNext).performClick()
-            composeRule.onNodeWithText(strings.onboardingFinish).performClick()
+            composeRule.onNodeWithText(strings.connectAccount).performScrollTo().performClick()
+            composeRule.waitUntil(5_000) { viewModel.uiState.value.showOnboardingWizard }
+            composeRule.onNodeWithText(strings.onboardingStep1Title).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText(strings.onboardingNext).performScrollTo().performClick()
+            composeRule.onNodeWithText(strings.onboardingNext).performScrollTo().performClick()
+            composeRule.onNodeWithText(strings.onboardingFinish).performScrollTo().performClick()
+            val homeList = composeRule.onNode(hasScrollToNodeAction())
+            homeList.performScrollToNode(hasText(strings.deviceStatusVerified))
             composeRule.onNodeWithText(strings.deviceStatusVerified).assertIsDisplayed()
+            homeList.performScrollToNode(hasText(strings.profileHealthNoCriticalIssues))
             composeRule.onNodeWithText(strings.profileHealthNoCriticalIssues).assertIsDisplayed()
-            captureScreen("01-home")
 
             composeRule.onNodeWithText(strings.navLogs).performClick()
             composeRule.onNode(hasSetTextAction() and hasText(strings.searchLogsLabel))
                 .performTextInput(repository.blockedDomain)
             composeRule.onNodeWithText(strings.whyBlockedAction).performClick()
             composeRule.onNodeWithText(strings.whyBlockedReasonsTitle).assertIsDisplayed()
-            captureScreen("02-blocked-query")
             val allowLabel = String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, repository.blockedDomain)
             composeRule.onNodeWithText(allowLabel).performScrollTo().performClick()
             composeRule.waitUntil(5_000) { viewModel.uiState.value.allowlist.any { it.id == repository.blockedDomain } }
@@ -114,13 +113,12 @@ class ProfileJourneyTest {
             composeRule.onNodeWithContentDescription(ruleSwitch).performClick()
             composeRule.waitUntil(5_000) { viewModel.uiState.value.allowlist.any { !it.active } }
             composeRule.onNodeWithText(strings.pausedNotDeleted).assertIsDisplayed()
-            captureScreen("03-paused-rule")
             composeRule.onNodeWithContentDescription(ruleSwitch).performClick()
             composeRule.waitUntil(5_000) { viewModel.uiState.value.allowlist.singleOrNull()?.active == true }
             val backup = composeRule.runOnIdle { checkNotNull(viewModel.exportActiveProfileBackupJson()) }
 
             composeRule.onNodeWithText("Denylist").performClick()
-            composeRule.onNodeWithText("${strings.addToTitlePrefix} Denylist").performClick()
+            composeRule.onNodeWithContentDescription("${strings.addToTitlePrefix} Denylist").performClick()
             composeRule.onNode(hasSetTextAction() and hasText(strings.domainFieldLabel))
                 .performTextInput("extra.example.com")
             composeRule.onNodeWithText(strings.blockDomainAction).performClick()
@@ -128,7 +126,6 @@ class ProfileJourneyTest {
 
             composeRule.onNodeWithText(strings.navSettings).performClick()
             composeRule.onNodeWithText(strings.sectionProfileControls).assertIsDisplayed()
-            captureScreen("04-settings")
             composeRule.onNodeWithText(strings.sectionBackupAndHistory).performClick()
             composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(strings.restoreBackupRowTitle))
             composeRule.onNodeWithText(strings.restoreBackupRowTitle).performClick()
@@ -137,31 +134,13 @@ class ProfileJourneyTest {
             composeRule.onNodeWithText(strings.reviewBackupAction).performClick()
             composeRule.onNodeWithText(strings.importConfirmTitle).assertIsDisplayed()
             composeRule.runOnIdle { check(viewModel.uiState.value.denylist.any { it.id == "extra.example.com" }) }
-            captureScreen("05-backup-preview")
             composeRule.onNodeWithText(strings.rollbackRestoreAction).performClick()
             composeRule.waitUntil(5_000) {
                 val state = viewModel.uiState.value
                 state.denylist.isEmpty() && state.profileSnapshots.isNotEmpty() && !state.isApplyingGuidePreset
             }
-        } catch (failure: Throwable) {
-            runCatching { captureScreen("failure") }
-            throw failure
         } finally {
             composeRule.runOnIdle { viewModel.dispose() }
-        }
-    }
-
-    private fun captureScreen(name: String) {
-        composeRule.waitForIdle()
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val directory = File(instrumentation.targetContext.filesDir, "emulator-checks").apply { mkdirs() }
-        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
-        try {
-            File(directory, "$name.png").outputStream().use {
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-            }
-        } finally {
-            bitmap.recycle()
         }
     }
 
