@@ -142,8 +142,12 @@ fun HomeShell(
         selectedTab = HomeTab.HOME
     }
 
-    LaunchedEffect(state.activeProfile?.id) {
+    LaunchedEffect(state.activeAccountId, state.activeProfile?.id) {
         viewModel.checkDnsConnectionIfStale()
+    }
+
+    LaunchedEffect(state.activeAccountId, state.activeProfile?.id) {
+        snackbarHostState.currentSnackbarData?.dismiss()
     }
 
     LaunchedEffect(selectedTab, state.activeAccountId, state.activeProfile?.id, state.logDataRevision, state.isApplyingGuidePreset) {
@@ -355,7 +359,9 @@ fun HomeShell(
         ) {
             SyncStatusBanner(syncStatus = state.syncStatus)
 
-            if (state.hasLoadedProfileData && state.configError != null) {
+            if (state.configError != null &&
+                (state.hasLoadedProfileData || selectedTab == HomeTab.SETTINGS || selectedTab == HomeTab.LOGS)
+            ) {
                 val lastLoadedClock = formatClockTime(state.lastLoadedAtMillis)
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
@@ -379,7 +385,11 @@ fun HomeShell(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
-                                text = "${strings.staleRefreshBannerPrefix} ${state.configError}",
+                                text = if (state.hasLoadedProfileData) {
+                                    "${strings.staleRefreshBannerPrefix} ${state.configError}"
+                                } else {
+                                    state.configError
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                             )
                             if (lastLoadedClock != null) {

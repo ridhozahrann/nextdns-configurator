@@ -161,8 +161,7 @@ class NextDnsApiClient(
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     override suspend fun getProfiles(apiKey: String): List<NextDnsProfile> {
-        val root = executeJson(apiKey, "GET", "/profiles") as? JsonObject ?: return emptyList()
-        val data = root["data"] as? JsonArray ?: return emptyList()
+        val data = requireDataArray(executeJson(apiKey, "GET", "/profiles"))
         return data.mapNotNull { item ->
             (item as? JsonObject)?.let(NextDnsProfile::fromJsonObject)
         }.filter { it.id.isNotBlank() }
@@ -181,6 +180,10 @@ class NextDnsApiClient(
         }
         val root = executeUrl(apiKey, "GET", urlBuilder.build().toString()) as? JsonObject ?: return null
         val data = (root["data"] as? JsonObject) ?: return null
+        if (listOf("security", "privacy", "parentalControl", "settings").any { data[it] !is JsonObject } ||
+            listOf("denylist", "allowlist").any { data[it] !is JsonArray } ||
+            ("rewrites" in data && data["rewrites"] !is JsonArray)
+        ) return null
         return ProfileFullConfig.fromJsonObject(data)
     }
 
@@ -445,8 +448,8 @@ class NextDnsApiClient(
             apiKey,
             "GET",
             "/profiles/${encodeSegment(profileId)}/${type.endpointSegment}",
-        ) as? JsonObject ?: return emptyList()
-        val data = root["data"] as? JsonArray ?: return emptyList()
+        )
+        val data = requireDataArray(root)
         return data.mapNotNull { item ->
             (item as? JsonObject)?.let(DomainRule::fromJsonObject)
         }.distinctBy { it.id.lowercase(Locale.ROOT) }
@@ -517,8 +520,8 @@ class NextDnsApiClient(
             apiKey,
             "GET",
             "/profiles/${encodeSegment(profileId)}/rewrites",
-        ) as? JsonObject ?: return emptyList()
-        val data = root["data"] as? JsonArray ?: return emptyList()
+        )
+        val data = requireDataArray(root)
         return data.mapNotNull { item ->
             (item as? JsonObject)?.let(DnsRewrite::fromJsonObject)
         }
@@ -680,7 +683,8 @@ class NextDnsApiClient(
         }
 
         val root = executeUrl(apiKey, "GET", urlBuilder.build().toString()) as? JsonObject
-            ?: return LogsPage(emptyList(), null)
+            ?: throw invalidResponse()
+        requireDataArray(root)
         return LogsPage.fromJsonObject(root)
     }
 
@@ -738,8 +742,7 @@ class NextDnsApiClient(
             device = device,
             locale = locale,
         )
-        val statusRoot = executeUrl(apiKey, "GET", statusUrl) as? JsonObject
-        return statusRoot?.get("data") as? JsonArray ?: JsonArray(emptyList())
+        return requireDataArray(executeUrl(apiKey, "GET", statusUrl))
     }
 
     override suspend fun getTopDomainsByReason(
@@ -1040,9 +1043,17 @@ class NextDnsApiClient(
         method: String,
         path: String,
     ): JsonObject {
-        val root = executeJson(apiKey, method, path) as? JsonObject ?: return JsonObject(emptyMap())
-        return (root["data"] as? JsonObject) ?: root
+        val root = executeJson(apiKey, method, path) as? JsonObject ?: throw invalidResponse()
+        return if ("data" in root) root["data"] as? JsonObject ?: throw invalidResponse() else root
     }
+
+    private fun requireDataArray(root: JsonElement?): JsonArray =
+        (root as? JsonObject)?.get("data") as? JsonArray ?: throw invalidResponse()
+
+    private fun invalidResponse() = NextDnsException(
+        userMessage = "Respons dari NextDNS tidak lengkap. Coba lagi.",
+        userMessageEn = "Incomplete response from NextDNS. Try again.",
+    )
 
     private suspend fun executeJson(
         apiKey: String,

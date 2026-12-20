@@ -208,7 +208,8 @@ fun SettingsScreen(
     val isEnglish = strings.isEnglish
     val semantic = NextDnsThemeTokens.semantic
     val coroutineScope = rememberCoroutineScope()
-    val canEdit = state.activeProfile?.canEditSettings != false
+    val canEdit = state.activeProfile?.canEditSettings != false &&
+        (state.hasLoadedProfileData || (!state.isLoadingConfig && state.configError == null))
 
     var activeControl by remember(state.activeProfile?.id) { mutableStateOf<ProfileControlDestination?>(null) }
     var showThemeDialog by remember { mutableStateOf(false) }

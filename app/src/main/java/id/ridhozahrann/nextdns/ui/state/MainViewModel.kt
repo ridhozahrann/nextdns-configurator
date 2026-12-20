@@ -85,6 +85,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -217,18 +218,24 @@ internal data class LastChangeRecord(
     val enabled: Boolean,
     val atMillis: Long,
     val title: String,
+    val accountId: String? = null,
+    val profileId: String? = null,
 )
 
 internal fun encodeLastChange(record: LastChangeRecord): String {
     val encodedTitle = URLEncoder.encode(record.title, "UTF-8")
-    return listOf(record.kind, record.id, record.enabled.toString(), record.atMillis.toString(), encodedTitle)
-        .joinToString("|")
+    val fields = listOf(record.kind, record.id, record.enabled.toString(), record.atMillis.toString(), encodedTitle)
+    return if (record.accountId != null && record.profileId != null) {
+        (fields + listOf(record.accountId, record.profileId)).joinToString("|")
+    } else {
+        fields.joinToString("|")
+    }
 }
 
 internal fun decodeLastChange(raw: String?): LastChangeRecord? {
     if (raw.isNullOrBlank()) return null
-    val parts = raw.split("|", limit = 5)
-    if (parts.size != 5) return null
+    val parts = raw.split("|", limit = 7)
+    if (parts.size != 5 && parts.size != 7) return null
     val enabled = parts[2].toBooleanStrictOrNull() ?: return null
     val atMillis = parts[3].toLongOrNull() ?: return null
     val title = runCatching { URLDecoder.decode(parts[4], "UTF-8") }.getOrNull() ?: return null
@@ -238,6 +245,8 @@ internal fun decodeLastChange(raw: String?): LastChangeRecord? {
         enabled = enabled,
         atMillis = atMillis,
         title = title,
+        accountId = parts.getOrNull(5),
+        profileId = parts.getOrNull(6),
     )
 }
 
@@ -263,6 +272,7 @@ class MainViewModel(
     private var storedAccounts: List<StoredApiAccount> = emptyList()
     private var restoreSessionJob: Job? = null
     private var accountSwitchJob: Job? = null
+    private var profileCrudJob: Job? = null
     private var lastBackgroundedAtMillis: Long? = null
     private var profileSessionId: Long = 0L
     private var syncClearJob: Job? = null
@@ -306,15 +316,6 @@ class MainViewModel(
     private val guideController = GuideApplyCoordinator(this)
 
     init {
-        decodeLastChange(prefsStore.lastChangeEncoded)?.let { record ->
-            _uiState.update {
-                it.copy(
-                    lastChangeTitle = record.title,
-                    lastChangeEnabled = record.enabled,
-                    lastChangeAtMillis = record.atMillis,
-                )
-            }
-        }
         restoreSession()
     }
 
@@ -695,10 +696,11 @@ class MainViewModel(
         profileSessionId++
         logsController.bumpQueryVersion()
         cancelActiveProfileJobs()
+        profileCrudJob?.cancel()
         accountSwitchJob?.cancel()
         val next = remaining.first()
         storedAccounts = remaining
-        currentApiKey = next.apiKey
+        currentApiKey = null
         accountSwitchJob = scope.launch {
             _uiState.update { it.copy(isSwitchingAccount = true) }
             keyStore.saveAccounts(remaining, next.id)
@@ -778,6 +780,11 @@ class MainViewModel(
 
     override fun requireEditableProfile(): NextDnsProfile? {
         val profile = _uiState.value.activeProfile ?: return null
+        val state = _uiState.value
+        if (!state.hasLoadedProfileData && (state.isLoadingConfig || state.configError != null)) {
+            _events.tryEmit(UiEvent.ShowSnackbar(state.configError ?: s().profileHealthLoading))
+            return null
+        }
         if (!profile.canEditSettings) {
             _events.tryEmit(UiEvent.ShowSnackbar(s().viewerReadOnlyActionBlocked))
             return null
@@ -799,6 +806,7 @@ class MainViewModel(
         profileLoadJob?.cancel()
         logsController.cancelJobs()
         dnsTestJob?.cancel()
+        dnsTestJob = null
         domainListController.cancelJobs()
         backupCoordinator.cancelJobs()
         activeMutationJobs.toList().forEach { it.cancel() }
@@ -811,6 +819,7 @@ class MainViewModel(
         isInitialLoad: Boolean = false,
     ) {
         cancelActiveProfileJobs()
+        profileCrudJob?.cancel()
         profileSessionId++
         logsController.bumpQueryVersion()
         currentApiKey = account.apiKey
@@ -827,6 +836,11 @@ class MainViewModel(
                     activeAccountId = account.id,
                     profiles = emptyList(),
                     activeProfile = null,
+                    isMutatingProfile = false,
+                    isTestingDnsConnection = false,
+                    lastChangeTitle = null,
+                    lastChangeEnabled = null,
+                    lastChangeAtMillis = null,
                     syncStatus = SyncStatus.Idle,
                     hasLoadedProfileData = false,
                     lastLoadedAtMillis = null,
@@ -887,6 +901,7 @@ class MainViewModel(
         val selected = profiles.firstOrNull { it.id == savedProfileId } ?: profiles.first()
         prefsStore.writeActiveProfileIdForAccount(account.id, selected.id)
         val nextSnapshots = backupCoordinator.loadSnapshotSummariesFor(selected.id)
+        val lastChange = lastChangeFor(account.id, selected.id)
 
         _uiState.update {
             it.copy(
@@ -898,6 +913,11 @@ class MainViewModel(
                 activeAccountId = account.id,
                 profiles = profiles,
                 activeProfile = selected,
+                isMutatingProfile = false,
+                isTestingDnsConnection = false,
+                lastChangeTitle = lastChange?.title,
+                lastChangeEnabled = lastChange?.enabled,
+                lastChangeAtMillis = lastChange?.atMillis,
                 syncStatus = SyncStatus.Idle,
                 hasLoadedProfileData = false,
                 lastLoadedAtMillis = null,
@@ -971,10 +991,15 @@ class MainViewModel(
             prefsStore.activeProfileId = profile.id
         }
         val nextSnapshots = backupCoordinator.loadSnapshotSummariesFor(profile.id)
+        val lastChange = lastChangeFor(currentAccId, profile.id)
         _uiState.update {
             it.copy(
                 authStage = AuthStage.AUTHENTICATED,
                 activeProfile = profile,
+                isTestingDnsConnection = false,
+                lastChangeTitle = lastChange?.title,
+                lastChangeEnabled = lastChange?.enabled,
+                lastChangeAtMillis = lastChange?.atMillis,
                 syncStatus = SyncStatus.Idle,
                 hasLoadedProfileData = false,
                 lastLoadedAtMillis = null,
@@ -1040,11 +1065,12 @@ class MainViewModel(
         val apiKey = currentApiKey ?: return
         if (_uiState.value.isMutatingProfile) return
 
-        scope.launch {
+        profileCrudJob = scope.launch {
             _uiState.update { it.copy(isMutatingProfile = true) }
             markSaving()
             try {
                 val created = repository.createProfile(apiKey, name)
+                if (!isActive) return@launch
                 val updatedProfiles = _uiState.value.profiles + created
                 _uiState.update {
                     it.copy(
@@ -1063,12 +1089,14 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NextDnsException) {
+                if (!isActive) return@launch
                 _uiState.update { it.copy(isMutatingProfile = false) }
                 markError()
                 val msg = e.localizedMessage(isEn())
                 onError(msg)
                 _events.tryEmit(UiEvent.ShowSnackbar(msg))
             } catch (_: Exception) {
+                if (!isActive) return@launch
                 _uiState.update { it.copy(isMutatingProfile = false) }
                 markError()
                 val msg = if (isEn()) "Failed to create profile." else "Gagal membuat profil baru."
@@ -1102,11 +1130,12 @@ class MainViewModel(
         val apiKey = currentApiKey ?: return
         if (_uiState.value.isMutatingProfile) return
 
-        scope.launch {
+        profileCrudJob = scope.launch {
             _uiState.update { it.copy(isMutatingProfile = true) }
             markSaving()
             try {
                 repository.renameProfile(apiKey, profile.id, name)
+                if (!isActive) return@launch
                 val renamed = profile.copy(name = name)
                 _uiState.update { state ->
                     state.copy(
@@ -1125,12 +1154,14 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NextDnsException) {
+                if (!isActive) return@launch
                 _uiState.update { it.copy(isMutatingProfile = false) }
                 markError()
                 val msg = e.localizedMessage(isEn())
                 onError(msg)
                 _events.tryEmit(UiEvent.ShowSnackbar(msg))
             } catch (_: Exception) {
+                if (!isActive) return@launch
                 _uiState.update { it.copy(isMutatingProfile = false) }
                 markError()
                 val msg = if (isEn()) "Failed to rename profile." else "Gagal mengubah nama profil."
@@ -1152,11 +1183,12 @@ class MainViewModel(
         val apiKey = currentApiKey ?: return
         if (_uiState.value.isMutatingProfile) return
 
-        scope.launch {
+        profileCrudJob = scope.launch {
             _uiState.update { it.copy(isMutatingProfile = true) }
             markSaving()
             try {
                 repository.deleteProfile(apiKey, profile.id)
+                if (!isActive) return@launch
                 val remaining = _uiState.value.profiles.filterNot { it.id == profile.id }
                 val wasActive = _uiState.value.activeProfile?.id == profile.id
                 prefsStore.writeProfileSnapshotsJson(profile.id, null)
@@ -1234,10 +1266,12 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NextDnsException) {
+                if (!isActive) return@launch
                 _uiState.update { it.copy(isMutatingProfile = false) }
                 markError()
                 _events.tryEmit(UiEvent.ShowSnackbar(e.localizedMessage(isEn())))
             } catch (_: Exception) {
+                if (!isActive) return@launch
                 _uiState.update { it.copy(isMutatingProfile = false) }
                 markError()
                 _events.tryEmit(
@@ -1255,11 +1289,13 @@ class MainViewModel(
         cancelActiveProfileJobs()
         restoreSessionJob?.cancel()
         accountSwitchJob?.cancel()
+        profileCrudJob?.cancel()
         guideController.cancelJobs()
         lastBackgroundedAtMillis = null
         val accountsToClear = storedAccounts
         storedAccounts = emptyList()
         currentApiKey = null
+        prefsStore.lastChangeEncoded = null
         scope.launch {
             keyStore.deleteApiKey()
             accountsToClear.forEach { prefsStore.writeActiveProfileIdForAccount(it.id, null) }
@@ -1299,10 +1335,19 @@ class MainViewModel(
         _uiState.update { it.copy(isAdvancedMode = enabled) }
     }
 
+    private fun lastChangeFor(accountId: String?, profileId: String?): LastChangeRecord? {
+        if (accountId == null || profileId == null) return null
+        return decodeLastChange(prefsStore.lastChangeEncoded)
+            ?.takeIf { it.accountId == accountId && it.profileId == profileId }
+    }
+
     override fun recordLastChange(kind: String, id: String, enabled: Boolean, title: String) {
+        val state = _uiState.value
+        val accountId = state.activeAccountId ?: return
+        val profileId = state.activeProfile?.id ?: return
         val now = clockMillis()
         prefsStore.lastChangeEncoded = encodeLastChange(
-            LastChangeRecord(kind = kind, id = id, enabled = enabled, atMillis = now, title = title)
+            LastChangeRecord(kind, id, enabled, now, title, accountId, profileId)
         )
         _uiState.update {
             it.copy(lastChangeTitle = title, lastChangeEnabled = enabled, lastChangeAtMillis = now)
@@ -1310,7 +1355,8 @@ class MainViewModel(
     }
 
     fun undoLastChange() {
-        val record = decodeLastChange(prefsStore.lastChangeEncoded) ?: return
+        val profile = requireEditableProfile() ?: return
+        val record = lastChangeFor(_uiState.value.activeAccountId, profile.id) ?: return
         prefsStore.lastChangeEncoded = null
         _uiState.update {
             it.copy(lastChangeTitle = null, lastChangeEnabled = null, lastChangeAtMillis = null)
@@ -1531,9 +1577,9 @@ class MainViewModel(
                     val priv: PrivacyConfig
                     val par: ParentalControlConfig
                     val set: SettingsConfig
-                    val denyRules: List<DomainRule>?
-                    val allowRules: List<DomainRule>?
-                    val rewriteRules: List<DnsRewrite>?
+                    val denyRules: List<DomainRule>
+                    val allowRules: List<DomainRule>
+                    val rewriteRules: List<DnsRewrite>
 
                     if (fullProfile != null) {
                         sec = fullProfile.security
@@ -1548,31 +1594,19 @@ class MainViewModel(
                         val privDeferred = async { repository.getPrivacy(apiKey, profileId) }
                         val parDeferred = async { repository.getParentalControl(apiKey, profileId) }
                         val setDeferred = async { repository.getSettings(apiKey, profileId) }
-                        val denyDeferred = async {
-                            runCatchingCancellable {
-                                repository.getDomainList(apiKey, profileId, DomainListType.DENYLIST)
-                            }
-                        }
-                        val allowDeferred = async {
-                            runCatchingCancellable {
-                                repository.getDomainList(apiKey, profileId, DomainListType.ALLOWLIST)
-                            }
-                        }
-                        val rewritesDeferred = async {
-                            runCatchingCancellable {
-                                repository.getRewrites(apiKey, profileId)
-                            }
-                        }
+                        val denyDeferred = async { repository.getDomainList(apiKey, profileId, DomainListType.DENYLIST) }
+                        val allowDeferred = async { repository.getDomainList(apiKey, profileId, DomainListType.ALLOWLIST) }
+                        val rewritesDeferred = async { repository.getRewrites(apiKey, profileId) }
                         sec = secDeferred.await()
                         priv = privDeferred.await()
                         par = parDeferred.await()
                         set = setDeferred.await()
-                        denyRules = denyDeferred.await().getOrNull()
-                        allowRules = allowDeferred.await().getOrNull()
-                        rewriteRules = rewritesDeferred.await().getOrNull()
+                        denyRules = denyDeferred.await()
+                        allowRules = allowDeferred.await()
+                        rewriteRules = rewritesDeferred.await()
                     }
 
-                    if (!isCurrentSession(profileId, sessionId)) return@coroutineScope
+                    if (!isActive || !isCurrentSession(profileId, sessionId)) return@coroutineScope
 
                     val loadedAt = clockMillis()
                     val previous = _uiState.value
@@ -1593,9 +1627,9 @@ class MainViewModel(
                             privacy = priv,
                             parentalControl = par,
                             settings = set,
-                            denylist = denyRules ?: it.denylist,
-                            allowlist = allowRules ?: it.allowlist,
-                            rewrites = rewriteRules ?: it.rewrites,
+                            denylist = denyRules,
+                            allowlist = allowRules,
+                            rewrites = rewriteRules,
                         )
                     }
                     if (logSettingsChanged) invalidateLogData()
@@ -1603,7 +1637,7 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NextDnsException) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isActive || !isCurrentSession(profileId, sessionId)) return@launch
                 _uiState.update {
                     it.copy(
                         isLoadingConfig = false,
@@ -1612,7 +1646,7 @@ class MainViewModel(
                     )
                 }
             } catch (_: Exception) {
-                if (!isCurrentSession(profileId, sessionId)) return@launch
+                if (!isActive || !isCurrentSession(profileId, sessionId)) return@launch
                 _uiState.update {
                     it.copy(
                         isLoadingConfig = false,
@@ -1677,7 +1711,7 @@ class MainViewModel(
                         UiEvent.ShowSnackbar(
                             message = "$displayTitle $statusWord",
                             actionLabel = s().undo,
-                            onAction = {
+                            onAction = profileAction(profileId, sessionId) {
                                 toggleSectionBoolean(
                                     section = section,
                                     key = key,
@@ -1750,7 +1784,7 @@ class MainViewModel(
                                 "$title ${if (enabled) "diaktifkan" else "dinonaktifkan"}"
                             },
                             actionLabel = s().undo,
-                            onAction = { toggleBlocklist(blocklistId, baseline, title, fromUndo = true) },
+                            onAction = profileAction(profileId, sessionId) { toggleBlocklist(blocklistId, baseline, title, fromUndo = true) },
                         ),
                     )
                 }
@@ -1802,7 +1836,7 @@ class MainViewModel(
                                 "Proteksi $title ${if (enabled) "aktif" else "nonaktif"}"
                             },
                             actionLabel = s().undo,
-                            onAction = { toggleNativeTracker(nativeId, baseline, title, fromUndo = true) },
+                            onAction = profileAction(profileId, sessionId) { toggleNativeTracker(nativeId, baseline, title, fromUndo = true) },
                         ),
                     )
                 }
@@ -1861,7 +1895,7 @@ class MainViewModel(
                                 "Kategori $title ${if (active) "diblokir" else "dibuka"}"
                             },
                             actionLabel = s().undo,
-                            onAction = { toggleParentalCategory(categoryId, baseline, title, fromUndo = true) },
+                            onAction = profileAction(profileId, sessionId) { toggleParentalCategory(categoryId, baseline, title, fromUndo = true) },
                         ),
                     )
                 }
@@ -1920,7 +1954,7 @@ class MainViewModel(
                                 "Layanan $title ${if (active) "diblokir" else "diizinkan"}"
                             },
                             actionLabel = s().undo,
-                            onAction = { toggleParentalService(serviceId, baseline, title, fromUndo = true) },
+                            onAction = profileAction(profileId, sessionId) { toggleParentalService(serviceId, baseline, title, fromUndo = true) },
                         ),
                     )
                 }
@@ -2165,6 +2199,7 @@ class MainViewModel(
             }
             try {
                 val result = repository.testDnsConnection()
+                if (!isActive) return@launch
                 val checkedAt = clockMillis()
                 _uiState.update {
                     it.copy(
@@ -2178,6 +2213,7 @@ class MainViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NextDnsException) {
+                if (!isActive) return@launch
                 _uiState.update {
                     it.copy(
                         isTestingDnsConnection = false,
@@ -2185,6 +2221,7 @@ class MainViewModel(
                     )
                 }
             } catch (_: Exception) {
+                if (!isActive) return@launch
                 _uiState.update {
                     it.copy(
                         isTestingDnsConnection = false,

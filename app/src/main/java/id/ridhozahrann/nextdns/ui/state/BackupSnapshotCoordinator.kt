@@ -117,9 +117,7 @@ internal class BackupSnapshotCoordinator(
             val setDeferred = async { host.repository.getSettings(apiKey, profileId) }
             val denyDeferred = async { host.repository.getDomainList(apiKey, profileId, DomainListType.DENYLIST) }
             val allowDeferred = async { host.repository.getDomainList(apiKey, profileId, DomainListType.ALLOWLIST) }
-            val rwDeferred = async {
-                runCatchingCancellable { host.repository.getRewrites(apiKey, profileId) }.getOrDefault(emptyList())
-            }
+            val rwDeferred = async { host.repository.getRewrites(apiKey, profileId) }
             ProfileFullConfig(
                 security = secDeferred.await(),
                 privacy = privDeferred.await(),
@@ -134,6 +132,7 @@ internal class BackupSnapshotCoordinator(
     fun exportActiveProfileBackupJson(): String? {
         val state = host.uiStateFlow.value
         val profile = state.activeProfile ?: return null
+        if (!state.hasLoadedProfileData) return null
         return ProfileBackupManager.exportToJson(
             profileName = profile.name,
             profileId = profile.id,
@@ -819,7 +818,7 @@ internal class BackupSnapshotCoordinator(
                         UiEvent.ShowSnackbar(
                             message = summaryMsg,
                             actionLabel = host.s().retryAction,
-                            onAction = {
+                            onAction = host.profileAction(profileId, sessionId) {
                                 applyFullTargetConfig(
                                     target = target,
                                     includedSections = includedSections,

@@ -48,6 +48,10 @@ internal interface MainViewModelHost {
     fun requireEditableProfile(): NextDnsProfile?
     fun isCurrentSession(profileId: String, sessionId: Long): Boolean
 
+    fun profileAction(profileId: String, sessionId: Long, action: () -> Unit): () -> Unit = {
+        if (isCurrentSession(profileId, sessionId)) action()
+    }
+
     fun launchProfileMutation(block: suspend CoroutineScope.() -> Unit): Job
     suspend fun executeResilientMutation(block: suspend () -> Unit)
 
