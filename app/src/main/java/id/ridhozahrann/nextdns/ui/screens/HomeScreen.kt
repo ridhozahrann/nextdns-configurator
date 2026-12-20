@@ -58,6 +58,7 @@ import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.formatCompactCount
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
+import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.HealthFixAction
@@ -106,6 +107,9 @@ fun HomeScreen(
     onDeleteSnapshot: (snapshotId: String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     onSelectRegionalBlocklistCode: (String?) -> Unit = {},
+    onSelectCustomProtection: () -> Unit = {},
+    loadComparisonGuides: suspend () -> Map<GuideReferenceRepo, YokoffingGuideData> = { emptyMap() },
+    onOpenProfileSettings: () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -203,6 +207,7 @@ fun HomeScreen(
         state.selectedGuideRepo,
         detected.tier,
         state.yokoffingGuide,
+        state.isCustomProtection,
     ) {
         ProfileHealthAuditor.audit(
             security = state.security,
@@ -211,9 +216,13 @@ fun HomeScreen(
             settings = state.settings,
             denylist = state.denylist,
             allowlist = state.allowlist,
-            guideRepo = state.selectedGuideRepo,
+            guideRepo = state.selectedGuideRepo.takeUnless { state.isCustomProtection },
             guideTier = detected.tier,
-            guideExemptDomains = ProfileHealthAuditor.guideExemptDomainSet(state.yokoffingGuide.denylistPacks),
+            guideExemptDomains = if (state.isCustomProtection) {
+                emptySet()
+            } else {
+                ProfileHealthAuditor.guideExemptDomainSet(state.yokoffingGuide.denylistPacks)
+            },
         )
     }
 
@@ -272,6 +281,7 @@ fun HomeScreen(
                     ProtectionModeRow(
                         detected = detected,
                         repo = state.selectedGuideRepo,
+                        isCustomProtection = state.isCustomProtection,
                         isEnglish = isEnglish,
                         strings = strings,
                         onClick = {
@@ -296,7 +306,18 @@ fun HomeScreen(
         }
     }
 
-    if (showProtectionSheet) {
+    if (showProtectionSheet && state.isCustomProtection) {
+        CustomProtectionSheet(
+            state = state,
+            loadComparisonGuides = loadComparisonGuides,
+            onSelectGuideRepo = onSelectGuideRepo,
+            onOpenProfileSettings = {
+                showProtectionSheet = false
+                onOpenProfileSettings()
+            },
+            onDismiss = { showProtectionSheet = false },
+        )
+    } else if (showProtectionSheet) {
         ProtectionModeSheet(
             state = state,
             previewTier = previewTier,
@@ -306,6 +327,7 @@ fun HomeScreen(
             strings = strings,
             onPreviewTier = { previewTier = it },
             onSelectGuideRepo = onSelectGuideRepo,
+            onSelectCustomProtection = onSelectCustomProtection,
             onApplyClick = {
                 showProtectionSheet = false
                 defaultCleanListsInDialog = false
@@ -431,7 +453,11 @@ fun HomeScreen(
                 onResetToSetAndForget()
             },
             onDismiss = { healthCheckSection = null },
-            activeGuideLabel = "${state.selectedGuideRepo.displayName} · $detectedLabel",
+            activeGuideLabel = if (state.isCustomProtection) {
+                strings.customProtectionTitle
+            } else {
+                "${state.selectedGuideRepo.displayName} · $detectedLabel"
+            },
         )
     }
 
@@ -638,16 +664,17 @@ private fun HomeQuerySummary(
 private fun ProtectionModeRow(
     detected: DetectedProfileTier,
     repo: GuideReferenceRepo,
+    isCustomProtection: Boolean,
     isEnglish: Boolean,
     strings: AppStrings,
     onClick: () -> Unit,
 ) {
     val semantic = NextDnsThemeTokens.semantic
     val tierShortLabel = detected.tier.localizedShortLabel(isEnglish, repo)
-    val valueText = if (detected.isCustom) {
-        String.format(Locale.ROOT, strings.customModeFormat, tierShortLabel)
-    } else {
-        tierShortLabel
+    val valueText = when {
+        isCustomProtection -> strings.customProtectionTitle
+        detected.isCustom -> "${repo.displayName} · ${String.format(Locale.ROOT, strings.customModeFormat, tierShortLabel)}"
+        else -> "${repo.displayName} · $tierShortLabel"
     }
 
     TonalGroup {
@@ -690,7 +717,7 @@ private fun ProtectionModeRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (!detected.isCustom && detected.tier == YokoffingTier.SET_AND_FORGET) {
+            if (!isCustomProtection && !detected.isCustom && detected.tier == YokoffingTier.SET_AND_FORGET) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = semantic.success.copy(alpha = 0.12f),

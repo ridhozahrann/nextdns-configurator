@@ -796,6 +796,18 @@ class MainViewModelTest {
         assertEquals(GuideReferenceRepo.KHANH.id, prefs.selectedGuideRepoId)
         assertEquals(listOf(GuideReferenceRepo.KHANH), syncedRepos)
 
+        val previousSecurity = vm.uiState.value.security
+        vm.selectProtectionReference(null)
+        assertTrue(vm.uiState.value.isCustomProtection)
+        assertTrue(prefs.isCustomProtection)
+        assertEquals(previousSecurity, vm.uiState.value.security)
+        assertEquals(GuideReferenceRepo.KHANH, vm.uiState.value.selectedGuideRepo)
+
+        vm.setGuideReferenceRepo(GuideReferenceRepo.KHANH)
+        assertFalse(vm.uiState.value.isCustomProtection)
+        assertFalse(prefs.isCustomProtection)
+        assertEquals(listOf(GuideReferenceRepo.KHANH), syncedRepos)
+
         vm.dispose()
     }
 

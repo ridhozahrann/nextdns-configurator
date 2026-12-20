@@ -86,6 +86,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
@@ -173,6 +174,7 @@ data class AppUiState(
     val isLoadingRecentBlocked: Boolean = false,
     val catalog: FeatureCatalog = FeatureCatalog.EMPTY,
     val selectedGuideRepo: GuideReferenceRepo = GuideReferenceRepo.YOKOFFING,
+    val isCustomProtection: Boolean = false,
     val yokoffingGuide: YokoffingGuideData = YokoffingGuideData.EMPTY,
     val selectedYokoffingTier: YokoffingTier = YokoffingTier.SET_AND_FORGET,
     val isSyncingGuide: Boolean = false,
@@ -277,6 +279,7 @@ class MainViewModel(
             liveLogRefreshInterval = LiveLogRefreshInterval.fromId(prefsStore.liveLogRefreshIntervalId),
             catalog = catalog,
             selectedGuideRepo = initialGuideRepo,
+            isCustomProtection = prefsStore.isCustomProtection,
             yokoffingGuide = guideRepository.loadInitialGuide(initialGuideRepo),
             selectedYokoffingTier = YokoffingTier.fromId(prefsStore.selectedYokoffingTierId),
             regionalBlocklistCode = prefsStore.regionalBlocklistCode,
@@ -1169,6 +1172,7 @@ class MainViewModel(
                             liveLogRefreshInterval = it.liveLogRefreshInterval,
                             catalog = it.catalog,
                             selectedGuideRepo = it.selectedGuideRepo,
+                            isCustomProtection = it.isCustomProtection,
                             yokoffingGuide = it.yokoffingGuide,
                             selectedYokoffingTier = it.selectedYokoffingTier,
                             regionalBlocklistCode = it.regionalBlocklistCode,
@@ -1254,6 +1258,7 @@ class MainViewModel(
                     liveLogRefreshInterval = it.liveLogRefreshInterval,
                     catalog = it.catalog,
                     selectedGuideRepo = it.selectedGuideRepo,
+                    isCustomProtection = it.isCustomProtection,
                     yokoffingGuide = it.yokoffingGuide,
                     selectedYokoffingTier = it.selectedYokoffingTier,
                     regionalBlocklistCode = it.regionalBlocklistCode,
@@ -2254,8 +2259,29 @@ class MainViewModel(
     fun allowDomainQuick(domain: String) =
         domainListController.allowDomainQuick(domain)
 
-    fun setGuideReferenceRepo(repo: GuideReferenceRepo) =
+    fun setGuideReferenceRepo(repo: GuideReferenceRepo) {
+        setProtectionCustom(false)
         guideController.setGuideReferenceRepo(repo)
+    }
+
+    fun selectProtectionReference(repo: GuideReferenceRepo?) {
+        if (repo == null) {
+            setProtectionCustom(true)
+        } else {
+            setGuideReferenceRepo(repo)
+        }
+    }
+
+    private fun setProtectionCustom(custom: Boolean) {
+        if (_uiState.value.isCustomProtection == custom) return
+        prefsStore.isCustomProtection = custom
+        _uiState.update { it.copy(isCustomProtection = custom) }
+    }
+
+    suspend fun loadComparisonGuides(): Map<GuideReferenceRepo, YokoffingGuideData> =
+        withContext(Dispatchers.IO) {
+            GuideReferenceRepo.entries.associateWith { repo -> guideRepository.loadInitialGuide(repo) }
+        }
 
     fun setYokoffingTier(tier: YokoffingTier) =
         guideController.setYokoffingTier(tier)

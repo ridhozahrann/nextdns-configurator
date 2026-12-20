@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.buildPrivateDnsHostname
+import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.data.model.resolveDeviceDnsVerificationState
 import id.ridhozahrann.nextdns.ui.state.AppUiState
@@ -61,12 +63,15 @@ fun OnboardingWizardSheet(
     onCopyHostname: (String) -> Unit,
     onCheckDnsConnection: () -> Unit,
     onComplete: () -> Unit,
+    onSelectReference: (GuideReferenceRepo?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
     val semantic = NextDnsThemeTokens.semantic
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var stepIndex by remember { mutableIntStateOf(0) }
+    val scrollState = rememberScrollState()
+    LaunchedEffect(stepIndex) { scrollState.scrollTo(0) }
 
     val activeProfile = state.activeProfile
     val hostname = remember(activeProfile?.id, state.privateDnsDeviceName) {
@@ -97,7 +102,7 @@ fun OnboardingWizardSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -126,12 +131,29 @@ fun OnboardingWizardSheet(
             }
 
             LinearProgressIndicator(
-                progress = { (stepIndex + 1) / 3f },
+                progress = { (stepIndex + 1) / 4f },
                 modifier = Modifier.fillMaxWidth(),
             )
 
             when (stepIndex) {
                 0 -> {
+                    Text(
+                        text = strings.chooseProtectionTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = strings.chooseProtectionBody,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ProtectionReferences(
+                        selectedReference = state.selectedGuideRepo.takeUnless { state.isCustomProtection },
+                        onSelectReference = onSelectReference,
+                    )
+                }
+
+                1 -> {
                     TonalGroup {
                         Column(
                             modifier = Modifier
@@ -187,7 +209,7 @@ fun OnboardingWizardSheet(
                     }
                 }
 
-                1 -> {
+                2 -> {
                     TonalGroup {
                         Column(
                             modifier = Modifier
@@ -353,7 +375,7 @@ fun OnboardingWizardSheet(
                 }
                 Button(
                     onClick = {
-                        if (stepIndex < 2) {
+                        if (stepIndex < 3) {
                             stepIndex++
                         } else {
                             onComplete()
@@ -362,7 +384,7 @@ fun OnboardingWizardSheet(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp),
                 ) {
-                    Text(if (stepIndex < 2) strings.onboardingNext else strings.onboardingFinish)
+                    Text(if (stepIndex < 3) strings.onboardingNext else strings.onboardingFinish)
                 }
             }
         }

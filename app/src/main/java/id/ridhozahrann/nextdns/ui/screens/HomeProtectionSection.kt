@@ -3,7 +3,6 @@ package id.ridhozahrann.nextdns.ui.screens
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +61,7 @@ import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
+import id.ridhozahrann.nextdns.ui.components.ProtectionReferences
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
@@ -79,6 +79,7 @@ internal fun ProtectionModeSheet(
     strings: AppStrings,
     onPreviewTier: (YokoffingTier) -> Unit,
     onSelectGuideRepo: (GuideReferenceRepo) -> Unit = {},
+    onSelectCustomProtection: () -> Unit = {},
     onApplyClick: () -> Unit,
     onOpenCleanListsClick: () -> Unit,
     onOpenDetails: () -> Unit,
@@ -106,6 +107,7 @@ internal fun ProtectionModeSheet(
                 strings = strings,
                 onPreviewTier = onPreviewTier,
                 onSelectGuideRepo = onSelectGuideRepo,
+                onSelectCustomProtection = onSelectCustomProtection,
                 onApplyClick = onApplyClick,
                 onOpenCleanListsClick = onOpenCleanListsClick,
                 onOpenDetails = onOpenDetails,
@@ -126,6 +128,7 @@ internal fun ProtectionLevelSection(
     strings: AppStrings,
     onPreviewTier: (YokoffingTier) -> Unit,
     onSelectGuideRepo: (GuideReferenceRepo) -> Unit = {},
+    onSelectCustomProtection: () -> Unit = {},
     onApplyClick: () -> Unit,
     onOpenCleanListsClick: () -> Unit,
     onOpenDetails: () -> Unit,
@@ -167,6 +170,12 @@ internal fun ProtectionLevelSection(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                TextButton(
+                    onClick = { showGuidePickerSheet = true },
+                    enabled = !state.isApplyingGuidePreset,
+                ) {
+                    Text("${strings.guideReferenceLabel} · ${selectedRepo.displayName}")
+                }
 
                 Column(
                     modifier = Modifier.selectableGroup(),
@@ -244,12 +253,6 @@ internal fun ProtectionLevelSection(
                     if (showAdvancedOptions) {
                         val summary = remember(state.yokoffingGuide, previewTier, isEnglish) {
                             state.yokoffingGuide.presetSummaryFor(previewTier, isEnglish)
-                        }
-                        TextButton(
-                            onClick = { showGuidePickerSheet = true },
-                            enabled = !state.isApplyingGuidePreset,
-                        ) {
-                            Text("${strings.guideReferenceLabel} · ${selectedRepo.displayName}")
                         }
                         Text(
                             text = listOf(summary.techHighlights, summary.roleSummary)
@@ -462,72 +465,22 @@ internal fun ProtectionLevelSection(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = strings.guideReferenceLabel,
+                    text = strings.chooseProtectionTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = strings.presetGuidePickerSubtitle,
+                    text = strings.chooseProtectionBody,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                GuideReferenceRepo.entries.forEach { repo ->
-                    val isSelected = repo == selectedRepo
-                    val description = when (repo) {
-                        GuideReferenceRepo.YOKOFFING -> strings.presetYokoffingGuideDescription
-                        GuideReferenceRepo.KHANH -> strings.presetKhanhGuideDescription
-                    }
-                    Surface(
-                        onClick = {
-                            onSelectGuideRepo(repo)
-                            showGuidePickerSheet = false
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                        border = if (isSelected) {
-                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                        } else {
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = repo.displayName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    lineHeight = 18.sp,
-                                )
-                            }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                        }
+                ProtectionReferences(selectedReference = selectedRepo) { repo ->
+                    showGuidePickerSheet = false
+                    if (repo == null) {
+                        onSelectCustomProtection()
+                    } else {
+                        onSelectGuideRepo(repo)
                     }
                 }
             }

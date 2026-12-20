@@ -74,6 +74,9 @@ interface PreferencesStore {
     var activeProfileId: String?
     var privateDnsDeviceName: String
     var selectedGuideRepoId: String?
+    var isCustomProtection: Boolean
+        get() = false
+        set(_) {}
     var selectedYokoffingTierId: String?
     var yokoffingGuideEtag: String?
     var yokoffingGuideSyncedAtMillis: Long?
@@ -153,6 +156,10 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
                 prefs.edit().putString("selected_guide_repo_id", value).apply()
             }
         }
+
+    override var isCustomProtection: Boolean
+        get() = prefs.getBoolean("custom_protection", false)
+        set(value) = prefs.edit().putBoolean("custom_protection", value).apply()
 
     override var selectedYokoffingTierId: String?
         get() = prefs.getString("yokoffing_tier_id", null)
@@ -322,6 +329,7 @@ class InMemoryPreferencesStore(
     override var activeProfileId: String? = null,
     override var privateDnsDeviceName: String = "",
     override var selectedGuideRepoId: String? = null,
+    override var isCustomProtection: Boolean = false,
     override var selectedYokoffingTierId: String? = null,
     override var yokoffingGuideEtag: String? = null,
     override var yokoffingGuideSyncedAtMillis: Long? = null,
