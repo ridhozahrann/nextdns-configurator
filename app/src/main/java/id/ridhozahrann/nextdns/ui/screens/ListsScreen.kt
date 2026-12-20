@@ -307,7 +307,7 @@ fun ListsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalLazyScrollbar(listState, draggable = true),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    contentPadding = PaddingValues(horizontal = NextDnsThemeTokens.screenHorizontal, vertical = NextDnsThemeTokens.screenVertical),
                     verticalArrangement = Arrangement.Top,
                 ) {
                     item(key = "lists_controls_header") {

@@ -1,10 +1,16 @@
 package id.ridhozahrann.nextdns
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -21,6 +27,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
 import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotSummary
@@ -30,6 +38,7 @@ import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
+import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.DomainListType
@@ -59,6 +68,7 @@ import id.ridhozahrann.nextdns.ui.screens.SettingsScreen
 import id.ridhozahrann.nextdns.ui.screens.TroubleshooterSheet
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsTheme
+import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -80,6 +90,100 @@ class CriticalFlowsComposeTest {
                 content()
             }
         }
+    }
+
+    @Composable
+    private fun CompactDarkHost(content: @Composable () -> Unit) {
+        val density = LocalDensity.current.density
+        CompositionLocalProvider(
+            LocalStrings provides AppStrings.En,
+            LocalDensity provides Density(density, fontScale = 1.3f),
+        ) {
+            NextDnsTheme(themeMode = AppThemeMode.DARK) {
+                Box(Modifier.width(320.dp).fillMaxHeight()) { content() }
+            }
+        }
+    }
+
+    @Test
+    fun compactDarkHomeKeepsQuerySummaryReadable() {
+        val strings = AppStrings.En
+        composeRule.setContent {
+            CompactDarkHost {
+                HomeScreen(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile(id = "abc123", name = "Personal"),
+                        hasLoadedProfileData = true,
+                        analytics = AnalyticsStatusSummary(totalQueries = 500, blockedQueries = 100),
+                    ),
+                    onRefresh = {},
+                    onSelectTier = {},
+                    onApplyFullGuide = { _, _, _, _, _ -> },
+                    onSyncGuide = {},
+                    onToggleSectionBoolean = { _, _, _, _ -> },
+                    onApplyBlocklistTier = {},
+                    onUpdateLogLocation = {},
+                    onApplyTldPack = { _, _ -> },
+                    onToggleTld = { _, _ -> },
+                    onApplyDomainPack = { _, _ -> },
+                    onOpenTroubleshooter = {},
+                    onAllowDomainQuick = {},
+                    onResetToSetAndForget = {},
+                )
+            }
+        }
+
+        val list = composeRule.onNode(hasScrollToNodeAction())
+        list.performScrollToNode(hasText("20%"))
+        composeRule.onNodeWithText(strings.queriesLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(strings.blockedLabel).assertIsDisplayed()
+        composeRule.onNodeWithText("20%").assertIsDisplayed()
+    }
+
+    @Test
+    fun compactDarkLogsKeepBlockedDomainAndReasonActionVisible() {
+        val entry = DnsLogEntry(
+            timestamp = null,
+            domain = "media-cdn.example.com",
+            status = "blocked",
+            reasonDetails = listOf(LogReason(id = "blocklist:oisd", name = "OISD")),
+        )
+        composeRule.setContent {
+            CompactDarkHost {
+                LogsScreen(
+                    state = AppUiState(logs = listOf(entry)),
+                    onSearchChange = {},
+                    onSelectStatus = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onQuickAddDomain = { _, _ -> },
+                    onCopyDomain = {},
+                )
+            }
+        }
+
+        val list = composeRule.onNode(hasScrollToNodeAction())
+        list.performScrollToNode(hasText(AppStrings.En.whyBlockedAction))
+        composeRule.onNodeWithText(entry.domain).assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.whyBlockedAction).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(AppStrings.En.whyBlockedMenuTitle).assertIsDisplayed()
+    }
+
+    @Test
+    fun warningContainerTextHasContrastInBothThemes() {
+        composeRule.setContent {
+            for (mode in listOf(AppThemeMode.LIGHT, AppThemeMode.DARK)) {
+                NextDnsTheme(themeMode = mode) {
+                    val colors = NextDnsThemeTokens.semantic
+                    val background = colors.warningContainer.luminance()
+                    val foreground = colors.onWarningContainer.luminance()
+                    val contrast = (maxOf(background, foreground) + 0.05f) /
+                        (minOf(background, foreground) + 0.05f)
+                    assertTrue("Warning contrast in $mode was $contrast", contrast >= 4.5f)
+                }
+            }
+        }
+        composeRule.waitForIdle()
     }
 
     @Test

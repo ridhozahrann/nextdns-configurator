@@ -6,7 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -45,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -253,8 +257,8 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalLazyScrollbar(listState, draggable = true),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = PaddingValues(horizontal = NextDnsThemeTokens.screenHorizontal, vertical = NextDnsThemeTokens.screenVertical),
+            verticalArrangement = Arrangement.spacedBy(NextDnsThemeTokens.sectionGap),
         ) {
             item(key = "home_status") {
                 HomeStatusSection(
@@ -484,6 +488,7 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeQuerySummary(
     state: AppUiState,
@@ -618,27 +623,37 @@ private fun HomeQuerySummary(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    HeroStatColumn(
-                        label = strings.queriesLabel,
-                        value = formatCompactCount(state.analytics.totalQueries, isEnglish),
-                        modifier = Modifier.weight(1f),
-                    )
-                    HeroStatColumn(
-                        label = strings.blockedLabel,
-                        value = formatCompactCount(state.analytics.blockedQueries, isEnglish),
-                        valueColor = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f),
-                    )
-                    HeroStatColumn(
-                        label = strings.blockRateLabel,
-                        value = "${state.analytics.blockedPercent}%",
-                        valueColor = if (state.analytics.blockedPercent > 0) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+                    BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                        val compact = maxWidth < 220.dp || LocalDensity.current.fontScale >= 1.3f
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            maxItemsInEachRow = if (compact) 1 else 3,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            HeroStatColumn(
+                                label = strings.queriesLabel,
+                                value = formatCompactCount(state.analytics.totalQueries, isEnglish),
+                                modifier = Modifier.weight(1f),
+                            )
+                            HeroStatColumn(
+                                label = strings.blockedLabel,
+                                value = formatCompactCount(state.analytics.blockedQueries, isEnglish),
+                                valueColor = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f),
+                            )
+                            HeroStatColumn(
+                                label = strings.blockRateLabel,
+                                value = "${state.analytics.blockedPercent}%",
+                                valueColor = if (state.analytics.blockedPercent > 0) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = strings.navLogs,
@@ -772,8 +787,6 @@ private fun HeroStatColumn(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = value,
@@ -781,8 +794,6 @@ private fun HeroStatColumn(
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.SemiBold,
             color = valueColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
