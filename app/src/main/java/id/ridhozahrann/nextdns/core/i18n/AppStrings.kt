@@ -545,6 +545,7 @@ interface AppStrings {
     val reasonFilterLoadedHintFormat: String // %d = loaded log entries count
     val deviceQuotaNote: String
     val analyticsLoadError: String
+    val homeAnalyticsLoadWarning: String
     val logDetailProtocol: String
     val logDetailEncrypted: String
     val logDetailPlain: String
@@ -1238,6 +1239,7 @@ interface AppStrings {
             override val reasonFilterLoadedHintFormat = "Filtering across %d loaded log entries"
             override val deviceQuotaNote = "Filtered device only (not account total)"
             override val analyticsLoadError = "Could not load detailed analytics."
+            override val homeAnalyticsLoadWarning = "Query summary could not be refreshed."
             override val logDetailProtocol = "Protocol"
             override val logDetailEncrypted = "Encrypted"
             override val logDetailPlain = "Plain"

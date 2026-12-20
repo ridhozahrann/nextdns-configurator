@@ -121,6 +121,14 @@ interface NextDnsRepository {
         locale: String? = null,
     ): AnalyticsStatusSummary
 
+    suspend fun getAnalyticsStatusSummary(
+        apiKey: String,
+        profileId: String,
+        from: String? = null,
+        device: String? = null,
+        locale: String? = null,
+    ): AnalyticsStatusSummary = getAnalyticsSummary(apiKey, profileId, from, device, locale)
+
     suspend fun getTopDomainsByReason(
         apiKey: String,
         profileId: String,
@@ -687,16 +695,7 @@ class NextDnsApiClient(
         device: String?,
         locale: String?,
     ): AnalyticsStatusSummary {
-        val statusUrl = buildAnalyticsUrl(
-            profileId = profileId,
-            endpoint = "status",
-            from = from,
-            device = device,
-            locale = locale,
-        )
-        val statusRoot = executeUrl(apiKey, "GET", statusUrl) as? JsonObject
-        val statusData = statusRoot?.get("data") as? JsonArray ?: JsonArray(emptyList())
-
+        val statusData = getAnalyticsStatusData(apiKey, profileId, from, device, locale)
         val topBlockedArray = runCatchingCancellable {
             val domainsUrl = buildAnalyticsUrl(
                 profileId = profileId,
@@ -714,6 +713,33 @@ class NextDnsApiClient(
             statusArray = statusData,
             topBlockedArray = topBlockedArray,
         )
+    }
+
+    override suspend fun getAnalyticsStatusSummary(
+        apiKey: String,
+        profileId: String,
+        from: String?,
+        device: String?,
+        locale: String?,
+    ): AnalyticsStatusSummary =
+        AnalyticsStatusSummary.fromJsonArrays(getAnalyticsStatusData(apiKey, profileId, from, device, locale))
+
+    private suspend fun getAnalyticsStatusData(
+        apiKey: String,
+        profileId: String,
+        from: String?,
+        device: String?,
+        locale: String?,
+    ): JsonArray {
+        val statusUrl = buildAnalyticsUrl(
+            profileId = profileId,
+            endpoint = "status",
+            from = from,
+            device = device,
+            locale = locale,
+        )
+        val statusRoot = executeUrl(apiKey, "GET", statusUrl) as? JsonObject
+        return statusRoot?.get("data") as? JsonArray ?: JsonArray(emptyList())
     }
 
     override suspend fun getTopDomainsByReason(
