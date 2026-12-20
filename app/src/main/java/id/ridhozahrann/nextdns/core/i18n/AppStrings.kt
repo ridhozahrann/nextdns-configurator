@@ -779,7 +779,7 @@ interface AppStrings {
             override val viewProfileCheckAction = "View profile check"
             override val viewDeviceDnsAction = "View device DNS details"
             override val protectionModeLabel = "Protection mode"
-            override val customModeFormat = "Custom setup · closest to %s"
+            override val customModeFormat = "Modified setup · closest to %s"
             override val recommendedBadge = "Recommended"
             override val protectionMoreOptions = "More options"
             override val protectionFewerOptions = "Fewer options"
