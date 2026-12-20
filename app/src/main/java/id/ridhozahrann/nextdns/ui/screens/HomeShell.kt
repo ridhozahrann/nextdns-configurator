@@ -458,6 +458,9 @@ fun HomeShell(
                             onRefresh = viewModel::refreshProfileData,
                             onSelectHomeQueryRange = viewModel::setHomeQueryRange,
                             onSelectGuideRepo = viewModel::setGuideReferenceRepo,
+                            onSelectCustomProtection = { viewModel.selectProtectionReference(null) },
+                            loadComparisonGuides = viewModel::loadComparisonGuides,
+                            onOpenProfileSettings = { selectedTab = HomeTab.SETTINGS },
                             onSelectTier = viewModel::setYokoffingTier,
                             onApplyFullGuide = viewModel::applyFullYokoffingGuide,
                             onSyncGuide = { viewModel.syncYokoffingGuide(force = true) },
@@ -775,6 +778,7 @@ fun HomeShell(
             onCopyHostname = ::copyToClipboard,
             onCheckDnsConnection = viewModel::checkDnsConnection,
             onComplete = viewModel::completeOnboardingWizard,
+            onSelectReference = viewModel::selectProtectionReference,
         )
     }
 }
