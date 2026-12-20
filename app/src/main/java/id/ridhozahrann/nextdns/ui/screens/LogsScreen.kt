@@ -184,7 +184,7 @@ fun LogsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalLazyScrollbar(listState, draggable = true),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = NextDnsThemeTokens.screenHorizontal, vertical = NextDnsThemeTokens.screenVertical),
             verticalArrangement = Arrangement.Top,
         ) {
             stickyHeader(key = "logs_search") {
@@ -235,71 +235,66 @@ fun LogsScreen(
                                 label = { Text(filter.localizedLabel(isEnglish)) },
                             )
                         }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            FilterChip(
-                                selected = liveMode,
-                                onClick = { liveMode = !liveMode },
-                                modifier = Modifier.semantics {
-                                    stateDescription = if (liveMode) {
-                                        "${strings.liveLogToggle} ${state.liveLogRefreshInterval.localizedLabel(isEnglish)}"
+                        FilterChip(
+                            selected = liveMode,
+                            onClick = { liveMode = !liveMode },
+                            modifier = Modifier.semantics {
+                                stateDescription = if (liveMode) {
+                                    "${strings.liveLogToggle} ${state.liveLogRefreshInterval.localizedLabel(isEnglish)}"
+                                } else {
+                                    if (isEnglish) "Off" else "Nonaktif"
+                                }
+                            },
+                            leadingIcon = {
+                                StatusDot(
+                                    color = if (liveMode) {
+                                        semantic.success
                                     } else {
-                                        if (isEnglish) "Off" else "Nonaktif"
-                                    }
-                                },
-                                leadingIcon = {
-                                    StatusDot(
-                                        color = if (liveMode) {
-                                            semantic.success
-                                        } else {
-                                            MaterialTheme.colorScheme.outlineVariant
-                                        },
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = strings.liveLogToggle,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                            )
-                            if (liveMode) {
-                                var intervalMenuExpanded by remember { mutableStateOf(false) }
-                                Box {
-                                    FilterChip(
-                                        selected = false,
-                                        onClick = { intervalMenuExpanded = true },
-                                        label = {
-                                            Text(
-                                                text = state.liveLogRefreshInterval.localizedLabel(isEnglish),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        },
-                                        trailingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Rounded.ArrowDropDown,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        },
-                                    )
-                                    DropdownMenu(
-                                        expanded = intervalMenuExpanded,
-                                        onDismissRequest = { intervalMenuExpanded = false },
-                                    ) {
-                                        LiveLogRefreshInterval.entries.forEach { option ->
-                                            DropdownMenuItem(
-                                                text = { Text(option.localizedLabel(isEnglish)) },
-                                                onClick = {
-                                                    intervalMenuExpanded = false
-                                                    onSelectLiveLogInterval(option)
-                                                },
-                                            )
-                                        }
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = strings.liveLogToggle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                        if (liveMode) {
+                            var intervalMenuExpanded by remember { mutableStateOf(false) }
+                            Box {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { intervalMenuExpanded = true },
+                                    label = {
+                                        Text(
+                                            text = state.liveLogRefreshInterval.localizedLabel(isEnglish),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowDropDown,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                )
+                                DropdownMenu(
+                                    expanded = intervalMenuExpanded,
+                                    onDismissRequest = { intervalMenuExpanded = false },
+                                ) {
+                                    LiveLogRefreshInterval.entries.forEach { option ->
+                                        DropdownMenuItem(
+                                            text = { Text(option.localizedLabel(isEnglish)) },
+                                            onClick = {
+                                                intervalMenuExpanded = false
+                                                onSelectLiveLogInterval(option)
+                                            },
+                                        )
                                     }
                                 }
                             }
@@ -777,7 +772,7 @@ private fun LogEntryRow(
                     text = metaParts.joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (!firstReason.isNullOrBlank()) {
@@ -785,18 +780,17 @@ private fun LogEntryRow(
                         text = firstReason,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-
-            if (entry.isBlocked) {
-                Text(
-                    text = strings.whyBlockedAction,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                if (entry.isBlocked) {
+                    Text(
+                        text = strings.whyBlockedAction,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
         }
 

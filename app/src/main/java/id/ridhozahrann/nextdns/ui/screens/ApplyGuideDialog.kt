@@ -259,6 +259,7 @@ internal fun ApplyYokoffingDialog(
                 if (parentalAdditions.isNotEmpty() || changesAppFiltering) {
                     Surface(
                         color = semantic.warningContainer,
+                        contentColor = semantic.onWarningContainer,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {

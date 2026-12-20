@@ -33,6 +33,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -402,7 +403,7 @@ fun HomeShell(
                 val semantic = NextDnsThemeTokens.semantic
                 Surface(
                     color = semantic.warningContainer,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    contentColor = semantic.onWarningContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -415,7 +416,7 @@ fun HomeShell(
                         Icon(
                             imageVector = Icons.Rounded.WarningAmber,
                             contentDescription = null,
-                            tint = semantic.warning,
+                            tint = semantic.onWarningContainer,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
@@ -426,6 +427,7 @@ fun HomeShell(
                         TextButton(
                             onClick = { viewModel.refreshProfileData() },
                             enabled = !state.isLoadingConfig,
+                            colors = ButtonDefaults.textButtonColors(contentColor = semantic.onWarningContainer),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         ) {
                             Text(strings.retryAction)
@@ -720,7 +722,7 @@ fun HomeShell(
                             Text(
                                 text = safetyHint.localizedMessage(strings.isEnglish),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = if (safetyHint.isWarning) semantic.onWarningContainer else MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                             )
                         }
