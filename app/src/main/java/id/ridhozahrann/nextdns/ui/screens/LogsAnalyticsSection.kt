@@ -120,7 +120,7 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AnalyticsSummaryGroup(
-    analytics: AnalyticsStatusSummary,
+    analytics: AnalyticsStatusSummary?,
     lastLoadedAtMillis: Long?,
     isExpanded: Boolean,
     range: AnalyticsRange,
@@ -146,10 +146,11 @@ internal fun AnalyticsSummaryGroup(
     val fmt = remember(isEnglish) {
         NumberFormat.getIntegerInstance(if (isEnglish) Locale.ENGLISH else Locale.forLanguageTag("id-ID"))
     }
-    val displaySummary = if (isExpanded && hasLoadedDetailed && detailed.summary.totalQueries > 0L) {
+    val hasSummary = analytics != null || (isExpanded && hasLoadedDetailed)
+    val displaySummary = if (isExpanded && hasLoadedDetailed) {
         detailed.summary
     } else {
-        analytics
+        analytics ?: AnalyticsStatusSummary.EMPTY
     }
 
     TonalGroup {
@@ -193,18 +194,18 @@ internal fun AnalyticsSummaryGroup(
             ) {
                 MetricCol(
                     label = strings.totalQueriesLabel,
-                    value = fmt.format(displaySummary.totalQueries),
+                    value = if (hasSummary) fmt.format(displaySummary.totalQueries) else "—",
                     modifier = Modifier.weight(1f),
                 )
                 MetricCol(
                     label = strings.blockedCountLabel,
-                    value = "${fmt.format(displaySummary.blockedQueries)} (${displaySummary.blockedPercent}%)",
+                    value = if (hasSummary) "${fmt.format(displaySummary.blockedQueries)} (${displaySummary.blockedPercent}%)" else "—",
                     valueColor = MaterialTheme.colorScheme.error,
                     modifier = Modifier.weight(1.25f),
                 )
                 MetricCol(
                     label = strings.allowedNormalLabel,
-                    value = fmt.format(displaySummary.allowedQueries + displaySummary.defaultQueries),
+                    value = if (hasSummary) fmt.format(displaySummary.allowedQueries + displaySummary.defaultQueries) else "—",
                     valueColor = NextDnsThemeTokens.semantic.success,
                     modifier = Modifier.weight(1f),
                 )

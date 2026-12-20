@@ -65,6 +65,22 @@ class NextDnsApiClientTest {
     }
 
     @Test
+    fun `status summary performs one analytics request without loading top domains`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(
+            """{"data":[{"status":"blocked","queries":20},{"status":"default","queries":80}]}""",
+        ))
+        val summary = client.getAnalyticsStatusSummary("key", "abc123", from = "-30d", device = "phone")
+        val request = server.takeRequest()
+        assertEquals("/profiles/abc123/analytics/status", request.requestUrl?.encodedPath)
+        assertEquals("-30d", request.requestUrl?.queryParameter("from"))
+        assertEquals("phone", request.requestUrl?.queryParameter("device"))
+        assertEquals(100L, summary.totalQueries)
+        assertEquals(20L, summary.blockedQueries)
+        assertTrue(summary.topBlockedDomains.isEmpty())
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun `parses NextDNS errors array and never leaks API key`() = runTest {
         server.enqueue(
             MockResponse()
