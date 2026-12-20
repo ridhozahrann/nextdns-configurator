@@ -24,6 +24,7 @@ internal class LogsAnalyticsController(
     private var homeAnalyticsVersion: Long = 0L
     private var deviceAnalyticsVersion: Long = 0L
     private var detailedAnalyticsVersion: Long = 0L
+    private var reasonDomainsVersion: Long = 0L
     private var homeAnalyticsJob: Job? = null
     private var deviceAnalyticsJob: Job? = null
     private var logsLoadJob: Job? = null
@@ -46,6 +47,11 @@ internal class LogsAnalyticsController(
         deviceAnalyticsJob?.cancel()
     }
 
+    private fun cancelReasonDomains() {
+        reasonDomainsVersion++
+        reasonDomainsJob?.cancel()
+    }
+
     fun cancelJobs() {
         cancelHomeAnalytics()
         cancelDeviceAnalytics()
@@ -53,7 +59,7 @@ internal class LogsAnalyticsController(
         loadMoreLogsJob?.cancel()
         detailedAnalyticsVersion++
         detailedAnalyticsJob?.cancel()
-        reasonDomainsJob?.cancel()
+        cancelReasonDomains()
         hasLoadedMoreLogs = false
     }
 
@@ -63,7 +69,7 @@ internal class LogsAnalyticsController(
             return
         }
         val clearReason = filter != LogStatusFilter.BLOCKED && filter != LogStatusFilter.ALL
-        if (clearReason) reasonDomainsJob?.cancel()
+        if (clearReason) cancelReasonDomains()
         updateLogQuery {
             it.copy(
                 logStatusFilter = filter,
@@ -124,7 +130,7 @@ internal class LogsAnalyticsController(
         if (reason != null) {
             loadTopDomainsForReason(reason)
         } else {
-            reasonDomainsJob?.cancel()
+            cancelReasonDomains()
         }
     }
 
@@ -143,7 +149,7 @@ internal class LogsAnalyticsController(
             ensureLogsLoaded()
             return
         }
-        reasonDomainsJob?.cancel()
+        cancelReasonDomains()
         if (deviceChanged) invalidateDeviceAnalytics()
         updateLogQuery {
             it.copy(
@@ -326,6 +332,9 @@ internal class LogsAnalyticsController(
         if (!state.isLoadingLogs && !state.isLoadingMoreLogs && logsLoadJob?.isActive != true &&
             (!isFresh(state.lastLogsLoadedAtMillis) || state.logsLoadError != null)
         ) {
+            if (state.lastLogsLoadedAtMillis == null && state.logSearchQuery.isBlank()) {
+                state.logReasonFilter?.let { loadTopDomainsForReason(it) }
+            }
             reloadLogs(silent = state.logs.isNotEmpty() && state.logsLoadError == null)
         }
         ensureVisibleAnalytics()
@@ -401,7 +410,8 @@ internal class LogsAnalyticsController(
         val sessionId = host.currentProfileSessionId()
         val from = host.uiStateFlow.value.analyticsRange.apiFrom
         val device = host.uiStateFlow.value.logDeviceFilterId
-        reasonDomainsJob?.cancel()
+        cancelReasonDomains()
+        val version = reasonDomainsVersion
         reasonDomainsJob = host.scope.launch {
             host.uiStateFlow.update { it.copy(isLoadingTopDomainsByReason = true) }
             try {
@@ -414,7 +424,7 @@ internal class LogsAnalyticsController(
                     limit = 10,
                     locale = host.apiLocale(),
                 )
-                if (!host.isCurrentSession(profileId, sessionId)) return@launch
+                if (!host.isCurrentSession(profileId, sessionId) || reasonDomainsVersion != version) return@launch
                 host.uiStateFlow.update {
                     it.copy(
                         isLoadingTopDomainsByReason = false,
@@ -424,7 +434,7 @@ internal class LogsAnalyticsController(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (!host.isCurrentSession(profileId, sessionId)) return@launch
+                if (!host.isCurrentSession(profileId, sessionId) || reasonDomainsVersion != version) return@launch
                 host.uiStateFlow.update {
                     it.copy(
                         isLoadingTopDomainsByReason = false,
@@ -519,6 +529,37 @@ internal class LogsAnalyticsController(
         host.debouncer.cancel("logs:search")
         cancelJobs()
         host.cancelTroubleshooterJobs()
+    }
+
+    fun invalidateLogData() {
+        cancelCachedReads()
+        host.uiStateFlow.update {
+            it.copy(
+                logDataRevision = it.logDataRevision + 1,
+                logs = emptyList(),
+                nextCursor = null,
+                lastLogsLoadedAtMillis = null,
+                isLoadingLogs = false,
+                isLoadingMoreLogs = false,
+                logsLoadError = null,
+                logsLoadMoreError = null,
+                logsCapReached = false,
+                analytics = AnalyticsStatusSummary.EMPTY,
+                analyticsLoadedAtMillis = null,
+                isLoadingHomeAnalytics = false,
+                deviceAnalytics = null,
+                deviceAnalyticsLoadedAtMillis = null,
+                detailedAnalytics = DetailedAnalytics.EMPTY,
+                hasLoadedDetailedAnalytics = false,
+                isLoadingDetailedAnalytics = false,
+                detailedAnalyticsError = null,
+                topDomainsByReason = emptyList(),
+                isLoadingTopDomainsByReason = false,
+                recentBlockedLogs = emptyList(),
+                isLoadingRecentBlocked = false,
+                partialLoadWarning = null,
+            )
+        }
     }
 
     fun reloadLogs(

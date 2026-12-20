@@ -701,10 +701,13 @@ internal class BackupSnapshotCoordinator(
                     setStep("Setelan & Log (4/5)", "Settings & Logs (4/5)")
                     for ((k, v) in setToggleUpdates) {
                         if (rateLimitStopped) break
-                        runStep { host.repository.patchSettingsKey(apiKey, profileId, k, v) }
+                        val updated = runStep { host.repository.patchSettingsKey(apiKey, profileId, k, v) }
+                        if (updated && k.startsWith("logs.") && host.isCurrentSession(profileId, sessionId)) {
+                            host.invalidateLogData()
+                        }
                     }
                     if (!rateLimitStopped && (newLogLocation != null || newLogRetention != null)) {
-                        runStep {
+                        val updated = runStep {
                             host.repository.patchLogMetadata(
                                 apiKey = apiKey,
                                 profileId = profileId,
@@ -712,6 +715,7 @@ internal class BackupSnapshotCoordinator(
                                 location = newLogLocation,
                             )
                         }
+                        if (updated && host.isCurrentSession(profileId, sessionId)) host.invalidateLogData()
                     }
                 }
 

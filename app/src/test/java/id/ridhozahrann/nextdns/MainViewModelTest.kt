@@ -768,6 +768,10 @@ class MainViewModelTest {
         assertEquals("ch", vm.uiState.value.settings.logLocation)
         assertEquals(listOf(null to "ch"), repo.logMetadataPatches)
 
+        repo.initialSettings = repo.initialSettings.copy(logLocation = "ch")
+        vm.refreshProfileData()
+        advanceUntilIdle()
+        assertEquals(120L, vm.uiState.value.analytics.totalQueries)
         repo.failAnalytics = true
         vm.refreshProfileData()
         advanceUntilIdle()
@@ -1120,7 +1124,7 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `selectProfile reloads detailed analytics when analytics card is expanded`() = runTest(testDispatcher) {
+    fun `selectProfile defers expanded analytics until Logs is opened`() = runTest(testDispatcher) {
         val prof2 = NextDnsProfile(id = "prof2", name = "Kantor")
         val repo = FakeRepository().apply {
             profiles = listOf(
@@ -1147,6 +1151,10 @@ class MainViewModelTest {
         vm.selectProfile(prof2)
         advanceUntilIdle()
         assertEquals("prof2", vm.uiState.value.activeProfile?.id)
+        assertEquals(callsBeforeSwitch, repo.detailedAnalyticsCalls.size)
+
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
         assertTrue(repo.detailedAnalyticsCalls.size > callsBeforeSwitch)
 
         vm.dispose()
@@ -1519,6 +1527,16 @@ class MainViewModelTest {
         vm.ensureLogsLoaded()
         advanceUntilIdle()
         assertEquals(beforeSwitch + 2, logProfiles.size)
+
+        val beforeRetention = logProfiles.size
+        vm.updateLogRetention(604800)
+        advanceUntilIdle()
+        assertEquals(beforeRetention, logProfiles.size)
+        assertNull(vm.uiState.value.lastLogsLoadedAtMillis)
+        assertNull(vm.uiState.value.analyticsLoadedAtMillis)
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        assertEquals(beforeRetention + 1, logProfiles.size)
         vm.dispose()
     }
 
