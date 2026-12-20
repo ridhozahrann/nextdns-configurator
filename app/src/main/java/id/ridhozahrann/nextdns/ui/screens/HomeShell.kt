@@ -145,6 +145,15 @@ fun HomeShell(
         viewModel.checkDnsConnectionIfStale()
     }
 
+    LaunchedEffect(selectedTab, state.activeAccountId, state.activeProfile?.id, state.logDataRevision, state.isApplyingGuidePreset) {
+        if (state.isApplyingGuidePreset) return@LaunchedEffect
+        when (selectedTab) {
+            HomeTab.HOME -> viewModel.ensureHomeAnalyticsLoaded()
+            HomeTab.LOGS -> viewModel.ensureLogsLoaded()
+            else -> Unit
+        }
+    }
+
     LaunchedEffect(openTroubleshooterRequest, state.isAppLocked) {
         if (openTroubleshooterRequest && !state.isAppLocked) {
             selectedTab = HomeTab.HOME
@@ -264,11 +273,18 @@ fun HomeShell(
                     }
                 },
                 actions = {
+                    val isRefreshing = if (selectedTab == HomeTab.LOGS) state.isLoadingLogs else state.isLoadingConfig
                     IconButton(
-                        onClick = { viewModel.refreshProfileData() },
-                        enabled = !state.isLoadingConfig,
+                        onClick = {
+                            when (selectedTab) {
+                                HomeTab.HOME -> viewModel.refreshProfileData()
+                                HomeTab.LOGS -> viewModel.reloadLogs(refreshDetailedAnalytics = true)
+                                else -> viewModel.refreshProfileConfig()
+                            }
+                        },
+                        enabled = !isRefreshing,
                     ) {
-                        if (state.isLoadingConfig) {
+                        if (isRefreshing) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
@@ -569,7 +585,7 @@ fun HomeShell(
                             state = state,
                             onSelectListType = viewModel::setActiveListType,
                             onSearchChange = viewModel::updateListSearch,
-                            onRefresh = viewModel::refreshProfileData,
+                            onRefresh = viewModel::refreshProfileConfig,
                             onAddDomain = { type, domain, onErr, onSuccess ->
                                 viewModel.addDomain(type, domain, onValidationError = onErr, onSuccess = onSuccess)
                             },

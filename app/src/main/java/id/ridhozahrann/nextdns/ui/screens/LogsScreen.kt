@@ -126,6 +126,9 @@ fun LogsScreen(
     val focusManager = LocalFocusManager.current
     val searchQuery = state.logSearchQuery.trim()
     val hasStatusFilter = state.logStatusFilter != LogStatusFilter.ALL
+    val analytics = if (state.logDeviceFilterId == null) state.analytics else state.deviceAnalytics
+    val awaitingFirstPage = state.activeProfile != null && state.lastLogsLoadedAtMillis == null &&
+        state.logsLoadError == null && state.logs.isEmpty()
 
     val activeAllowDomains = remember(state.allowlist) {
         state.allowlist.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
@@ -412,12 +415,13 @@ fun LogsScreen(
                 }
             }
 
-            if (searchQuery.isEmpty() && (state.analytics.totalQueries > 0L || state.isDetailedAnalyticsExpanded)) {
+            if (searchQuery.isEmpty() && ((analytics?.totalQueries ?: 0L) > 0L || state.isDetailedAnalyticsExpanded)) {
                 item(key = "analytics_summary") {
                     Box(modifier = Modifier.padding(bottom = 14.dp)) {
                         AnalyticsSummaryGroup(
-                            analytics = state.analytics,
-                            lastLoadedAtMillis = state.lastLoadedAtMillis,
+                            analytics = analytics,
+                            lastLoadedAtMillis = if (state.logDeviceFilterId == null) state.analyticsLoadedAtMillis
+                            else state.deviceAnalyticsLoadedAtMillis,
                             isExpanded = state.isDetailedAnalyticsExpanded,
                             range = state.analyticsRange,
                             detailed = state.detailedAnalytics,
@@ -504,7 +508,7 @@ fun LogsScreen(
             }
 
             when {
-                state.isLoadingLogs && state.logs.isEmpty() -> {
+                (state.isLoadingLogs || awaitingFirstPage) && state.logs.isEmpty() -> {
                     item(key = "logs_skeleton") { SkeletonList(count = 4) }
                 }
 

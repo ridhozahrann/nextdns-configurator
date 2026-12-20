@@ -859,10 +859,13 @@ internal class GuideApplyCoordinator(
                     setStep("Setelan & Log (4/5)", "Settings & Logs (4/5)")
                     for ((key, value) in settingsUpdates) {
                         if (rateLimitStopped) break
-                        runStep { host.repository.patchSettingsKey(apiKey, profileId, key, value) }
+                        val updated = runStep { host.repository.patchSettingsKey(apiKey, profileId, key, value) }
+                        if (updated && key.startsWith("logs.") && host.isCurrentSession(profileId, sessionId)) {
+                            host.invalidateLogData()
+                        }
                     }
                     if (!rateLimitStopped && (targetLogLocation != null || targetLogRetention != null)) {
-                        runStep {
+                        val updated = runStep {
                             host.repository.patchLogMetadata(
                                 apiKey = apiKey,
                                 profileId = profileId,
@@ -870,6 +873,7 @@ internal class GuideApplyCoordinator(
                                 location = targetLogLocation,
                             )
                         }
+                        if (updated && host.isCurrentSession(profileId, sessionId)) host.invalidateLogData()
                     }
                 }
 
@@ -1102,7 +1106,10 @@ internal class GuideApplyCoordinator(
                         recreation = prevPar.serviceRecreation[svc] == true,
                     )
                 }
-                for ((k, v) in setRestore) host.repository.patchSettingsKey(apiKey, profileId, k, v)
+                for ((k, v) in setRestore) {
+                    host.repository.patchSettingsKey(apiKey, profileId, k, v)
+                    if (k.startsWith("logs.") && host.isCurrentSession(profileId, sessionId)) host.invalidateLogData()
+                }
                 if (!prevLogLocation.isNullOrBlank() || prevLogRetention != null) {
                     host.repository.patchLogMetadata(
                         apiKey = apiKey,
@@ -1110,6 +1117,7 @@ internal class GuideApplyCoordinator(
                         retention = prevLogRetention,
                         location = prevLogLocation,
                     )
+                    if (host.isCurrentSession(profileId, sessionId)) host.invalidateLogData()
                 }
                 for (id in blToEnable) host.repository.setBlocklistEnabled(apiKey, profileId, id, true)
                 for (id in blToDisable) host.repository.setBlocklistEnabled(apiKey, profileId, id, false)

@@ -768,6 +768,10 @@ class MainViewModelTest {
         assertEquals("ch", vm.uiState.value.settings.logLocation)
         assertEquals(listOf(null to "ch"), repo.logMetadataPatches)
 
+        repo.initialSettings = repo.initialSettings.copy(logLocation = "ch")
+        vm.refreshProfileData()
+        advanceUntilIdle()
+        assertEquals(120L, vm.uiState.value.analytics.totalQueries)
         repo.failAnalytics = true
         vm.refreshProfileData()
         advanceUntilIdle()
@@ -789,6 +793,8 @@ class MainViewModelTest {
             debounceMillis = 100L,
             dispatcher = testDispatcher,
         )
+        advanceUntilIdle()
+        vm.ensureLogsLoaded()
         advanceUntilIdle()
         assertEquals(1, vm.uiState.value.logs.size)
 
@@ -1118,7 +1124,7 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `selectProfile reloads detailed analytics when analytics card is expanded`() = runTest(testDispatcher) {
+    fun `selectProfile defers expanded analytics until Logs is opened`() = runTest(testDispatcher) {
         val prof2 = NextDnsProfile(id = "prof2", name = "Kantor")
         val repo = FakeRepository().apply {
             profiles = listOf(
@@ -1145,6 +1151,10 @@ class MainViewModelTest {
         vm.selectProfile(prof2)
         advanceUntilIdle()
         assertEquals("prof2", vm.uiState.value.activeProfile?.id)
+        assertEquals(callsBeforeSwitch, repo.detailedAnalyticsCalls.size)
+
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
         assertTrue(repo.detailedAnalyticsCalls.size > callsBeforeSwitch)
 
         vm.dispose()
@@ -1418,6 +1428,8 @@ class MainViewModelTest {
             dispatcher = testDispatcher,
         )
         advanceUntilIdle()
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
         assertEquals(2, vm.uiState.value.logs.size)
 
         vm.loadMoreLogs()
@@ -1433,6 +1445,155 @@ class MainViewModelTest {
         assertTrue(!vm.uiState.value.logsLoadMoreError.isNullOrBlank())
         assertEquals("cur_3", vm.uiState.value.nextCursor)
 
+        vm.dispose()
+    }
+
+    @Test
+    fun `logs load on demand reuse empty pages and avoid redundant summary requests`() = runTest {
+        var now = 1_700_000_000_000L
+        val logProfiles = mutableListOf<String>()
+        val summaryDevices = mutableListOf<String?>()
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String, profileId: String, status: String?, search: String?, device: String?,
+                cursor: String?, limit: Int, locale: String?,
+            ): LogsPage {
+                logProfiles += profileId
+                return LogsPage(emptyList(), null)
+            }
+
+            override suspend fun getAnalyticsSummary(
+                apiKey: String, profileId: String, from: String?, device: String?, locale: String?,
+            ): AnalyticsStatusSummary {
+                summaryDevices += device
+                return AnalyticsStatusSummary(totalQueries = if (device == null) 100L else 20L)
+            }
+        }.apply {
+            profiles = listOf(NextDnsProfile("prof1", "Home"), NextDnsProfile("prof2", "Work"))
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+            clockMillis = { now },
+        )
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasLoadedProfileData)
+        assertEquals(emptyList<String>(), logProfiles)
+        assertEquals(listOf<String?>(null), summaryDevices)
+
+        vm.refreshProfileConfig()
+        advanceUntilIdle()
+        assertTrue(logProfiles.isEmpty())
+        assertEquals(1, summaryDevices.size)
+
+        vm.ensureLogsLoaded()
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        assertEquals(listOf("prof1"), logProfiles)
+        assertEquals(now, vm.uiState.value.lastLogsLoadedAtMillis)
+        assertEquals(1, summaryDevices.size)
+
+        vm.openTroubleshooterLogs("media.example.com", "phone", "Phone")
+        advanceUntilIdle()
+        assertEquals(2, logProfiles.size)
+        assertEquals(1, summaryDevices.size)
+
+        vm.updateLogSearchQuery("")
+        advanceUntilIdle()
+        assertEquals(listOf(null, "phone"), summaryDevices)
+        assertEquals(100L, vm.uiState.value.analytics.totalQueries)
+        assertEquals(20L, vm.uiState.value.deviceAnalytics?.totalQueries)
+        vm.setLogStatusFilter(LogStatusFilter.ALL)
+        vm.reloadLogs(silent = true)
+        advanceUntilIdle()
+        assertEquals(2, summaryDevices.size)
+
+        val beforeSwitch = logProfiles.size
+        vm.selectProfile(repo.profiles[1])
+        advanceUntilIdle()
+        assertEquals(beforeSwitch, logProfiles.size)
+        assertNull(vm.uiState.value.lastLogsLoadedAtMillis)
+        assertNull(vm.uiState.value.deviceAnalytics)
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        assertEquals("prof2", logProfiles.last())
+
+        now += 60_000L
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        assertEquals(beforeSwitch + 2, logProfiles.size)
+
+        val beforeRetention = logProfiles.size
+        vm.updateLogRetention(604800)
+        advanceUntilIdle()
+        assertEquals(beforeRetention, logProfiles.size)
+        assertNull(vm.uiState.value.lastLogsLoadedAtMillis)
+        assertNull(vm.uiState.value.analyticsLoadedAtMillis)
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        assertEquals(beforeRetention + 1, logProfiles.size)
+        vm.dispose()
+    }
+
+    @Test
+    fun `slow Home summary cannot delay logs and old profile results cannot overwrite new data`() = runTest {
+        val slowSummary = CompletableDeferred<AnalyticsStatusSummary>()
+        val lateLogs = CompletableDeferred<LogsPage>()
+        val oldEntry = DnsLogEntry("old.example", "blocked", null)
+        val newEntry = DnsLogEntry("new.example", "allowed", null)
+        var oldLogRequests = 0
+        val repo = object : FakeRepository() {
+            override suspend fun getAnalyticsSummary(
+                apiKey: String, profileId: String, from: String?, device: String?, locale: String?,
+            ): AnalyticsStatusSummary =
+                if (profileId == "prof1") slowSummary.await() else AnalyticsStatusSummary(totalQueries = 42L)
+
+            override suspend fun getLogs(
+                apiKey: String, profileId: String, status: String?, search: String?, device: String?,
+                cursor: String?, limit: Int, locale: String?,
+            ): LogsPage = when {
+                profileId == "prof2" -> LogsPage(listOf(newEntry), null)
+                ++oldLogRequests == 1 -> LogsPage(listOf(oldEntry), null)
+                else -> lateLogs.await()
+            }
+        }.apply {
+            profiles = listOf(NextDnsProfile("prof1", "Home"), NextDnsProfile("prof2", "Work"))
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasLoadedProfileData)
+        assertTrue(vm.uiState.value.isLoadingHomeAnalytics)
+        assertEquals(0, oldLogRequests)
+
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        assertEquals(listOf(oldEntry), vm.uiState.value.logs)
+        assertTrue(vm.uiState.value.isLoadingHomeAnalytics)
+
+        vm.reloadLogs()
+        runCurrent()
+        assertTrue(vm.uiState.value.isLoadingLogs)
+        vm.selectProfile(repo.profiles[1])
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isLoadingLogs)
+        assertNull(vm.uiState.value.lastLogsLoadedAtMillis)
+        slowSummary.complete(AnalyticsStatusSummary(totalQueries = 999L))
+        lateLogs.complete(LogsPage(listOf(oldEntry), null))
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        assertEquals(listOf(newEntry), vm.uiState.value.logs)
+        assertEquals(42L, vm.uiState.value.analytics.totalQueries)
         vm.dispose()
     }
 
@@ -1471,6 +1632,8 @@ class MainViewModelTest {
         )
         advanceUntilIdle()
 
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
         vm.loadMoreLogs()
         runCurrent()
         vm.reloadLogs(silent = true)
@@ -1524,9 +1687,11 @@ class MainViewModelTest {
             dispatcher = testDispatcher,
         )
         advanceUntilIdle()
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
         assertEquals(listOf(original), vm.uiState.value.logs)
 
-        vm.refreshProfileData()
+        vm.reloadLogs()
         runCurrent()
         vm.setLogStatusFilter(LogStatusFilter.BLOCKED)
         assertTrue(vm.uiState.value.logs.isEmpty())
@@ -1661,6 +1826,14 @@ class MainViewModelTest {
         assertEquals(1, repo.detailedAnalyticsCalls.size)
 
         vm.setLogDeviceFilter("dev1", "Pixel 9")
+        advanceUntilIdle()
+        assertEquals(1, repo.detailedAnalyticsCalls.size)
+
+        vm.reloadLogs(refreshDetailedAnalytics = true)
+        advanceUntilIdle()
+        assertEquals(1, repo.detailedAnalyticsCalls.size)
+
+        vm.updateLogSearchQuery("")
         advanceUntilIdle()
         assertEquals(2, repo.detailedAnalyticsCalls.size)
 
@@ -2381,9 +2554,11 @@ class MainViewModelTest {
         assertEquals(HomeQueryRange.LAST_3M, vm.uiState.value.homeQueryRange)
         assertEquals("-3M", repo.analyticsSummaryFromCalls.last())
 
-        // Reloading logs also respects homeQueryRange
+        // Reloading logs reuses the existing Home summary for the selected range.
+        val summaryCalls = repo.analyticsSummaryFromCalls.size
         vm.reloadLogs()
         advanceUntilIdle()
+        assertEquals(summaryCalls, repo.analyticsSummaryFromCalls.size)
         assertEquals("-3M", repo.analyticsSummaryFromCalls.last())
 
         // Logout preserves selected range in state & prefs

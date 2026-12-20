@@ -87,7 +87,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -148,6 +147,8 @@ data class AppUiState(
     val listSearchQuery: String = "",
     val logs: List<DnsLogEntry> = emptyList(),
     val nextCursor: String? = null,
+    val lastLogsLoadedAtMillis: Long? = null,
+    val logDataRevision: Long = 0,
     val isLoadingLogs: Boolean = false,
     val isLoadingMoreLogs: Boolean = false,
     val logsLoadError: String? = null,
@@ -161,6 +162,9 @@ data class AppUiState(
     val topDomainsByReason: List<TopDomainStat> = emptyList(),
     val isLoadingTopDomainsByReason: Boolean = false,
     val analytics: AnalyticsStatusSummary = AnalyticsStatusSummary.EMPTY,
+    val analyticsLoadedAtMillis: Long? = null,
+    val deviceAnalytics: AnalyticsStatusSummary? = null,
+    val deviceAnalyticsLoadedAtMillis: Long? = null,
     val homeQueryRange: HomeQueryRange = HomeQueryRange.DEFAULT,
     val liveLogRefreshInterval: LiveLogRefreshInterval = LiveLogRefreshInterval.DEFAULT,
     val isLoadingHomeAnalytics: Boolean = false,
@@ -806,7 +810,6 @@ class MainViewModel(
         profiles: List<NextDnsProfile>,
         isInitialLoad: Boolean = false,
     ) {
-        val keepExpanded = !isInitialLoad && _uiState.value.isDetailedAnalyticsExpanded
         cancelActiveProfileJobs()
         profileSessionId++
         logsController.bumpQueryVersion()
@@ -840,6 +843,9 @@ class MainViewModel(
                     rewrites = emptyList(),
                     logs = emptyList(),
                     nextCursor = null,
+                    lastLogsLoadedAtMillis = null,
+                    isLoadingLogs = false,
+                    isLoadingMoreLogs = false,
                     logsLoadError = null,
                     logsLoadMoreError = null,
                     logsCapReached = false,
@@ -849,6 +855,9 @@ class MainViewModel(
                     topDomainsByReason = emptyList(),
                     isLoadingTopDomainsByReason = false,
                     analytics = AnalyticsStatusSummary.EMPTY,
+                    analyticsLoadedAtMillis = null,
+                    deviceAnalytics = null,
+                    deviceAnalyticsLoadedAtMillis = null,
                     isLoadingHomeAnalytics = false,
                     detailedAnalytics = DetailedAnalytics.EMPTY,
                     isLoadingDetailedAnalytics = false,
@@ -905,6 +914,9 @@ class MainViewModel(
                 rewrites = emptyList(),
                 logs = emptyList(),
                 nextCursor = null,
+                lastLogsLoadedAtMillis = null,
+                isLoadingLogs = false,
+                isLoadingMoreLogs = false,
                 logsLoadError = null,
                 logsLoadMoreError = null,
                 logsCapReached = false,
@@ -914,6 +926,9 @@ class MainViewModel(
                 topDomainsByReason = emptyList(),
                 isLoadingTopDomainsByReason = false,
                 analytics = AnalyticsStatusSummary.EMPTY,
+                analyticsLoadedAtMillis = null,
+                deviceAnalytics = null,
+                deviceAnalyticsLoadedAtMillis = null,
                 isLoadingHomeAnalytics = false,
                 detailedAnalytics = DetailedAnalytics.EMPTY,
                 isLoadingDetailedAnalytics = false,
@@ -935,11 +950,10 @@ class MainViewModel(
             )
         }
         loadAllForActiveProfile()
+        logsController.loadHomeAnalytics()
         if (isInitialLoad) {
             syncYokoffingGuideIfStale()
             checkForAppUpdatesIfStale()
-        } else if (keepExpanded) {
-            loadDetailedAnalytics()
         }
     }
 
@@ -956,7 +970,6 @@ class MainViewModel(
         } else {
             prefsStore.activeProfileId = profile.id
         }
-        val keepExpanded = _uiState.value.isDetailedAnalyticsExpanded
         val nextSnapshots = backupCoordinator.loadSnapshotSummariesFor(profile.id)
         _uiState.update {
             it.copy(
@@ -978,6 +991,9 @@ class MainViewModel(
                 rewrites = emptyList(),
                 logs = emptyList(),
                 nextCursor = null,
+                lastLogsLoadedAtMillis = null,
+                isLoadingLogs = false,
+                isLoadingMoreLogs = false,
                 logsLoadError = null,
                 logsLoadMoreError = null,
                 logsCapReached = false,
@@ -987,6 +1003,9 @@ class MainViewModel(
                 topDomainsByReason = emptyList(),
                 isLoadingTopDomainsByReason = false,
                 analytics = AnalyticsStatusSummary.EMPTY,
+                analyticsLoadedAtMillis = null,
+                deviceAnalytics = null,
+                deviceAnalyticsLoadedAtMillis = null,
                 isLoadingHomeAnalytics = false,
                 detailedAnalytics = DetailedAnalytics.EMPTY,
                 isLoadingDetailedAnalytics = false,
@@ -1005,9 +1024,7 @@ class MainViewModel(
             )
         }
         loadAllForActiveProfile()
-        if (keepExpanded) {
-            loadDetailedAnalytics()
-        }
+        logsController.loadHomeAnalytics()
     }
 
     fun createProfile(
@@ -1472,10 +1489,16 @@ class MainViewModel(
 
     fun refreshProfileData() {
         loadAllForActiveProfile()
-        if (_uiState.value.isDetailedAnalyticsExpanded) {
-            loadDetailedAnalytics()
-        }
+        logsController.loadHomeAnalytics(force = true)
     }
+
+    fun refreshProfileConfig() = loadAllForActiveProfile()
+
+    fun ensureHomeAnalyticsLoaded() = logsController.loadHomeAnalytics()
+
+    fun ensureLogsLoaded() = logsController.ensureLogsLoaded()
+
+    override fun invalidateLogData() = logsController.invalidateLogData()
 
     private fun isCurrentProfile(profileId: String): Boolean =
         _uiState.value.activeProfile?.id == profileId
@@ -1489,54 +1512,20 @@ class MainViewModel(
 
     override fun loadAllForActiveProfile() {
         val apiKey = currentApiKey ?: return
-        val query = _uiState.value
-        val profileId = query.activeProfile?.id ?: return
+        val profileId = _uiState.value.activeProfile?.id ?: return
         val sessionId = profileSessionId
         val locale = apiLocale()
-        val homeRange = query.homeQueryRange
-        val homeAnalyticsFrom = homeRange.resolveApiFrom(Instant.ofEpochMilli(clockMillis()))
         profileLoadJob?.cancel()
-        logsController.cancelHomeAnalyticsJob()
-        val logsQueryVersion = logsController.beginProfileLogsLoad()
         _uiState.update {
             it.copy(
                 isLoadingConfig = true,
                 isLoadingLists = true,
-                isLoadingLogs = true,
-                isLoadingMoreLogs = false,
-                logsLoadError = null,
-                isLoadingHomeAnalytics = false,
                 configError = null,
-                partialLoadWarning = null,
             )
         }
         profileLoadJob = scope.launch {
             try {
                 coroutineScope {
-                    val logsDeferred = async {
-                        runCatchingCancellable {
-                            repository.getLogs(
-                                apiKey = apiKey,
-                                profileId = profileId,
-                                status = query.logStatusFilter.apiValue,
-                                search = query.logSearchQuery,
-                                device = query.logDeviceFilterId,
-                                locale = locale,
-                            )
-                        }
-                    }
-                    val analyticsDeferred = async {
-                        runCatchingCancellable {
-                            repository.getAnalyticsSummary(
-                                apiKey = apiKey,
-                                profileId = profileId,
-                                from = homeAnalyticsFrom,
-                                device = query.logDeviceFilterId,
-                                locale = locale,
-                            )
-                        }
-                    }
-
                     val fullProfile = repository.getProfileFull(apiKey, profileId, locale = locale)
                     val sec: SecurityConfig
                     val priv: PrivacyConfig
@@ -1583,38 +1572,23 @@ class MainViewModel(
                         rewriteRules = rewritesDeferred.await().getOrNull()
                     }
 
-                    val logsPage = logsDeferred.await()
-                    val analytics = analyticsDeferred.await()
-
                     if (!isCurrentSession(profileId, sessionId)) return@coroutineScope
 
-                    val logsQueryIsCurrent = logsController.currentQueryVersion() == logsQueryVersion
-                    val currentPage = if (logsQueryIsCurrent) logsPage.getOrNull() else null
-                    val partialFailed = logsQueryIsCurrent && (logsPage.isFailure || analytics.isFailure)
                     val loadedAt = clockMillis()
+                    val previous = _uiState.value
+                    val logSettingsChanged = previous.hasLoadedProfileData && (
+                        previous.settings.logLocation != set.logLocation ||
+                            previous.settings.logRetention != set.logRetention ||
+                            previous.settings.boolToggles.filterKeys { it.startsWith("logs.") } !=
+                            set.boolToggles.filterKeys { it.startsWith("logs.") }
+                    )
 
                     _uiState.update {
                         it.copy(
                             hasLoadedProfileData = true,
                             lastLoadedAtMillis = loadedAt,
-                            partialLoadWarning = if (partialFailed) {
-                                if (isEn()) {
-                                    "Configuration loaded, but logs or analytics could not be refreshed."
-                                } else {
-                                    "Konfigurasi termuat, tetapi log atau analitik gagal disegarkan."
-                                }
-                            } else {
-                                null
-                            },
                             isLoadingConfig = false,
                             isLoadingLists = false,
-                            isLoadingLogs = if (logsQueryIsCurrent) false else it.isLoadingLogs,
-                            logsLoadError = when {
-                                !logsQueryIsCurrent -> it.logsLoadError
-                                logsPage.isFailure -> s().logsLoadError
-                                else -> null
-                            },
-                            isLoadingHomeAnalytics = if (it.homeQueryRange == homeRange) false else it.isLoadingHomeAnalytics,
                             security = sec,
                             privacy = priv,
                             parentalControl = par,
@@ -1622,17 +1596,9 @@ class MainViewModel(
                             denylist = denyRules ?: it.denylist,
                             allowlist = allowRules ?: it.allowlist,
                             rewrites = rewriteRules ?: it.rewrites,
-                            logs = currentPage?.entries ?: it.logs,
-                            nextCursor = if (currentPage != null) currentPage.nextCursor else it.nextCursor,
-                            logsLoadMoreError = if (currentPage != null) null else it.logsLoadMoreError,
-                            logsCapReached = if (currentPage != null) false else it.logsCapReached,
-                            analytics = if (logsQueryIsCurrent && it.homeQueryRange == homeRange) {
-                                analytics.getOrDefault(it.analytics)
-                            } else {
-                                it.analytics
-                            },
                         )
                     }
+                    if (logSettingsChanged) invalidateLogData()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1642,7 +1608,6 @@ class MainViewModel(
                     it.copy(
                         isLoadingConfig = false,
                         isLoadingLists = false,
-                        isLoadingLogs = if (logsController.currentQueryVersion() == logsQueryVersion) false else it.isLoadingLogs,
                         configError = e.localizedMessage(isEn()),
                     )
                 }
@@ -1652,7 +1617,6 @@ class MainViewModel(
                     it.copy(
                         isLoadingConfig = false,
                         isLoadingLists = false,
-                        isLoadingLogs = if (logsController.currentQueryVersion() == logsQueryVersion) false else it.isLoadingLogs,
                         configError = if (isEn()) {
                             "Could not load profile configuration. Pull down to retry."
                         } else {
@@ -1698,6 +1662,7 @@ class MainViewModel(
                     "settings" -> repository.patchSettingsKey(apiKey, profileId, key, newValue)
                 }
                 if (!isCurrentSession(profileId, sessionId)) return@run
+                if (section == "settings" && key.startsWith("logs.")) invalidateLogData()
                 markSaved()
                 if (!fromUndo) {
                     recordLastChange("section", "$section:$key", newValue, displayTitle ?: key)
@@ -2094,6 +2059,7 @@ class MainViewModel(
         val profileId = requireEditableProfile()?.id ?: return
         val sessionId = profileSessionId
         val prev = _uiState.value.settings.logRetention
+        if (prev == retentionSeconds) return
         _uiState.update { it.copy(settings = it.settings.copy(logRetention = retentionSeconds)) }
         markSaving()
 
@@ -2101,6 +2067,7 @@ class MainViewModel(
             try {
                 repository.patchLogMetadata(apiKey, profileId, retention = retentionSeconds)
                 if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                invalidateLogData()
                 markSaved()
             } catch (e: CancellationException) {
                 throw e
@@ -2132,6 +2099,7 @@ class MainViewModel(
             try {
                 repository.patchLogMetadata(apiKey, profileId, location = normalized)
                 if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                invalidateLogData()
                 markSaved()
             } catch (e: CancellationException) {
                 throw e

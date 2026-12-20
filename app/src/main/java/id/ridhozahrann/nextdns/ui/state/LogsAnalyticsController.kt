@@ -21,51 +21,61 @@ internal class LogsAnalyticsController(
     private val host: MainViewModelHost,
 ) {
     private var logsQueryVersion: Long = 0L
+    private var homeAnalyticsVersion: Long = 0L
+    private var deviceAnalyticsVersion: Long = 0L
+    private var detailedAnalyticsVersion: Long = 0L
+    private var reasonDomainsVersion: Long = 0L
     private var homeAnalyticsJob: Job? = null
+    private var deviceAnalyticsJob: Job? = null
     private var logsLoadJob: Job? = null
     private var loadMoreLogsJob: Job? = null
     private var detailedAnalyticsJob: Job? = null
     private var reasonDomainsJob: Job? = null
     private var hasLoadedMoreLogs = false
 
-    fun currentQueryVersion(): Long = logsQueryVersion
-
     fun bumpQueryVersion() {
         logsQueryVersion++
     }
 
-    fun beginProfileLogsLoad(): Long {
-        host.debouncer.cancel("logs:search")
-        logsLoadJob?.cancel()
-        loadMoreLogsJob?.cancel()
-        hasLoadedMoreLogs = false
-        return ++logsQueryVersion
+    private fun cancelHomeAnalytics() {
+        homeAnalyticsVersion++
+        homeAnalyticsJob?.cancel()
     }
 
-    fun cancelHomeAnalyticsJob() {
-        homeAnalyticsJob?.cancel()
+    private fun cancelDeviceAnalytics() {
+        deviceAnalyticsVersion++
+        deviceAnalyticsJob?.cancel()
+    }
+
+    private fun cancelReasonDomains() {
+        reasonDomainsVersion++
+        reasonDomainsJob?.cancel()
     }
 
     fun cancelJobs() {
-        homeAnalyticsJob?.cancel()
+        cancelHomeAnalytics()
+        cancelDeviceAnalytics()
         logsLoadJob?.cancel()
         loadMoreLogsJob?.cancel()
+        detailedAnalyticsVersion++
         detailedAnalyticsJob?.cancel()
-        reasonDomainsJob?.cancel()
+        cancelReasonDomains()
         hasLoadedMoreLogs = false
     }
 
     fun setLogStatusFilter(filter: LogStatusFilter) {
         if (host.uiStateFlow.value.logStatusFilter == filter) {
-            reloadLogs()
+            ensureLogsLoaded()
             return
         }
         val clearReason = filter != LogStatusFilter.BLOCKED && filter != LogStatusFilter.ALL
+        if (clearReason) cancelReasonDomains()
         updateLogQuery {
             it.copy(
                 logStatusFilter = filter,
                 logReasonFilter = if (clearReason) null else it.logReasonFilter,
                 topDomainsByReason = if (clearReason) emptyList() else it.topDomainsByReason,
+                isLoadingTopDomainsByReason = if (clearReason) false else it.isLoadingTopDomainsByReason,
             )
         }
         reloadLogs()
@@ -77,12 +87,14 @@ internal class LogsAnalyticsController(
         host.debouncer.run("logs:search") {
             reloadLogs()
         }
+        if (query.isBlank()) ensureVisibleAnalytics()
     }
 
     fun setLogDeviceFilter(deviceId: String?, deviceLabel: String? = null) {
         val normalizedId = deviceId?.trim()?.takeIf { it.isNotEmpty() }
         val normalizedLabel = deviceLabel?.trim()?.takeIf { it.isNotEmpty() } ?: normalizedId
         if (host.uiStateFlow.value.logDeviceFilterId == normalizedId) return
+        invalidateDeviceAnalytics()
         updateLogQuery {
             it.copy(
                 logDeviceFilterId = normalizedId,
@@ -90,9 +102,7 @@ internal class LogsAnalyticsController(
             )
         }
         reloadLogs()
-        if (host.uiStateFlow.value.isDetailedAnalyticsExpanded) {
-            loadDetailedAnalytics()
-        }
+        ensureVisibleAnalytics()
         host.uiStateFlow.value.logReasonFilter?.let { loadTopDomainsForReason(it) }
     }
 
@@ -120,7 +130,7 @@ internal class LogsAnalyticsController(
         if (reason != null) {
             loadTopDomainsForReason(reason)
         } else {
-            reasonDomainsJob?.cancel()
+            cancelReasonDomains()
         }
     }
 
@@ -129,10 +139,18 @@ internal class LogsAnalyticsController(
     }
 
     fun openLogs(filter: LogStatusFilter, query: String, deviceId: String?, deviceLabel: String?) {
-        reasonDomainsJob?.cancel()
         val normalizedId = deviceId?.trim()?.takeIf(String::isNotEmpty)
         val normalizedLabel = normalizedId?.let { deviceLabel?.trim()?.takeIf(String::isNotEmpty) ?: it }
-        val deviceChanged = host.uiStateFlow.value.logDeviceFilterId != normalizedId
+        val current = host.uiStateFlow.value
+        val deviceChanged = current.logDeviceFilterId != normalizedId
+        if (!deviceChanged && current.logStatusFilter == filter &&
+            current.logSearchQuery == query.trim() && current.logReasonFilter == null
+        ) {
+            ensureLogsLoaded()
+            return
+        }
+        cancelReasonDomains()
+        if (deviceChanged) invalidateDeviceAnalytics()
         updateLogQuery {
             it.copy(
                 logStatusFilter = filter,
@@ -145,8 +163,22 @@ internal class LogsAnalyticsController(
             )
         }
         reloadLogs()
-        if (deviceChanged && host.uiStateFlow.value.isDetailedAnalyticsExpanded) {
-            loadDetailedAnalytics()
+        ensureVisibleAnalytics()
+    }
+
+    private fun invalidateDeviceAnalytics() {
+        cancelDeviceAnalytics()
+        detailedAnalyticsVersion++
+        detailedAnalyticsJob?.cancel()
+        host.uiStateFlow.update {
+            it.copy(
+                deviceAnalytics = null,
+                deviceAnalyticsLoadedAtMillis = null,
+                detailedAnalytics = DetailedAnalytics.EMPTY,
+                hasLoadedDetailedAnalytics = false,
+                isLoadingDetailedAnalytics = false,
+                detailedAnalyticsError = null,
+            )
         }
     }
 
@@ -160,6 +192,7 @@ internal class LogsAnalyticsController(
             transform(state).copy(
                 logs = emptyList(),
                 nextCursor = null,
+                lastLogsLoadedAtMillis = null,
                 logsLoadError = null,
                 isLoadingLogs = hasApiKey && state.activeProfile != null,
                 isLoadingMoreLogs = false,
@@ -177,75 +210,139 @@ internal class LogsAnalyticsController(
             !host.uiStateFlow.value.isLoadingDetailedAnalytics
         ) {
             loadDetailedAnalytics()
+        } else if (!nextExpanded) {
+            ensureVisibleAnalytics()
         }
     }
 
     fun setHomeQueryRange(range: HomeQueryRange) {
         val alreadySelected = host.uiStateFlow.value.homeQueryRange == range
         host.prefsStore.homeQueryRangeId = range.id
-        if (alreadySelected && !host.uiStateFlow.value.isLoadingHomeAnalytics) return
-        host.uiStateFlow.update { it.copy(homeQueryRange = range) }
+        if (!alreadySelected) {
+            cancelHomeAnalytics()
+            cancelDeviceAnalytics()
+            host.uiStateFlow.update {
+                it.copy(
+                    homeQueryRange = range,
+                    analyticsLoadedAtMillis = null,
+                    isLoadingHomeAnalytics = false,
+                    deviceAnalytics = null,
+                    deviceAnalyticsLoadedAtMillis = null,
+                )
+            }
+        }
+        loadHomeAnalytics(force = !alreadySelected, notifyFailure = true)
+    }
 
+    fun loadHomeAnalytics(force: Boolean = false, notifyFailure: Boolean = false) {
+        val state = host.uiStateFlow.value
+        if (homeAnalyticsJob?.isActive == true || (!force && isFresh(state.analyticsLoadedAtMillis))) return
         val apiKey = host.currentApiKey() ?: return
-        val profileId = host.uiStateFlow.value.activeProfile?.id ?: return
+        val profileId = state.activeProfile?.id ?: return
         val sessionId = host.currentProfileSessionId()
-        val locale = host.apiLocale()
-        val device = host.uiStateFlow.value.logDeviceFilterId
+        val range = state.homeQueryRange
         val from = range.resolveApiFrom(Instant.ofEpochMilli(host.clockMillis()))
+        val version = ++homeAnalyticsVersion
 
-        homeAnalyticsJob?.cancel()
+        host.uiStateFlow.update { it.copy(isLoadingHomeAnalytics = true) }
         homeAnalyticsJob = host.scope.launch {
-            host.uiStateFlow.update { it.copy(isLoadingHomeAnalytics = true) }
             try {
-                val summary = host.repository.getAnalyticsSummary(
+                val summary = host.repository.getAnalyticsStatusSummary(
                     apiKey = apiKey,
                     profileId = profileId,
                     from = from,
-                    device = device,
-                    locale = locale,
+                    locale = host.apiLocale(),
                 )
-                if (!host.isCurrentSession(profileId, sessionId) || host.uiStateFlow.value.homeQueryRange != range) {
+                if (!host.isCurrentSession(profileId, sessionId) || homeAnalyticsVersion != version) {
                     return@launch
                 }
                 host.uiStateFlow.update {
                     it.copy(
                         analytics = summary,
                         isLoadingHomeAnalytics = false,
-                        lastLoadedAtMillis = host.clockMillis(),
+                        analyticsLoadedAtMillis = host.clockMillis(),
+                        partialLoadWarning = null,
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: NextDnsException) {
-                if (!host.isCurrentSession(profileId, sessionId)) return@launch
-                host.uiStateFlow.update { it.copy(isLoadingHomeAnalytics = false) }
-                host.eventsFlow.tryEmit(
-                    UiEvent.ShowSnackbar(
-                        if (host.isEn()) {
-                            "Failed to load query stats: ${e.localizedMessage(true)}"
-                        } else {
-                            "Gagal memuat statistik kueri: ${e.userMessage}"
-                        },
-                    ),
-                )
-            } catch (_: Exception) {
-                if (!host.isCurrentSession(profileId, sessionId)) return@launch
-                host.uiStateFlow.update { it.copy(isLoadingHomeAnalytics = false) }
-                host.eventsFlow.tryEmit(
-                    UiEvent.ShowSnackbar(
-                        if (host.isEn()) {
-                            "Failed to load query stats."
-                        } else {
-                            "Gagal memuat statistik kueri."
-                        },
-                    ),
-                )
+            } catch (e: Exception) {
+                if (!host.isCurrentSession(profileId, sessionId) || homeAnalyticsVersion != version) return@launch
+                host.uiStateFlow.update {
+                    it.copy(isLoadingHomeAnalytics = false, partialLoadWarning = host.s().homeAnalyticsLoadWarning)
+                }
+                if (notifyFailure) {
+                    val detail = (e as? NextDnsException)?.localizedMessage(host.isEn())
+                    host.eventsFlow.tryEmit(UiEvent.ShowSnackbar(
+                        if (detail != null) "${host.s().homeAnalyticsLoadWarning} $detail"
+                        else host.s().homeAnalyticsLoadWarning,
+                    ))
+                }
             }
         }
     }
 
+    private fun loadDeviceAnalytics(force: Boolean) {
+        val state = host.uiStateFlow.value
+        val device = state.logDeviceFilterId ?: return
+        if (deviceAnalyticsJob?.isActive == true || (!force && isFresh(state.deviceAnalyticsLoadedAtMillis))) return
+        val apiKey = host.currentApiKey() ?: return
+        val profileId = state.activeProfile?.id ?: return
+        val sessionId = host.currentProfileSessionId()
+        val from = state.homeQueryRange.resolveApiFrom(Instant.ofEpochMilli(host.clockMillis()))
+        val version = ++deviceAnalyticsVersion
+
+        deviceAnalyticsJob = host.scope.launch {
+            try {
+                val summary = host.repository.getAnalyticsStatusSummary(
+                    apiKey, profileId, from = from, device = device, locale = host.apiLocale(),
+                )
+                if (!host.isCurrentSession(profileId, sessionId) || deviceAnalyticsVersion != version) return@launch
+                host.uiStateFlow.update {
+                    it.copy(deviceAnalytics = summary, deviceAnalyticsLoadedAtMillis = host.clockMillis())
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!host.isCurrentSession(profileId, sessionId) || deviceAnalyticsVersion != version) return@launch
+                host.eventsFlow.tryEmit(UiEvent.ShowSnackbar(host.s().homeAnalyticsLoadWarning))
+            }
+        }
+    }
+
+    private fun isFresh(loadedAtMillis: Long?): Boolean =
+        loadedAtMillis != null && host.clockMillis() - loadedAtMillis in 0L until CACHE_FRESHNESS_MILLIS
+
+    private fun ensureVisibleAnalytics(force: Boolean = false) {
+        val state = host.uiStateFlow.value
+        if (state.logSearchQuery.isNotBlank()) return
+        if (state.isDetailedAnalyticsExpanded) {
+            if ((force || !state.hasLoadedDetailedAnalytics) && !state.isLoadingDetailedAnalytics) {
+                loadDetailedAnalytics()
+            }
+        } else if (state.logDeviceFilterId == null) {
+            loadHomeAnalytics(force)
+        } else {
+            loadDeviceAnalytics(force)
+        }
+    }
+
+    fun ensureLogsLoaded() {
+        val state = host.uiStateFlow.value
+        if (!state.isLoadingLogs && !state.isLoadingMoreLogs && logsLoadJob?.isActive != true &&
+            (!isFresh(state.lastLogsLoadedAtMillis) || state.logsLoadError != null)
+        ) {
+            if (state.lastLogsLoadedAtMillis == null && state.logSearchQuery.isBlank()) {
+                state.logReasonFilter?.let { loadTopDomainsForReason(it) }
+            }
+            reloadLogs(silent = state.logs.isNotEmpty() && state.logsLoadError == null)
+        }
+        ensureVisibleAnalytics()
+    }
+
     fun setAnalyticsRange(range: AnalyticsRange) {
-        if (host.uiStateFlow.value.analyticsRange == range && host.uiStateFlow.value.hasLoadedDetailedAnalytics) {
+        val state = host.uiStateFlow.value
+        if (state.analyticsRange == range && (state.hasLoadedDetailedAnalytics || state.isLoadingDetailedAnalytics)) {
             return
         }
         host.uiStateFlow.update { it.copy(analyticsRange = range) }
@@ -259,6 +356,7 @@ internal class LogsAnalyticsController(
         val sessionId = host.currentProfileSessionId()
         val range = host.uiStateFlow.value.analyticsRange
         val device = host.uiStateFlow.value.logDeviceFilterId
+        val version = ++detailedAnalyticsVersion
         detailedAnalyticsJob?.cancel()
         detailedAnalyticsJob = host.scope.launch {
             host.uiStateFlow.update {
@@ -275,7 +373,7 @@ internal class LogsAnalyticsController(
                     device = device,
                     locale = host.apiLocale(),
                 )
-                if (!host.isCurrentSession(profileId, sessionId)) return@launch
+                if (!host.isCurrentSession(profileId, sessionId) || detailedAnalyticsVersion != version) return@launch
                 host.uiStateFlow.update {
                     it.copy(
                         isLoadingDetailedAnalytics = false,
@@ -287,7 +385,7 @@ internal class LogsAnalyticsController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NextDnsException) {
-                if (!host.isCurrentSession(profileId, sessionId)) return@launch
+                if (!host.isCurrentSession(profileId, sessionId) || detailedAnalyticsVersion != version) return@launch
                 host.uiStateFlow.update {
                     it.copy(
                         isLoadingDetailedAnalytics = false,
@@ -295,7 +393,7 @@ internal class LogsAnalyticsController(
                     )
                 }
             } catch (_: Exception) {
-                if (!host.isCurrentSession(profileId, sessionId)) return@launch
+                if (!host.isCurrentSession(profileId, sessionId) || detailedAnalyticsVersion != version) return@launch
                 host.uiStateFlow.update {
                     it.copy(
                         isLoadingDetailedAnalytics = false,
@@ -312,7 +410,8 @@ internal class LogsAnalyticsController(
         val sessionId = host.currentProfileSessionId()
         val from = host.uiStateFlow.value.analyticsRange.apiFrom
         val device = host.uiStateFlow.value.logDeviceFilterId
-        reasonDomainsJob?.cancel()
+        cancelReasonDomains()
+        val version = reasonDomainsVersion
         reasonDomainsJob = host.scope.launch {
             host.uiStateFlow.update { it.copy(isLoadingTopDomainsByReason = true) }
             try {
@@ -325,7 +424,7 @@ internal class LogsAnalyticsController(
                     limit = 10,
                     locale = host.apiLocale(),
                 )
-                if (!host.isCurrentSession(profileId, sessionId)) return@launch
+                if (!host.isCurrentSession(profileId, sessionId) || reasonDomainsVersion != version) return@launch
                 host.uiStateFlow.update {
                     it.copy(
                         isLoadingTopDomainsByReason = false,
@@ -335,7 +434,7 @@ internal class LogsAnalyticsController(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (!host.isCurrentSession(profileId, sessionId)) return@launch
+                if (!host.isCurrentSession(profileId, sessionId) || reasonDomainsVersion != version) return@launch
                 host.uiStateFlow.update {
                     it.copy(
                         isLoadingTopDomainsByReason = false,
@@ -359,34 +458,46 @@ internal class LogsAnalyticsController(
         }
         val profileId = profile.id
         val sessionId = host.currentProfileSessionId()
-        logsQueryVersion++
-        host.debouncer.cancel("logs:search")
-        logsLoadJob?.cancel()
-        loadMoreLogsJob?.cancel()
-        detailedAnalyticsJob?.cancel()
-        reasonDomainsJob?.cancel()
-        host.cancelTroubleshooterJobs()
-        host.uiStateFlow.update { it.copy(isLoadingLogs = false, isLoadingMoreLogs = false) }
+        cancelCachedReads()
+        host.uiStateFlow.update {
+            it.copy(
+                isLoadingLogs = false,
+                isLoadingMoreLogs = false,
+                isLoadingHomeAnalytics = false,
+                isLoadingDetailedAnalytics = false,
+            )
+        }
         host.markSaving()
 
         host.launchProfileMutation {
             try {
                 host.repository.clearLogs(apiKey, profileId)
                 if (!host.isCurrentSession(profileId, sessionId)) return@launchProfileMutation
-                hasLoadedMoreLogs = false
+                cancelCachedReads()
                 host.uiStateFlow.update {
                     it.copy(
                         logs = emptyList(),
                         nextCursor = null,
+                        lastLogsLoadedAtMillis = host.clockMillis(),
+                        isLoadingLogs = false,
+                        isLoadingMoreLogs = false,
                         logsLoadError = null,
                         logsLoadMoreError = null,
                         logsCapReached = false,
                         recentBlockedLogs = emptyList(),
+                        isLoadingRecentBlocked = false,
                         analytics = AnalyticsStatusSummary.EMPTY,
+                        analyticsLoadedAtMillis = host.clockMillis(),
+                        isLoadingHomeAnalytics = false,
+                        deviceAnalytics = if (it.logDeviceFilterId != null) AnalyticsStatusSummary.EMPTY else null,
+                        deviceAnalyticsLoadedAtMillis = if (it.logDeviceFilterId != null) host.clockMillis() else null,
+                        partialLoadWarning = null,
                         detailedAnalytics = DetailedAnalytics.EMPTY,
                         hasLoadedDetailedAnalytics = false,
+                        isLoadingDetailedAnalytics = false,
                         detailedAnalyticsError = null,
                         topDomainsByReason = emptyList(),
+                        isLoadingTopDomainsByReason = false,
                     )
                 }
                 host.markSaved(if (host.isEn()) "Logs cleared" else "Log dihapus")
@@ -413,12 +524,54 @@ internal class LogsAnalyticsController(
         }
     }
 
+    private fun cancelCachedReads() {
+        bumpQueryVersion()
+        host.debouncer.cancel("logs:search")
+        cancelJobs()
+        host.cancelTroubleshooterJobs()
+    }
+
+    fun invalidateLogData() {
+        cancelCachedReads()
+        host.uiStateFlow.update {
+            it.copy(
+                logDataRevision = it.logDataRevision + 1,
+                logs = emptyList(),
+                nextCursor = null,
+                lastLogsLoadedAtMillis = null,
+                isLoadingLogs = false,
+                isLoadingMoreLogs = false,
+                logsLoadError = null,
+                logsLoadMoreError = null,
+                logsCapReached = false,
+                analytics = AnalyticsStatusSummary.EMPTY,
+                analyticsLoadedAtMillis = null,
+                isLoadingHomeAnalytics = false,
+                deviceAnalytics = null,
+                deviceAnalyticsLoadedAtMillis = null,
+                detailedAnalytics = DetailedAnalytics.EMPTY,
+                hasLoadedDetailedAnalytics = false,
+                isLoadingDetailedAnalytics = false,
+                detailedAnalyticsError = null,
+                topDomainsByReason = emptyList(),
+                isLoadingTopDomainsByReason = false,
+                recentBlockedLogs = emptyList(),
+                isLoadingRecentBlocked = false,
+                partialLoadWarning = null,
+            )
+        }
+    }
+
     fun reloadLogs(
         refreshDetailedAnalytics: Boolean = false,
         silent: Boolean = false,
     ) {
         val query = host.uiStateFlow.value
         if (silent && (query.isLoadingLogs || logsLoadJob?.isActive == true || loadMoreLogsJob?.isActive == true)) {
+            return
+        }
+        if (!silent && query.isLoadingLogs && logsLoadJob?.isActive == true) {
+            if (refreshDetailedAnalytics) ensureVisibleAnalytics(force = true)
             return
         }
         val apiKey = host.currentApiKey() ?: return
@@ -440,8 +593,6 @@ internal class LogsAnalyticsController(
         }
         logsLoadJob = host.scope.launch {
             try {
-                val homeRange = query.homeQueryRange
-                val homeAnalyticsFrom = homeRange.resolveApiFrom(Instant.ofEpochMilli(host.clockMillis()))
                 val page = host.repository.getLogs(
                     apiKey = apiKey,
                     profileId = profileId,
@@ -450,16 +601,6 @@ internal class LogsAnalyticsController(
                     device = query.logDeviceFilterId,
                     locale = locale,
                 )
-                val analytics = runCatchingCancellable {
-                    host.repository.getAnalyticsSummary(
-                        apiKey = apiKey,
-                        profileId = profileId,
-                        from = homeAnalyticsFrom,
-                        device = query.logDeviceFilterId,
-                        locale = locale,
-                    )
-                }.getOrDefault(host.uiStateFlow.value.analytics)
-
                 if (!host.isCurrentSession(profileId, sessionId) || logsQueryVersion != queryVersion) {
                     return@launch
                 }
@@ -488,13 +629,10 @@ internal class LogsAnalyticsController(
                         logsLoadError = null,
                         logs = deduped.take(MainViewModel.MAX_LOADED_LOGS),
                         nextCursor = if (capped) null else nextCursor,
+                        lastLogsLoadedAtMillis = host.clockMillis(),
                         logsCapReached = capped,
                         logsLoadMoreError = if (keepHistory && !capped) it.logsLoadMoreError else null,
-                        analytics = if (it.homeQueryRange == homeRange) analytics else it.analytics,
                     )
-                }
-                if (refreshDetailedAnalytics && host.uiStateFlow.value.isDetailedAnalyticsExpanded) {
-                    loadDetailedAnalytics()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -508,6 +646,7 @@ internal class LogsAnalyticsController(
                 }
             }
         }
+        if (refreshDetailedAnalytics) ensureVisibleAnalytics(force = true)
     }
 
     fun loadMoreLogs() {
@@ -577,4 +716,8 @@ internal class LogsAnalyticsController(
 
     fun logEntryDedupeKey(entry: DnsLogEntry): String =
         "${entry.timestamp}|${entry.domain}|${entry.status}|${entry.deviceId.orEmpty()}|${entry.protocol.orEmpty()}"
+
+    companion object {
+        private const val CACHE_FRESHNESS_MILLIS = 60_000L
+    }
 }

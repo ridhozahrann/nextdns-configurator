@@ -133,6 +133,7 @@ class ProfileJourneyTest {
             composeRule.onNodeWithText(strings.deviceStatusVerified).assertIsDisplayed()
             homeList.performScrollToNode(hasText(strings.profileHealthNoCriticalIssues))
             composeRule.onNodeWithText(strings.profileHealthNoCriticalIssues).assertIsDisplayed()
+            composeRule.runOnIdle { check(repository.logsRequests == 0) }
 
             homeList.performScrollToNode(hasText(strings.customProtectionTitle))
             composeRule.onNodeWithText(strings.customProtectionTitle).performClick()
@@ -225,6 +226,8 @@ class ProfileJourneyTest {
     ) {
         val blockedDomain = "media.example.com"
         val deviceId = "pixel-fixture"
+        var logsRequests = 0
+            private set
         private val profile = NextDnsProfile(id = "abc123", name = "Emulator profile")
         private var config = ProfileFullConfig(
             security = SecurityConfig(boolToggles = mapOf("threatIntelligenceFeeds" to true, "dnsRebinding" to true)),
@@ -251,6 +254,7 @@ class ProfileJourneyTest {
             limit: Int,
             locale: String?,
         ): LogsPage {
+            logsRequests++
             val blocked = DnsLogEntry(
                 timestamp = null,
                 domain = blockedDomain,
@@ -267,6 +271,10 @@ class ProfileJourneyTest {
         override suspend fun getAnalyticsSummary(
             apiKey: String, profileId: String, from: String?, device: String?, locale: String?,
         ) = AnalyticsStatusSummary(totalQueries = 1, blockedQueries = 1)
+
+        override suspend fun getAnalyticsStatusSummary(
+            apiKey: String, profileId: String, from: String?, device: String?, locale: String?,
+        ) = getAnalyticsSummary(apiKey, profileId, from, device, locale)
 
         override suspend fun getDomainList(apiKey: String, profileId: String, type: DomainListType) = rules(type)
 
