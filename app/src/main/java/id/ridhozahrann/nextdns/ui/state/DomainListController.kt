@@ -464,7 +464,7 @@ internal class DomainListController(
                             "Rewrite ${rewrite.name} dihapus"
                         },
                         actionLabel = host.s().undo,
-                        onAction = {
+                        onAction = host.profileAction(profileId, sessionId) {
                             addRewrite(rewrite.name, rewrite.content)
                         },
                     ),
@@ -552,7 +552,7 @@ internal class DomainListController(
                     UiEvent.ShowSnackbar(
                         message = if (host.isEn()) "Added $domain to $label" else "$domain ditambahkan ke $label",
                         actionLabel = if (showUndo) (if (host.isEn()) "Undo" else "Urungkan") else null,
-                        onAction = if (showUndo) ({ deleteDomain(type, domain) }) else null,
+                        onAction = if (showUndo) host.profileAction(profileId, sessionId) { deleteDomain(type, domain) } else null,
                     ),
                 )
             } catch (e: CancellationException) {
@@ -641,7 +641,7 @@ internal class DomainListController(
                             "$domain dihapus dari $label"
                         },
                         actionLabel = host.s().undo,
-                        onAction = {
+                        onAction = host.profileAction(profileId, sessionId) {
                             addDomainInternal(
                                 type = type,
                                 domain = removedRule.id,

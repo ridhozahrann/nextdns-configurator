@@ -781,6 +781,35 @@ class CriticalFlowsComposeTest {
     }
 
     @Test
+    fun listsScreen_failedInitialLoadShowsRetryInsteadOfEmptyList() {
+        var retries = 0
+        val error = "List unavailable"
+        composeRule.setContent {
+            TestScreenHost {
+                ListsScreen(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile(id = "abc123", name = "Personal"),
+                        configError = error,
+                    ),
+                    onSelectListType = {},
+                    onSearchChange = {},
+                    onRefresh = { retries++ },
+                    onAddDomain = { _, _, _, _ -> },
+                    onToggleDomain = { _, _, _ -> },
+                    onDeleteDomain = { _, _ -> },
+                    onApplyDomainPack = { _, _ -> },
+                )
+            }
+        }
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(error))
+        composeRule.onNodeWithText(error).assertIsDisplayed()
+        composeRule.onNodeWithText("${AppStrings.En.emptyListTitlePrefix} Denylist").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("${AppStrings.En.addToTitlePrefix} Denylist").assertDoesNotExist()
+        composeRule.onNodeWithText(AppStrings.En.retryAction).performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test
     fun listsScreen_addDomainExplainsTheDestinationAndUsesTheSelectedList() {
         val type = mutableStateOf(DomainListType.DENYLIST)
         var added: Pair<DomainListType, String>? = null
