@@ -57,6 +57,7 @@ internal interface MainViewModelHost {
     fun markError()
 
     fun loadAllForActiveProfile()
+    fun invalidateLogData()
     fun cancelTroubleshooterJobs()
     fun recordPreApplySnapshot(
         profileId: String,

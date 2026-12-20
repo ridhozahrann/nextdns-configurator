@@ -148,6 +148,7 @@ data class AppUiState(
     val logs: List<DnsLogEntry> = emptyList(),
     val nextCursor: String? = null,
     val lastLogsLoadedAtMillis: Long? = null,
+    val logDataRevision: Long = 0,
     val isLoadingLogs: Boolean = false,
     val isLoadingMoreLogs: Boolean = false,
     val logsLoadError: String? = null,
@@ -1497,6 +1498,8 @@ class MainViewModel(
 
     fun ensureLogsLoaded() = logsController.ensureLogsLoaded()
 
+    override fun invalidateLogData() = logsController.invalidateLogData()
+
     private fun isCurrentProfile(profileId: String): Boolean =
         _uiState.value.activeProfile?.id == profileId
 
@@ -1572,6 +1575,13 @@ class MainViewModel(
                     if (!isCurrentSession(profileId, sessionId)) return@coroutineScope
 
                     val loadedAt = clockMillis()
+                    val previous = _uiState.value
+                    val logSettingsChanged = previous.hasLoadedProfileData && (
+                        previous.settings.logLocation != set.logLocation ||
+                            previous.settings.logRetention != set.logRetention ||
+                            previous.settings.boolToggles.filterKeys { it.startsWith("logs.") } !=
+                            set.boolToggles.filterKeys { it.startsWith("logs.") }
+                    )
 
                     _uiState.update {
                         it.copy(
@@ -1588,6 +1598,7 @@ class MainViewModel(
                             rewrites = rewriteRules ?: it.rewrites,
                         )
                     }
+                    if (logSettingsChanged) invalidateLogData()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1651,6 +1662,7 @@ class MainViewModel(
                     "settings" -> repository.patchSettingsKey(apiKey, profileId, key, newValue)
                 }
                 if (!isCurrentSession(profileId, sessionId)) return@run
+                if (section == "settings" && key.startsWith("logs.")) invalidateLogData()
                 markSaved()
                 if (!fromUndo) {
                     recordLastChange("section", "$section:$key", newValue, displayTitle ?: key)
@@ -2047,6 +2059,7 @@ class MainViewModel(
         val profileId = requireEditableProfile()?.id ?: return
         val sessionId = profileSessionId
         val prev = _uiState.value.settings.logRetention
+        if (prev == retentionSeconds) return
         _uiState.update { it.copy(settings = it.settings.copy(logRetention = retentionSeconds)) }
         markSaving()
 
@@ -2054,6 +2067,7 @@ class MainViewModel(
             try {
                 repository.patchLogMetadata(apiKey, profileId, retention = retentionSeconds)
                 if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                invalidateLogData()
                 markSaved()
             } catch (e: CancellationException) {
                 throw e
@@ -2085,6 +2099,7 @@ class MainViewModel(
             try {
                 repository.patchLogMetadata(apiKey, profileId, location = normalized)
                 if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                invalidateLogData()
                 markSaved()
             } catch (e: CancellationException) {
                 throw e

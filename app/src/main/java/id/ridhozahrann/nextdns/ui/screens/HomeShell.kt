@@ -145,7 +145,8 @@ fun HomeShell(
         viewModel.checkDnsConnectionIfStale()
     }
 
-    LaunchedEffect(selectedTab, state.activeAccountId, state.activeProfile?.id) {
+    LaunchedEffect(selectedTab, state.activeAccountId, state.activeProfile?.id, state.logDataRevision, state.isApplyingGuidePreset) {
+        if (state.isApplyingGuidePreset) return@LaunchedEffect
         when (selectedTab) {
             HomeTab.HOME -> viewModel.ensureHomeAnalyticsLoaded()
             HomeTab.LOGS -> viewModel.ensureLogsLoaded()
