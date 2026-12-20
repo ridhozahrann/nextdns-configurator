@@ -589,7 +589,7 @@ fun LogsScreen(
                             LogEntryRow(
                                 entry = entry,
                                 strings = strings,
-                                isAlreadyAllowed = entry.domain.lowercase(Locale.ROOT) in activeAllowDomains,
+                                isAlreadyAllowed = entry.domain.trim().trimEnd('.').lowercase(Locale.ROOT) in activeAllowDomains,
                                 canEdit = canEdit,
                                 onInspectEntry = {
                                     focusManager.clearFocus()
@@ -598,7 +598,10 @@ fun LogsScreen(
                                 onQuickAllow = { onQuickAddDomain(DomainListType.ALLOWLIST, entry.domain) },
                                 onQuickBlock = { onQuickAddDomain(DomainListType.DENYLIST, entry.domain) },
                                 onViewAllowlistRule = findRelatedAllowlistRule(entry, allowlistByDomain)?.let { rule ->
-                                    { onViewAllowlistRule(rule.id) }
+                                    {
+                                        focusManager.clearFocus()
+                                        onViewAllowlistRule(rule.id)
+                                    }
                                 },
                                 onCopyDomain = { onCopyDomain(entry.domain) },
                                 onSelectDevice = { devId, devName ->
@@ -820,16 +823,18 @@ private fun LogEntryRow(
                         onInspectEntry()
                     },
                 )
-                DropdownMenuItem(
-                    text = { Text(strings.allowInAllowlist) },
-                    leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
-                    enabled = canEdit && !isAlreadyAllowed,
-                    onClick = {
-                        menuExpanded = false
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onQuickAllow()
-                    },
-                )
+                if (!isAlreadyAllowed || onViewAllowlistRule == null) {
+                    DropdownMenuItem(
+                        text = { Text(strings.allowInAllowlist) },
+                        leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
+                        enabled = canEdit && !isAlreadyAllowed,
+                        onClick = {
+                            menuExpanded = false
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onQuickAllow()
+                        },
+                    )
+                }
                 if (onViewAllowlistRule != null) {
                     DropdownMenuItem(
                         text = { Text(strings.viewInAllowlistAction) },

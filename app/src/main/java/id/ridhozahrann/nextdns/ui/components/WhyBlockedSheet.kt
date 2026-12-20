@@ -110,9 +110,11 @@ internal fun findRelatedAllowlistRule(
     entry: DnsLogEntry,
     rulesByDomain: Map<String, DomainRule>,
 ): DomainRule? {
+    if (rulesByDomain.isEmpty()) return null
     val exact = entry.domain.trim().trimEnd('.').lowercase(Locale.ROOT)
+    rulesByDomain[exact]?.let { return it }
     val root = extractRootDomain(exact, entry.root)?.takeIf { exact.endsWith(".$it") }
-    return rulesByDomain[exact] ?: root?.let(rulesByDomain::get)
+    return root?.let(rulesByDomain::get)
 }
 
 fun buildDomainBlockExplanation(
