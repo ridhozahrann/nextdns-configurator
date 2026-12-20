@@ -13,6 +13,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -21,6 +22,34 @@ class NextDnsApiClientTest {
 
     private lateinit var server: MockWebServer
     private lateinit var client: NextDnsApiClient
+
+    @Test
+    fun `missing data arrays are failures while empty arrays are valid`() = runTest {
+        val calls: List<suspend () -> Boolean> = listOf(
+            { client.getProfiles("key").isEmpty() },
+            { client.getDomainList("key", "abc123", DomainListType.ALLOWLIST).isEmpty() },
+            { client.getRewrites("key", "abc123").isEmpty() },
+            { client.getLogs("key", "abc123").entries.isEmpty() },
+            { client.getAnalyticsStatusSummary("key", "abc123").totalQueries == 0L },
+        )
+        for (call in calls) {
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"data":null}"""))
+            assertTrue(runCatching { call() }.exceptionOrNull() is NextDnsException)
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"data":[]}"""))
+            assertTrue(call())
+        }
+        assertEquals(10, server.requestCount)
+    }
+
+    @Test
+    fun `incomplete aggregate profile response triggers fallback`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setBody("""{"data":{"security":{},"privacy":{},"parentalControl":{},"settings":{},"denylist":[]}}"""),
+        )
+        assertNull(client.getProfileFull("key", "abc123"))
+        assertEquals(1, server.requestCount)
+    }
 
     @Before
     fun setUp() {

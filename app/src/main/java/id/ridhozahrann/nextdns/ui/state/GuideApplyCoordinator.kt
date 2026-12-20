@@ -181,7 +181,7 @@ internal class GuideApplyCoordinator(
                                 "TLD .$normalized ${if (blocked) "diblokir" else "dibuka"}"
                             },
                             actionLabel = host.s().undo,
-                            onAction = { toggleTld(normalized, baseline, fromUndo = true) },
+                            onAction = host.profileAction(profileId, sessionId) { toggleTld(normalized, baseline, fromUndo = true) },
                         ),
                     )
                 }
@@ -277,7 +277,7 @@ internal class GuideApplyCoordinator(
                                 }
                             },
                             actionLabel = host.s().undo,
-                            onAction = { applyTldPack(toChange, !blockAll, fromUndo = true) },
+                            onAction = host.profileAction(profileId, sessionId) { applyTldPack(toChange, !blockAll, fromUndo = true) },
                         ),
                     )
                 }
@@ -358,7 +358,7 @@ internal class GuideApplyCoordinator(
                                 "Paket $packTitle ${if (enable) "diaktifkan" else "dinonaktifkan"} di $listLabel"
                             },
                             actionLabel = host.s().undo,
-                            onAction = {
+                            onAction = host.profileAction(profileId, sessionId) {
                                 undoDomainPackChanges(
                                     listType = pack.listType,
                                     addedDomains = toAdd,
@@ -502,7 +502,7 @@ internal class GuideApplyCoordinator(
                             "Blocklist disesuaikan ke tier $tierLabel"
                         },
                         actionLabel = host.s().undo,
-                        onAction = { restoreBlocklists(prevPriv.activeBlocklistIds) },
+                        onAction = host.profileAction(profileId, sessionId) { restoreBlocklists(prevPriv.activeBlocklistIds) },
                     ),
                 )
             } catch (e: CancellationException) {
@@ -906,7 +906,7 @@ internal class GuideApplyCoordinator(
                         UiEvent.ShowSnackbar(
                             message = "$repoName ($tierLabel): $sectionParts",
                             actionLabel = host.s().undo,
-                            onAction = {
+                            onAction = host.profileAction(profileId, sessionId) {
                                 restoreYokoffingSnapshot(
                                     prevSec = prevSec,
                                     prevPriv = prevPriv,
@@ -965,7 +965,7 @@ internal class GuideApplyCoordinator(
                         UiEvent.ShowSnackbar(
                             message = summaryMsg,
                             actionLabel = host.s().retryAction,
-                            onAction = {
+                            onAction = host.profileAction(profileId, sessionId) {
                                 applyFullYokoffingGuide(
                                     tier = tier,
                                     includeTlds = includeTlds,

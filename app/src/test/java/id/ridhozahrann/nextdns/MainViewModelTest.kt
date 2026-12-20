@@ -55,6 +55,7 @@ import id.ridhozahrann.nextdns.ui.state.UiEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -64,6 +65,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,10 +100,159 @@ class MainViewModelTest {
             title = "Block CSAM | pipe & amp",
         )
         assertEquals(record, decodeLastChange(encodeLastChange(record)))
+        val scoped = record.copy(accountId = "account1", profileId = "prof1")
+        assertEquals(scoped, decodeLastChange(encodeLastChange(scoped)))
         assertNull(decodeLastChange(null))
         assertNull(decodeLastChange(""))
         assertNull(decodeLastChange("not-a-record"))
         assertNull(decodeLastChange("section|security:csam|maybe|123|Title"))
+    }
+
+    @Test
+    fun `undo actions and persisted last change belong to their original profile`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(NextDnsProfile("prof1", "Home"), NextDnsProfile("prof2", "Work"))
+        }
+        val prefs = InMemoryPreferencesStore()
+        val keyStore = InMemoryApiKeyStore("valid-key")
+        val vm = MainViewModel(repo, keyStore, prefs, FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        val events = mutableListOf<UiEvent.ShowSnackbar>()
+        val collectJob = launch {
+            vm.events.collect { if (it is UiEvent.ShowSnackbar) events.add(it) }
+        }
+        advanceUntilIdle()
+        vm.toggleSectionBoolean("security", "threatIntelligenceFeeds", false, "Threat feeds")
+        advanceUntilIdle()
+        assertEquals("Threat feeds", vm.uiState.value.lastChangeTitle)
+        val oldUndo = checkNotNull(events.last { it.onAction != null }.onAction)
+        assertEquals(1, repo.securityPatches.size)
+
+        vm.selectProfile(repo.profiles[1])
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.lastChangeTitle)
+        oldUndo()
+        vm.undoLastChange()
+        advanceUntilIdle()
+        assertEquals(1, repo.securityPatches.size)
+        assertFalse(vm.uiState.value.security.valueFor("threatIntelligenceFeeds"))
+
+        vm.selectProfile(repo.profiles[0])
+        advanceUntilIdle()
+        assertEquals("Threat feeds", vm.uiState.value.lastChangeTitle)
+        collectJob.cancel()
+        vm.dispose()
+
+        val restored = MainViewModel(repo, keyStore, prefs, FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        assertEquals("Threat feeds", restored.uiState.value.lastChangeTitle)
+        restored.dispose()
+    }
+
+    @Test
+    fun `switching profiles releases canceled DNS check and permits a new check`() = runTest {
+        val repo = object : FakeRepository() {
+            override suspend fun testDnsConnection(): DnsConnectionTestResult {
+                dnsConnectionTestCalls++
+                if (dnsConnectionTestCalls == 1) delay(5000)
+                return DnsConnectionTestResult(status = "ok", profileId = "prof2")
+            }
+        }.apply {
+            profiles = listOf(NextDnsProfile("prof1", "Home"), NextDnsProfile("prof2", "Work"))
+        }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), InMemoryPreferencesStore(),
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        vm.checkDnsConnectionIfStale()
+        runCurrent()
+        assertTrue(vm.uiState.value.isTestingDnsConnection)
+
+        vm.selectProfile(repo.profiles[1])
+        runCurrent()
+        assertFalse(vm.uiState.value.isTestingDnsConnection)
+        vm.checkDnsConnectionIfStale()
+        advanceUntilIdle()
+        assertEquals(2, repo.dnsConnectionTestCalls)
+        assertEquals("prof2", vm.uiState.value.dnsConnectionTest?.profileId)
+        assertFalse(vm.uiState.value.isTestingDnsConnection)
+        vm.dispose()
+    }
+
+    @Test
+    fun `failed list load preserves the last complete configuration and recovers on retry`() = runTest {
+        var failAllowlist = true
+        val repo = object : FakeRepository() {
+            override suspend fun getDomainList(apiKey: String, profileId: String, type: DomainListType): List<DomainRule> {
+                if (failAllowlist && type == DomainListType.ALLOWLIST) {
+                    throw NextDnsException(statusCode = 503, userMessage = "List unavailable")
+                }
+                return super.getDomainList(apiKey, profileId, type)
+            }
+        }.apply {
+            initialDenylist = listOf(DomainRule("ads.example", active = true))
+            initialAllowlist = listOf(DomainRule("media.example", active = true))
+        }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), InMemoryPreferencesStore(),
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.hasLoadedProfileData)
+        assertFalse(vm.uiState.value.isLoadingLists)
+        assertTrue(!vm.uiState.value.configError.isNullOrBlank())
+        assertNull(vm.exportActiveProfileBackupJson())
+
+        failAllowlist = false
+        vm.refreshProfileConfig()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasLoadedProfileData)
+        assertNull(vm.uiState.value.configError)
+        assertEquals(repo.initialAllowlist, vm.uiState.value.allowlist)
+        val previous = vm.uiState.value
+
+        failAllowlist = true
+        repo.initialDenylist = emptyList()
+        vm.refreshProfileConfig()
+        advanceUntilIdle()
+        assertEquals(previous.denylist, vm.uiState.value.denylist)
+        assertEquals(previous.allowlist, vm.uiState.value.allowlist)
+        assertEquals(previous.lastLoadedAtMillis, vm.uiState.value.lastLoadedAtMillis)
+        assertTrue(!vm.uiState.value.configError.isNullOrBlank())
+
+        failAllowlist = false
+        vm.refreshProfileConfig()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.denylist.isEmpty())
+        assertNull(vm.uiState.value.configError)
+        vm.dispose()
+    }
+
+    @Test
+    fun `a delayed create profile from another account cannot replace the active account`() = runTest {
+        val createResult = CompletableDeferred<NextDnsProfile>()
+        val repo = object : FakeRepository() {
+            override suspend fun createProfile(apiKey: String, name: String): NextDnsProfile =
+                withContext(NonCancellable) { createResult.await() }
+        }.apply {
+            profilesByApiKey = mapOf(
+                "first-account-key" to listOf(NextDnsProfile("first", "First")),
+                "second-account-key" to listOf(NextDnsProfile("second", "Second")),
+            )
+        }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("first-account-key"), InMemoryPreferencesStore(),
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        vm.createProfile("Delayed profile")
+        runCurrent()
+        assertTrue(vm.uiState.value.isMutatingProfile)
+
+        vm.addAccount("Second account", "second-account-key")
+        advanceUntilIdle()
+        assertEquals("second", vm.uiState.value.activeProfile?.id)
+        assertFalse(vm.uiState.value.isMutatingProfile)
+
+        createResult.complete(NextDnsProfile("late", "Delayed profile"))
+        advanceUntilIdle()
+        assertEquals("second", vm.uiState.value.activeProfile?.id)
+        assertEquals(listOf("second"), vm.uiState.value.profiles.map { it.id })
+        vm.dispose()
     }
 
     @Test

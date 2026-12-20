@@ -164,7 +164,8 @@ fun ListsScreen(
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
-    val canEdit = state.activeProfile?.canEditSettings != false
+    val hasInitialLoadProblem = !state.hasLoadedProfileData && (state.isLoadingConfig || state.configError != null)
+    val canEdit = state.activeProfile?.canEditSettings != false && !hasInitialLoadProblem
 
     val activeType = state.activeListType
     val activeListLabel = activeType.shortLabel(isEnglish)
@@ -489,6 +490,20 @@ fun ListsScreen(
                 when {
                     state.isLoadingLists && allRules.isEmpty() -> {
                         item(key = "lists_skeleton") { SkeletonList(count = 4) }
+                    }
+
+                    !state.hasLoadedProfileData && state.configError != null -> {
+                        item(key = "lists_load_error") {
+                            TonalGroup {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(state.configError, style = MaterialTheme.typography.bodyMedium)
+                                    FilledTonalButton(onClick = onRefresh) { Text(strings.retryAction) }
+                                }
+                            }
+                        }
                     }
 
                     filteredRules.isEmpty() -> {
