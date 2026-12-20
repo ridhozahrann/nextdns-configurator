@@ -2273,6 +2273,7 @@ class MainViewModel(
     }
 
     private fun setProtectionCustom(custom: Boolean) {
+        if (_uiState.value.isCustomProtection == custom) return
         prefsStore.isCustomProtection = custom
         _uiState.update { it.copy(isCustomProtection = custom) }
     }

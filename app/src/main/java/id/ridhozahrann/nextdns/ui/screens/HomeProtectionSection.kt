@@ -170,6 +170,12 @@ internal fun ProtectionLevelSection(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                TextButton(
+                    onClick = { showGuidePickerSheet = true },
+                    enabled = !state.isApplyingGuidePreset,
+                ) {
+                    Text("${strings.guideReferenceLabel} · ${selectedRepo.displayName}")
+                }
 
                 Column(
                     modifier = Modifier.selectableGroup(),
@@ -247,12 +253,6 @@ internal fun ProtectionLevelSection(
                     if (showAdvancedOptions) {
                         val summary = remember(state.yokoffingGuide, previewTier, isEnglish) {
                             state.yokoffingGuide.presetSummaryFor(previewTier, isEnglish)
-                        }
-                        TextButton(
-                            onClick = { showGuidePickerSheet = true },
-                            enabled = !state.isApplyingGuidePreset,
-                        ) {
-                            Text("${strings.guideReferenceLabel} · ${selectedRepo.displayName}")
                         }
                         Text(
                             text = listOf(summary.techHighlights, summary.roleSummary)

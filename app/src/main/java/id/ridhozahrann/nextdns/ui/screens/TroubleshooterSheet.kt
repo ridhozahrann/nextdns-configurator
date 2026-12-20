@@ -451,7 +451,7 @@ internal fun TroubleshooterSheet(
                 }
             }
 
-            item {
+            if (!state.isCustomProtection) item {
                 TonalGroup {
                     Row(
                         modifier = Modifier
