@@ -3,6 +3,7 @@ package id.ridhozahrann.nextdns.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -13,6 +14,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 
 @Immutable
@@ -23,6 +27,7 @@ data class NextDnsSemanticColors(
     val warning: Color,
     val onWarning: Color,
     val warningContainer: Color,
+    val onWarningContainer: Color,
 )
 
 private val LightSemanticColors = NextDnsSemanticColors(
@@ -32,6 +37,7 @@ private val LightSemanticColors = NextDnsSemanticColors(
     warning = Color(0xFFB84A00),
     onWarning = Color(0xFFFFFFFF),
     warningContainer = Color(0xFFFFE4CE),
+    onWarningContainer = Color(0xFF542100),
 )
 
 private val DarkSemanticColors = NextDnsSemanticColors(
@@ -41,14 +47,26 @@ private val DarkSemanticColors = NextDnsSemanticColors(
     warning = Color(0xFFFFB74D),
     onWarning = Color(0xFF472100),
     warningContainer = Color(0xFF5D2D00),
+    onWarningContainer = Color(0xFFFFE4CE),
 )
 
 val LocalSemanticColors = staticCompositionLocalOf { LightSemanticColors }
 
 object NextDnsThemeTokens {
+    val screenHorizontal = 16.dp
+    val screenVertical = 12.dp
+    val sectionGap = 16.dp
+
     val semantic: NextDnsSemanticColors
         @Composable get() = LocalSemanticColors.current
 }
+
+private val DefaultTypography = Typography()
+private val AppTypography = DefaultTypography.copy(
+    titleMedium = DefaultTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    titleSmall = DefaultTypography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+    bodySmall = DefaultTypography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
+)
 
 private val FallbackLightColorScheme = lightColorScheme(
     primary = Color(0xFF0061A4),
@@ -134,6 +152,7 @@ fun NextDnsTheme(
     CompositionLocalProvider(LocalSemanticColors provides semanticColors) {
         MaterialTheme(
             colorScheme = colorScheme,
+            typography = AppTypography,
             content = content,
         )
     }

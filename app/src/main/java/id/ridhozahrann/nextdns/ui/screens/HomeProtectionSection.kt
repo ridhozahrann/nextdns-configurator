@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -267,6 +268,7 @@ internal fun ProtectionLevelSection(
                 if (!syncWarning.isNullOrBlank()) {
                     Surface(
                         color = semantic.warningContainer,
+                        contentColor = semantic.onWarningContainer,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -280,18 +282,18 @@ internal fun ProtectionLevelSection(
                             Icon(
                                 imageVector = Icons.Rounded.WarningAmber,
                                 contentDescription = null,
-                                tint = semantic.warning,
+                                tint = semantic.onWarningContainer,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = "${strings.guideFallbackNoticePrefix} $syncWarning",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(
                                 onClick = onSyncGuide,
                                 enabled = !state.isSyncingGuide,
+                                colors = ButtonDefaults.textButtonColors(contentColor = semantic.onWarningContainer),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 Text(

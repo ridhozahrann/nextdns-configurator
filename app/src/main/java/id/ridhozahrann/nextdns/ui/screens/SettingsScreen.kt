@@ -453,8 +453,8 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalLazyScrollbar(listState, draggable = true),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        contentPadding = PaddingValues(horizontal = NextDnsThemeTokens.screenHorizontal, vertical = NextDnsThemeTokens.screenVertical),
+        verticalArrangement = Arrangement.spacedBy(NextDnsThemeTokens.sectionGap),
     ) {
         item(key = "settings_search") {
             OutlinedTextField(
@@ -661,7 +661,7 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 if (!dnsStatusSummary.isNullOrBlank()) {
@@ -1000,7 +1000,7 @@ fun SettingsScreen(
                                         text = label,
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false),
                                     )

@@ -1,7 +1,10 @@
 package id.ridhozahrann.nextdns.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -161,7 +165,7 @@ internal fun compareCustomProtection(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun CustomProtectionSheet(
     state: AppUiState,
@@ -238,7 +242,7 @@ internal fun CustomProtectionSheet(
                                 ?: strings.customCompareUnavailable
                             Text("${repo.displayName} · $tier · $source", style = MaterialTheme.typography.labelMedium)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(differencesOnly, { differencesOnly = true }, { Text(strings.customCompareDifferences) })
                             FilterChip(!differencesOnly, { differencesOnly = false }, { Text(strings.customCompareAll) })
                         }
@@ -252,14 +256,22 @@ internal fun CustomProtectionSheet(
                         TonalGroup {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(row.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf(strings.customProtectionTitle, GuideReferenceRepo.YOKOFFING.displayName, GuideReferenceRepo.KHANH.displayName)
-                                        .zip(row.values).forEach { (label, value) ->
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                Text(value, style = MaterialTheme.typography.bodySmall)
+                                BoxWithConstraints {
+                                    val compact = maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.3f
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        maxItemsInEachRow = if (compact) 1 else 3,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        listOf(strings.customProtectionTitle, GuideReferenceRepo.YOKOFFING.displayName, GuideReferenceRepo.KHANH.displayName)
+                                            .zip(row.values).forEach { (label, value) ->
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(value, style = MaterialTheme.typography.bodyMedium)
+                                                }
                                             }
-                                        }
+                                    }
                                 }
                                 row.impact?.let {
                                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
