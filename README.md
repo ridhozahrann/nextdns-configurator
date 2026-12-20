@@ -86,7 +86,7 @@ Managing NextDNS on mobile often means juggling dense web dashboards, wondering 
 ### 1. Home: Calm Protection & Instant Health Check
 - **Live DNS Connection Check (`test.nextdns.io`):** Verifies profile fingerprint matching via `test.nextdns.io`, distinguishes 3 Android Private DNS modes (including reversed DoT hostnames), and provides one-tap **Copy Private DNS Hostname** and **Open Android Network Settings**.
 - **Profile Health Audit (`0–100`):** Audits core security, daily-app safety (WhatsApp, push notifications, banking), blocklist overlap, performance/quota efficiency, and Denylist/Allowlist conflicts, complete with **1-tap Fix** buttons.
-- **Selectable Community Presets:** Switch between curated GitHub guides with a compact preset switcher and expandable guide notes, apply resiliently per step with partial-failure retry and optional Allowlist/Denylist cleanup, or revert anytime via **Undo** or **Reset to Set & Forget**.
+- **Selectable Protection Modes:** Choose Yokoffing, khanh0209q, or Custom at setup. Review community presets before applying them, or compare your own settings with both everyday presets using cached or bundled guides. Community presets support partial-failure retry, optional list cleanup, and Undo.
 - **Privacy-First Regional Ad Filters (20 Regions):** Suggests optional regional blocklists using local device locale/timezone or manual selection, with zero GPS or IP tracking.
 - **Instant Troubleshooter:** When an app or link fails to load, inspect recently blocked domains and allow them in one tap, or apply curated app troubleshooting packs.
 
@@ -105,7 +105,7 @@ Managing NextDNS on mobile often means juggling dense web dashboards, wondering 
 - **Multi-Account Switcher & Shared Roles:** Save, label, rename, switch, or remove multiple NextDNS API-key accounts in encrypted storage, and create, rename, delete, or leave shared profiles with automatic **Owner / Editor / Viewer (read-only)** role enforcement.
 - **Biometric App Lock & Recents Privacy:** Lock profiles and saved API keys behind Android's system fingerprint/screen-lock with configurable auto-lock delay (`Immediately`, `1m`, `5m`, `15m`) plus `FLAG_SECURE` Recents preview protection.
 - **Private DNS Device Naming:** Generate clean DoT (`<Device>--<id>.dns.nextdns.io`) and DoH URLs so your phone appears by name in Logs & Analytics.
-- **Onboarding Setup Wizard & Settings Quick Search:** Guided 3-step setup on first login (replayable anytime from Settings), plus instant Settings search (e.g. `ECS`, `CNAME`, `biometric`, `rollback`).
+- **Onboarding Setup Wizard & Settings Quick Search:** Guided 4-step setup on first login, starting with the protection mode (replayable anytime from Settings), plus instant Settings search (e.g. `ECS`, `CNAME`, `biometric`, `rollback`).
 - **Manual Profile Controls:** Full granular access to Security, Privacy (Blocklists with coverage & sample domains + Native Tracking), Parental Control (Categories, Services, Recreation Time), DNS Rewrites, and Settings (Log Retention, Storage Region, Block Page, ECS, Cache Boost, CNAME Flattening, CSAM, BAV, Web3).
 - **Side-by-Side Profile Comparison, Backup & Snapshots:** Compare any two profiles item-by-item, sync configurations directly with automatic rollback protection, export profiles to `.json`, and import via file picker or **Paste JSON** with live diff preview.
 - **In-App Update Checker:** Checks [GitHub Releases](https://github.com/ridhozahrann/nextdns-configurator/releases) directly from Settings with companion `.apk.sha256` verification.
