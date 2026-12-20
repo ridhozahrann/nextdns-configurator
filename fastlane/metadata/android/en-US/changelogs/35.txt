@@ -1,0 +1,5 @@
+- Choose Yokoffing, Khanh, or Custom during setup. Compare your own configuration with both presets.
+- Open relevant Logs and Allowlist rules directly from troubleshooting.
+- Load Logs on demand and reuse recent analytics to reduce API requests.
+- Clearer dark mode, typography, spacing, and small-screen layouts.
+- Safer profile and account switching, Undo, retries, and recovery from incomplete API responses.

@@ -1,0 +1,5 @@
+- Pilih Yokoffing, Khanh, atau Custom saat setup. Bandingkan konfigurasi sendiri dengan kedua preset.
+- Buka Logs dan aturan Allowlist terkait langsung dari Troubleshooter.
+- Muat Logs saat dibutuhkan dan gunakan ulang analitik terbaru untuk mengurangi permintaan API.
+- Dark mode, tipografi, spacing, dan tampilan layar kecil lebih rapi.
+- Pergantian profil dan akun, Undo, Retry, serta pemulihan saat respons API tidak lengkap lebih aman.
