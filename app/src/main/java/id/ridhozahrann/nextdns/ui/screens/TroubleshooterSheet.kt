@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Refresh
@@ -46,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,9 +61,9 @@ import id.ridhozahrann.nextdns.ui.components.DomainPackRow
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
+import id.ridhozahrann.nextdns.ui.components.findRelatedAllowlistRule
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
-import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,10 +78,13 @@ internal fun TroubleshooterSheet(
     onResetToSetAndForget: () -> Unit,
     onRefreshRecent: () -> Unit,
     onDismiss: () -> Unit,
+    onOpenLogs: (String, String?, String?) -> Unit = { _, _, _ -> },
+    onViewAllowlistRule: (String) -> Unit = {},
 ) {
     val isEnglish = strings.isEnglish
     val canEdit = state.activeProfile?.canEditSettings != false
     val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val listState = rememberLazyListState()
     LaunchedEffect(Unit) {
@@ -133,9 +137,26 @@ internal fun TroubleshooterSheet(
             .take(15)
             .toList()
     }
+    val selectedDeviceId = remember(state.recentBlockedLogs, selectedDeviceName) {
+        selectedDeviceName?.let { name ->
+            state.recentBlockedLogs
+                .filter { it.deviceName?.trim().equals(name, ignoreCase = true) }
+                .map { it.deviceId?.trim()?.takeIf(String::isNotEmpty) }
+                .distinct()
+                .singleOrNull()
+        }
+    }
     val allowPacks = state.yokoffingGuide.allowlistPacks
     val activeAllowDomains = remember(state.allowlist) {
         state.allowlist.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
+    }
+    val allowlistByDomain = remember(state.allowlist) {
+        state.allowlist.associateBy { it.id.lowercase(Locale.ROOT) }
+    }
+
+    fun openLogs(query: String) {
+        focusManager.clearFocus()
+        onOpenLogs(query, selectedDeviceId, selectedDeviceName)
     }
 
     ModalBottomSheet(
@@ -146,6 +167,7 @@ internal fun TroubleshooterSheet(
             state = listState,
             modifier = Modifier
                 .fillMaxWidth()
+                .testTag("troubleshooter-list")
                 .verticalLazyScrollbar(listState),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -247,6 +269,20 @@ internal fun TroubleshooterSheet(
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
+                FilledTonalButton(
+                    onClick = { openLogs(searchQuery.trim()) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(strings.openBlockedLogsAction)
+                }
+                if (selectedDeviceName != null && selectedDeviceId == null) {
+                    Text(
+                        text = strings.troubleshooterLogsAllDevicesHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
 
                 TonalGroup {
                     when {
@@ -305,8 +341,9 @@ internal fun TroubleshooterSheet(
 
                         else -> {
                             recentBlocked.forEachIndexed { index, entry ->
-                                val alreadyAllowed = entry.domain.lowercase(Locale.ROOT) in activeAllowDomains
-                                val key = entry.domain.lowercase(Locale.ROOT)
+                                val key = entry.domain.trim().trimEnd('.').lowercase(Locale.ROOT)
+                                val exactRule = allowlistByDomain[key]
+                                val relatedRule = findRelatedAllowlistRule(entry, allowlistByDomain)
                                 val isExpanded = expandedDomainKey == key
                                 Column(
                                     modifier = Modifier
@@ -340,25 +377,21 @@ internal fun TroubleshooterSheet(
                                                 maxLines = if (isExpanded) Int.MAX_VALUE else 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
+                                            if (exactRule != null) {
+                                                Text(
+                                                    text = if (exactRule.active) strings.whyBlockedAlreadyAllowed else strings.pausedNotDeleted,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
                                         }
 
-                                        if (alreadyAllowed) {
-                                            val semantic = NextDnsThemeTokens.semantic
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        if (exactRule != null) {
+                                            TextButton(
+                                                onClick = { onViewAllowlistRule(exactRule.id) },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.CheckCircle,
-                                                    contentDescription = null,
-                                                    tint = semantic.success,
-                                                    modifier = Modifier.size(16.dp),
-                                                )
-                                                Text(
-                                                    text = strings.logStatusAllowed,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = semantic.success,
-                                                )
+                                                Text(strings.viewInAllowlistAction, style = MaterialTheme.typography.labelMedium)
                                             }
                                         } else {
                                             FilledTonalButton(
@@ -388,29 +421,31 @@ internal fun TroubleshooterSheet(
                                     }
 
                                     AnimatedVisibility(visible = isExpanded) {
-                                        Row(
+                                        Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(start = 16.dp, end = 12.dp, bottom = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
                                         ) {
-                                            Text(
-                                                text = entry.domain,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontFamily = FontFamily.Monospace,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            IconButton(
-                                                onClick = { onCopyDomain(entry.domain) },
-                                                modifier = Modifier.size(32.dp),
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                modifier = Modifier.fillMaxWidth(),
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.ContentCopy,
-                                                    contentDescription = strings.copy,
-                                                    modifier = Modifier.size(16.dp),
+                                                TextButton(onClick = { openLogs(entry.domain) }) {
+                                                    Text(strings.searchInLogsAction)
+                                                }
+                                                IconButton(onClick = { onCopyDomain(entry.domain) }) {
+                                                    Icon(Icons.Rounded.ContentCopy, contentDescription = strings.copy)
+                                                }
+                                            }
+                                            if (exactRule == null && relatedRule != null) {
+                                                Text(
+                                                    text = "${relatedRule.id} · ${if (relatedRule.active) strings.whyBlockedAlreadyAllowed else strings.pausedNotDeleted}",
+                                                    style = MaterialTheme.typography.labelSmall,
                                                 )
+                                                TextButton(onClick = { onViewAllowlistRule(relatedRule.id) }) {
+                                                    Text(strings.viewInAllowlistAction)
+                                                }
                                             }
                                         }
                                     }

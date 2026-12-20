@@ -580,6 +580,9 @@ interface AppStrings {
     val checkAction: String
     val blockRateLabel: String
     val searchInLogsAction: String
+    val openBlockedLogsAction: String
+    val viewInAllowlistAction: String
+    val troubleshooterLogsAllDevicesHint: String
     val bulkAddHint: String
     val bulkDomainsDetectedFormat: String // %d
     val typeDomainToConfirmFormat: String // %s domain to type
@@ -835,10 +838,10 @@ interface AppStrings {
             override val reviewGuideDetails = "Review settings & packs"
             override val guideSyncedCaptionPrefix = "Yokoffing Guide"
             override val troubleshooterTitle = "Something not loading?"
-            override val troubleshooterSubtitle = "Inspect recently blocked domains and allow them in one tap."
+            override val troubleshooterSubtitle = "Find recently blocked domains and review them in Logs."
             override val troubleshooterOpenAction = "Check"
             override val troubleshooterSheetTitle = "Instant Troubleshooter"
-            override val troubleshooterSheetSubtitle = "If an app, notification, or link stopped working, allow the blocked domain below."
+            override val troubleshooterSheetSubtitle = "Inspect recently blocked domains, review their rules, or open the full Logs."
             override val recentBlockedHeader = "Recently blocked"
             override val noRecentBlocked = "No recently blocked domains found."
             override val commonAppFixesHeader = "Common app allowlists"
@@ -1269,6 +1272,9 @@ interface AppStrings {
             override val checkAction = "Check"
             override val blockRateLabel = "Blocked rate"
             override val searchInLogsAction = "Search in Logs"
+            override val openBlockedLogsAction = "Open blocked Logs"
+            override val viewInAllowlistAction = "View in Allowlist"
+            override val troubleshooterLogsAllDevicesHint = "Logs will show all devices for this search."
             override val bulkAddHint = "For multiple domains, enter one per line."
             override val bulkDomainsDetectedFormat = "%d domains ready to add"
             override val typeDomainToConfirmFormat = "Type %s to confirm"
@@ -1281,7 +1287,7 @@ interface AppStrings {
             override val bulkUnderstandRisksLabel = "I understand these may break daily apps on all devices using this profile"
             override val troubleshooterSearchPlaceholder = "Filter blocked domains..."
             override val troubleshooterAllDevices = "All devices"
-            override val tapToExpandOrCopyHint = "Tap domain to inspect & copy"
+            override val tapToExpandOrCopyHint = "Tap a domain to search in Logs or copy it."
             override val controlRewrites = "DNS Rewrites"
             override val rewritesSummaryFormat = "%d custom rules"
             override val rewritesSubtitle = "Map custom or local domains to an IP address or hostname"

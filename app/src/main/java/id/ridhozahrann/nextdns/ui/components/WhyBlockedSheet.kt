@@ -46,6 +46,7 @@ import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.formatLogTimestamp
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
+import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.data.model.LogReason
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
@@ -103,6 +104,17 @@ fun extractRootDomain(domain: String, apiRoot: String? = null): String? {
     } else {
         parts.takeLast(2).joinToString(".")
     }
+}
+
+internal fun findRelatedAllowlistRule(
+    entry: DnsLogEntry,
+    rulesByDomain: Map<String, DomainRule>,
+): DomainRule? {
+    if (rulesByDomain.isEmpty()) return null
+    val exact = entry.domain.trim().trimEnd('.').lowercase(Locale.ROOT)
+    rulesByDomain[exact]?.let { return it }
+    val root = extractRootDomain(exact, entry.root)?.takeIf { exact.endsWith(".$it") }
+    return root?.let(rulesByDomain::get)
 }
 
 fun buildDomainBlockExplanation(
@@ -281,13 +293,14 @@ private fun explainSingleReason(
 fun WhyBlockedSheet(
     entry: DnsLogEntry,
     catalog: FeatureCatalog,
-    activeAllowDomains: Set<String>,
+    allowlist: List<DomainRule>,
     canEdit: Boolean,
     onAllowDomain: (String) -> Unit,
     onBlockDomain: (String) -> Unit,
     onCopyDomain: (String) -> Unit,
     onFilterByReason: (LogReason) -> Unit,
     onDismiss: () -> Unit,
+    onViewAllowlistRule: (String) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -301,8 +314,12 @@ fun WhyBlockedSheet(
     }
     val exactLower = explanation.exactDomain.lowercase(Locale.ROOT)
     val rootLower = explanation.rootDomain?.lowercase(Locale.ROOT)
-    val isExactAllowed = exactLower in activeAllowDomains
-    val isRootAllowed = rootLower != null && rootLower in activeAllowDomains
+    val rulesByDomain = remember(allowlist) { allowlist.associateBy { it.id.lowercase(Locale.ROOT) } }
+    val exactRule = rulesByDomain[exactLower]
+    val rootRule = rootLower?.let(rulesByDomain::get)
+    val isExactAllowed = exactRule?.active == true
+    val isRootAllowed = rootRule?.active == true
+    val relatedRule = findRelatedAllowlistRule(entry, rulesByDomain)
 
     val (dotColor, statusText) = when {
         entry.isBlocked -> MaterialTheme.colorScheme.error to strings.logStatusBlocked
@@ -469,32 +486,44 @@ fun WhyBlockedSheet(
                 }
             }
 
-            if (canEdit && entry.isBlocked) {
+            if (relatedRule != null) {
+                Text(
+                    text = "${relatedRule.id} · ${if (relatedRule.active) strings.whyBlockedAlreadyAllowed else strings.pausedNotDeleted}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onViewAllowlistRule(relatedRule.id)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(strings.viewInAllowlistAction)
+                }
+            }
+
+            if (canEdit && entry.isBlocked && !isExactAllowed) {
                 SectionHeader(title = strings.whyBlockedActionsTitle)
-                if (isExactAllowed) {
-                    Text(strings.whyBlockedAlreadyAllowed, style = MaterialTheme.typography.bodySmall)
-                } else {
-                    Text(
-                        strings.whyBlockedAllowExactHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(
+                    strings.whyBlockedAllowExactHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = {
+                        onAllowDomain(explanation.exactDomain)
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircleOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
-                    Button(
-                        onClick = {
-                            onAllowDomain(explanation.exactDomain)
-                            onDismiss()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircleOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain))
-                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain))
                 }
             }
 

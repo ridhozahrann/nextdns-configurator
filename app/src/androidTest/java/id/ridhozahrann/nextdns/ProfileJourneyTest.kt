@@ -12,7 +12,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -37,6 +36,7 @@ import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.data.model.LogReason
+import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.data.model.LogsPage
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
 import id.ridhozahrann.nextdns.data.model.ParentalControlConfig
@@ -149,13 +149,20 @@ class ProfileJourneyTest {
             composeRule.onNodeWithText(strings.customCompareEdit).performClick()
             composeRule.onNodeWithText(strings.sectionProfileControls).assertIsDisplayed()
 
-            composeRule.onNodeWithText(strings.navLogs).performClick()
-            val logSearch = composeRule.onNode(hasSetTextAction() and hasText(strings.searchLogsLabel))
-            logSearch.performTextInput(repository.blockedDomain)
-            logSearch.performImeAction()
+            composeRule.onNodeWithText(strings.navHome).performClick()
+            homeList.performScrollToNode(hasText(strings.troubleshooterTitle))
+            composeRule.onNodeWithText(strings.troubleshooterTitle).performClick()
+            composeRule.onNodeWithText(strings.troubleshooterSheetTitle).assertIsDisplayed()
+            composeRule.waitUntil(5_000) { viewModel.uiState.value.recentBlockedLogs.isNotEmpty() }
+            composeRule.onNode(hasSetTextAction()).performTextInput(repository.blockedDomain)
+            composeRule.onNodeWithTag("troubleshooter-list").performScrollToNode(hasText(strings.openBlockedLogsAction))
+            composeRule.onNodeWithText(strings.openBlockedLogsAction).performClick()
             composeRule.waitUntil(5_000) {
                 val state = viewModel.uiState.value
-                !state.isLoadingLogs && state.logs.any { it.domain == repository.blockedDomain }
+                !state.isLoadingLogs && state.logs.any { it.domain == repository.blockedDomain } &&
+                    state.logStatusFilter == LogStatusFilter.BLOCKED &&
+                    state.logSearchQuery == repository.blockedDomain &&
+                    state.logDeviceFilterId == repository.deviceId
             }
             composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(strings.whyBlockedAction))
             composeRule.onNodeWithText(strings.whyBlockedAction).performClick()
@@ -164,8 +171,12 @@ class ProfileJourneyTest {
             composeRule.onNodeWithText(allowLabel).performScrollTo().performClick()
             composeRule.waitUntil(5_000) { viewModel.uiState.value.allowlist.any { it.id == repository.blockedDomain } }
 
-            composeRule.onNodeWithText(strings.navLists).performClick()
-            composeRule.onNodeWithText("Allowlist").performClick()
+            composeRule.onNodeWithText(strings.whyBlockedAction).performClick()
+            composeRule.onNodeWithText(strings.viewInAllowlistAction).performScrollTo().performClick()
+            composeRule.runOnIdle {
+                check(viewModel.uiState.value.activeListType == DomainListType.ALLOWLIST)
+                check(viewModel.uiState.value.listSearchQuery == repository.blockedDomain)
+            }
             val ruleSwitch = String.format(Locale.ROOT, strings.domainRuleSwitchFormat, repository.blockedDomain)
             composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(repository.blockedDomain))
             composeRule.onNodeWithContentDescription(ruleSwitch).performClick()
@@ -213,6 +224,7 @@ class ProfileJourneyTest {
             .build(),
     ) {
         val blockedDomain = "media.example.com"
+        val deviceId = "pixel-fixture"
         private val profile = NextDnsProfile(id = "abc123", name = "Emulator profile")
         private var config = ProfileFullConfig(
             security = SecurityConfig(boolToggles = mapOf("threatIntelligenceFeeds" to true, "dnsRebinding" to true)),
@@ -227,7 +239,7 @@ class ProfileJourneyTest {
 
         override suspend fun getProfileFull(apiKey: String, profileId: String, locale: String?) = config
 
-        override suspend fun testDnsConnection() = DnsConnectionTestResult(status = "ok", profileId = profile.id)
+        override suspend fun testDnsConnection() = DnsConnectionTestResult(status = "ok", profileId = profile.id, deviceName = "Pixel")
 
         override suspend fun getLogs(
             apiKey: String,
@@ -243,9 +255,12 @@ class ProfileJourneyTest {
                 timestamp = null,
                 domain = blockedDomain,
                 status = "blocked",
+                deviceId = deviceId,
+                deviceName = "Pixel",
                 reasonDetails = listOf(LogReason(id = "blocklist:oisd", name = "OISD")),
             )
-            val matches = (status == null || status == blocked.status) && blockedDomain.contains(search.orEmpty())
+            val matches = (status == null || status == blocked.status) &&
+                blockedDomain.contains(search.orEmpty()) && (device == null || device == deviceId)
             return LogsPage(if (matches) listOf(blocked) else emptyList(), nextCursor = null)
         }
 

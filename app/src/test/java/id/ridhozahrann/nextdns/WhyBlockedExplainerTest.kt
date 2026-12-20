@@ -2,6 +2,7 @@ package id.ridhozahrann.nextdns
 
 import id.ridhozahrann.nextdns.data.model.CatalogOption
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
+import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.data.model.FeatureMetadata
 import id.ridhozahrann.nextdns.data.model.LogReason
@@ -9,12 +10,25 @@ import id.ridhozahrann.nextdns.data.model.RiskLevel
 import id.ridhozahrann.nextdns.ui.components.BlockReasonCategory
 import id.ridhozahrann.nextdns.ui.components.buildDomainBlockExplanation
 import id.ridhozahrann.nextdns.ui.components.extractRootDomain
+import id.ridhozahrann.nextdns.ui.components.findRelatedAllowlistRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WhyBlockedExplainerTest {
+
+    @Test
+    fun `related Allowlist rule prefers exact entry even when paused`() {
+        val exact = DomainRule("ads.example.com", active = false)
+        val root = DomainRule("example.com", active = true)
+        val entry = DnsLogEntry("ADS.EXAMPLE.COM.", "blocked", null, root = "example.com")
+        val rules = mapOf(exact.id to exact, root.id to root)
+
+        assertEquals(exact, findRelatedAllowlistRule(entry, rules))
+        assertEquals(root, findRelatedAllowlistRule(entry, rules - exact.id))
+        assertNull(findRelatedAllowlistRule(entry.copy(root = "unrelated.com"), mapOf("unrelated.com" to DomainRule("unrelated.com", true))))
+    }
 
     @Test
     fun `extractRootDomain extracts registrable root across standard and two-part suffixes`() {

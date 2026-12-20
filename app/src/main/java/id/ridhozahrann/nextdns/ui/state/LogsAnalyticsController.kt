@@ -125,21 +125,27 @@ internal class LogsAnalyticsController(
     }
 
     fun clearLogFilters() {
+        openLogs(LogStatusFilter.ALL, "", null, null)
+    }
+
+    fun openLogs(filter: LogStatusFilter, query: String, deviceId: String?, deviceLabel: String?) {
         reasonDomainsJob?.cancel()
-        val hadDevice = host.uiStateFlow.value.logDeviceFilterId != null
+        val normalizedId = deviceId?.trim()?.takeIf(String::isNotEmpty)
+        val normalizedLabel = normalizedId?.let { deviceLabel?.trim()?.takeIf(String::isNotEmpty) ?: it }
+        val deviceChanged = host.uiStateFlow.value.logDeviceFilterId != normalizedId
         updateLogQuery {
             it.copy(
-                logStatusFilter = LogStatusFilter.ALL,
-                logSearchQuery = "",
-                logDeviceFilterId = null,
-                logDeviceFilterLabel = null,
+                logStatusFilter = filter,
+                logSearchQuery = query.trim(),
+                logDeviceFilterId = normalizedId,
+                logDeviceFilterLabel = normalizedLabel,
                 logReasonFilter = null,
                 topDomainsByReason = emptyList(),
                 isLoadingTopDomainsByReason = false,
             )
         }
         reloadLogs()
-        if (hadDevice && host.uiStateFlow.value.isDetailedAnalyticsExpanded) {
+        if (deviceChanged && host.uiStateFlow.value.isDetailedAnalyticsExpanded) {
             loadDetailedAnalytics()
         }
     }

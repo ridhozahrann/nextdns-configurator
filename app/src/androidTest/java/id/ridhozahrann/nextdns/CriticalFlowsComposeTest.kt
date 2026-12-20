@@ -56,6 +56,7 @@ import id.ridhozahrann.nextdns.ui.screens.ListsScreen
 import id.ridhozahrann.nextdns.ui.screens.LogsScreen
 import id.ridhozahrann.nextdns.ui.screens.ProfileHealthStatus
 import id.ridhozahrann.nextdns.ui.screens.SettingsScreen
+import id.ridhozahrann.nextdns.ui.screens.TroubleshooterSheet
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsTheme
 import org.junit.Assert.assertEquals
@@ -452,7 +453,7 @@ class CriticalFlowsComposeTest {
                 WhyBlockedSheet(
                     entry = entry,
                     catalog = FeatureCatalog.EMPTY,
-                    activeAllowDomains = emptySet(),
+                    allowlist = emptyList(),
                     canEdit = true,
                     onAllowDomain = { allowedDomain = it },
                     onBlockDomain = {},
@@ -474,6 +475,68 @@ class CriticalFlowsComposeTest {
         composeRule.onNodeWithText(rootAction).performScrollTo().performClick()
 
         assertEquals("example.com", allowedDomain)
+    }
+
+    @Test
+    fun whyBlockedSheet_opensExistingPausedRootRuleForViewer() {
+        var viewedRule: String? = null
+        val entry = DnsLogEntry(domain = "media.example.com", status = "blocked", timestamp = null)
+        composeRule.setContent {
+            TestScreenHost {
+                WhyBlockedSheet(
+                    entry = entry,
+                    catalog = FeatureCatalog.EMPTY,
+                    allowlist = listOf(DomainRule("example.com", active = false)),
+                    canEdit = false,
+                    onAllowDomain = {},
+                    onBlockDomain = {},
+                    onCopyDomain = {},
+                    onFilterByReason = {},
+                    onDismiss = {},
+                    onViewAllowlistRule = { viewedRule = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("example.com · ${AppStrings.En.pausedNotDeleted}").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.viewInAllowlistAction).performScrollTo().performClick()
+        assertEquals("example.com", viewedRule)
+    }
+
+    @Test
+    fun troubleshooter_opensDomainLogsAndExistingAllowlistRule() {
+        val strings = AppStrings.En
+        val domain = "media.example.com"
+        var openedLogs: Triple<String, String?, String?>? = null
+        var viewedRule: String? = null
+        composeRule.setContent {
+            TestScreenHost {
+                TroubleshooterSheet(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile("abc123", "Personal"),
+                        privateDnsDeviceName = "Pixel",
+                        recentBlockedLogs = listOf(DnsLogEntry(domain, "blocked", null, deviceId = "pixel-id", deviceName = "Pixel")),
+                        allowlist = listOf(DomainRule(domain, active = false)),
+                    ),
+                    strings = strings,
+                    onAllowDomain = {},
+                    onApplyDomainPack = { _, _ -> },
+                    onToggleSinglePackDomain = { _, _, _ -> },
+                    onCopyDomain = {},
+                    onResetToSetAndForget = {},
+                    onRefreshRecent = {},
+                    onDismiss = {},
+                    onOpenLogs = { query, deviceId, deviceName -> openedLogs = Triple(query, deviceId, deviceName) },
+                    onViewAllowlistRule = { viewedRule = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(domain).performScrollTo().performClick()
+        composeRule.onNodeWithText(strings.searchInLogsAction).performScrollTo().performClick()
+        assertEquals(Triple(domain, "pixel-id", "Pixel"), openedLogs)
+        composeRule.onNodeWithText(strings.viewInAllowlistAction).performScrollTo().performClick()
+        assertEquals(domain, viewedRule)
     }
 
     @Test

@@ -87,6 +87,7 @@ import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.components.StatusDot
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.WhyBlockedSheet
+import id.ridhozahrann.nextdns.ui.components.findRelatedAllowlistRule
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
@@ -113,6 +114,7 @@ fun LogsScreen(
     onSilentRefresh: () -> Unit = {},
     onEnableLogs: () -> Unit = {},
     onRetryDetailedAnalytics: () -> Unit = {},
+    onViewAllowlistRule: (String) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -127,6 +129,9 @@ fun LogsScreen(
 
     val activeAllowDomains = remember(state.allowlist) {
         state.allowlist.filter { it.active }.map { it.id.lowercase(Locale.ROOT) }.toSet()
+    }
+    val allowlistByDomain = remember(state.allowlist) {
+        state.allowlist.associateBy { it.id.lowercase(Locale.ROOT) }
     }
 
     val displayedLogs = remember(state.logs, state.logReasonFilter) {
@@ -584,7 +589,7 @@ fun LogsScreen(
                             LogEntryRow(
                                 entry = entry,
                                 strings = strings,
-                                isAlreadyAllowed = entry.domain.lowercase(Locale.ROOT) in activeAllowDomains,
+                                isAlreadyAllowed = entry.domain.trim().trimEnd('.').lowercase(Locale.ROOT) in activeAllowDomains,
                                 canEdit = canEdit,
                                 onInspectEntry = {
                                     focusManager.clearFocus()
@@ -592,6 +597,12 @@ fun LogsScreen(
                                 },
                                 onQuickAllow = { onQuickAddDomain(DomainListType.ALLOWLIST, entry.domain) },
                                 onQuickBlock = { onQuickAddDomain(DomainListType.DENYLIST, entry.domain) },
+                                onViewAllowlistRule = findRelatedAllowlistRule(entry, allowlistByDomain)?.let { rule ->
+                                    {
+                                        focusManager.clearFocus()
+                                        onViewAllowlistRule(rule.id)
+                                    }
+                                },
                                 onCopyDomain = { onCopyDomain(entry.domain) },
                                 onSelectDevice = { devId, devName ->
                                     onSelectDeviceFilter(devId, devName)
@@ -676,7 +687,7 @@ fun LogsScreen(
         WhyBlockedSheet(
             entry = entry,
             catalog = state.catalog,
-            activeAllowDomains = activeAllowDomains,
+            allowlist = state.allowlist,
             canEdit = canEdit,
             onAllowDomain = { domain ->
                 onQuickAddDomain(DomainListType.ALLOWLIST, domain)
@@ -690,6 +701,7 @@ fun LogsScreen(
                 onSelectReasonFilter(reason)
             },
             onDismiss = { inspectedLogEntry = null },
+            onViewAllowlistRule = onViewAllowlistRule,
         )
     }
 }
@@ -703,6 +715,7 @@ private fun LogEntryRow(
     onInspectEntry: () -> Unit,
     onQuickAllow: () -> Unit,
     onQuickBlock: () -> Unit,
+    onViewAllowlistRule: (() -> Unit)?,
     onCopyDomain: () -> Unit,
     onSelectDevice: (deviceId: String, deviceName: String?) -> Unit,
 ) {
@@ -810,16 +823,27 @@ private fun LogEntryRow(
                         onInspectEntry()
                     },
                 )
-                DropdownMenuItem(
-                    text = { Text(strings.allowInAllowlist) },
-                    leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
-                    enabled = canEdit && !isAlreadyAllowed,
-                    onClick = {
-                        menuExpanded = false
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onQuickAllow()
-                    },
-                )
+                if (!isAlreadyAllowed || onViewAllowlistRule == null) {
+                    DropdownMenuItem(
+                        text = { Text(strings.allowInAllowlist) },
+                        leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
+                        enabled = canEdit && !isAlreadyAllowed,
+                        onClick = {
+                            menuExpanded = false
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onQuickAllow()
+                        },
+                    )
+                }
+                if (onViewAllowlistRule != null) {
+                    DropdownMenuItem(
+                        text = { Text(strings.viewInAllowlistAction) },
+                        onClick = {
+                            menuExpanded = false
+                            onViewAllowlistRule()
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(strings.blockInDenylist) },
                     leadingIcon = { Icon(Icons.Rounded.Block, contentDescription = null) },
