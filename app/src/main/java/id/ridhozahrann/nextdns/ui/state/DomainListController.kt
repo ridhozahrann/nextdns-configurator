@@ -137,7 +137,13 @@ internal class DomainListController(
                 if (!host.isCurrentSession(profileId, sessionId)) return@launch
                 val unique = page.entries
                     .filter { it.domain.isNotBlank() && it.domain != "-" }
-                    .distinctBy { it.domain.lowercase(Locale.ROOT) }
+                    .distinctBy { entry ->
+                        Triple(
+                            entry.domain.lowercase(Locale.ROOT),
+                            entry.deviceId,
+                            entry.deviceName?.trim()?.lowercase(Locale.ROOT)?.takeIf { entry.deviceId.isNullOrBlank() },
+                        )
+                    }
                     .take(20)
                 host.uiStateFlow.update {
                     it.copy(

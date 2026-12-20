@@ -110,6 +110,8 @@ fun HomeScreen(
     onSelectCustomProtection: () -> Unit = {},
     loadComparisonGuides: suspend () -> Map<GuideReferenceRepo, YokoffingGuideData> = { emptyMap() },
     onOpenProfileSettings: () -> Unit = {},
+    onOpenTroubleshooterLogs: (String, String?, String?) -> Unit = { _, _, _ -> },
+    onViewAllowlistRule: (String) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -397,6 +399,14 @@ fun HomeScreen(
             },
             onRefreshRecent = onOpenTroubleshooter,
             onDismiss = { showTroubleshooterSheet = false },
+            onOpenLogs = { query, deviceId, deviceLabel ->
+                showTroubleshooterSheet = false
+                onOpenTroubleshooterLogs(query, deviceId, deviceLabel)
+            },
+            onViewAllowlistRule = { domain ->
+                showTroubleshooterSheet = false
+                onViewAllowlistRule(domain)
+            },
         )
     }
 

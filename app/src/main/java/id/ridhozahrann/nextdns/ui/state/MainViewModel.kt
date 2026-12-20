@@ -1466,6 +1466,10 @@ class MainViewModel(
         _uiState.update { it.copy(listSearchQuery = query) }
     }
 
+    fun showAllowlistRule(domain: String) {
+        _uiState.update { it.copy(activeListType = DomainListType.ALLOWLIST, listSearchQuery = domain) }
+    }
+
     fun refreshProfileData() {
         loadAllForActiveProfile()
         if (_uiState.value.isDetailedAnalyticsExpanded) {
@@ -2371,6 +2375,12 @@ class MainViewModel(
 
     fun clearLogFilters() =
         logsController.clearLogFilters()
+
+    fun openTroubleshooterLogs(query: String, deviceId: String?, deviceLabel: String?) =
+        logsController.openLogs(LogStatusFilter.BLOCKED, query, deviceId, deviceLabel)
+
+    fun openDomainLogs(domain: String) =
+        logsController.openLogs(LogStatusFilter.ALL, domain, null, null)
 
     fun toggleDetailedAnalyticsExpanded() =
         logsController.toggleDetailedAnalyticsExpanded()

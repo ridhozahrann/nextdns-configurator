@@ -159,6 +159,8 @@ fun ListsScreen(
     onSearchInLogs: (String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     snackbarHost: @Composable () -> Unit = {},
+    openRuleDomain: String? = null,
+    onConsumeOpenRule: () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -209,8 +211,26 @@ fun ListsScreen(
     }
 
     LaunchedEffect(activeType) {
-        if (listState.firstVisibleItemIndex > 0) {
+        if (openRuleDomain == null && listState.firstVisibleItemIndex > 0) {
             listState.scrollToItem(0)
+        }
+    }
+
+    LaunchedEffect(openRuleDomain, activeType, activeFilter, state.listSearchQuery, state.isLoadingLists, filteredRules) {
+        if (openRuleDomain != null &&
+            activeType == DomainListType.ALLOWLIST &&
+            state.listSearchQuery == openRuleDomain &&
+            !(state.isLoadingLists && allRules.isEmpty())
+        ) {
+            if (activeFilter != ListRuleFilter.ALL) {
+                activeFilter = ListRuleFilter.ALL
+            } else {
+                val index = filteredRules.indexOfFirst { it.id.equals(openRuleDomain, ignoreCase = true) }
+                // The controls and optional packs precede the rule rows.
+                val ruleOffset = 1 + if (relevantPacks.isNotEmpty()) 1 else 0
+                listState.scrollToItem(if (index >= 0) index + ruleOffset else 0)
+                onConsumeOpenRule()
+            }
         }
     }
 
