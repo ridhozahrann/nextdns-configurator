@@ -123,12 +123,19 @@ fun HomeShell(
     var showProfileSheet by remember { mutableStateOf(false) }
     var showCompareSheet by remember { mutableStateOf(false) }
     var troubleshooterRequestToken by remember { mutableStateOf(0) }
+    var pendingAllowlistRule by remember(state.activeProfile?.id) { mutableStateOf<String?>(null) }
 
     val homeListState = rememberLazyListState()
     val logsListState = rememberLazyListState()
     val listsListState = rememberLazyListState()
     val settingsListState = rememberLazyListState()
     val topAppBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+
+    fun openAllowlistRule(domain: String) {
+        pendingAllowlistRule = domain
+        viewModel.showAllowlistRule(domain)
+        selectedTab = HomeTab.LISTS
+    }
 
     BackHandler(enabled = selectedTab != HomeTab.HOME) {
         selectedTab = HomeTab.HOME
@@ -508,6 +515,11 @@ fun HomeShell(
                                 }
                                 selectedTab = HomeTab.LOGS
                             },
+                            onOpenTroubleshooterLogs = { query, deviceId, deviceLabel ->
+                                viewModel.openTroubleshooterLogs(query, deviceId, deviceLabel)
+                                selectedTab = HomeTab.LOGS
+                            },
+                            onViewAllowlistRule = ::openAllowlistRule,
                             onPreviewSnapshotDiff = viewModel::previewSnapshotDiff,
                             onRestoreSnapshot = { id, onDone ->
                                 viewModel.rollbackToSnapshot(id, onSuccess = onDone)
@@ -550,6 +562,7 @@ fun HomeShell(
                                 )
                             },
                             onRetryDetailedAnalytics = viewModel::loadDetailedAnalytics,
+                            onViewAllowlistRule = ::openAllowlistRule,
                         )
 
                         HomeTab.LISTS -> ListsScreen(
@@ -570,9 +583,11 @@ fun HomeShell(
                             },
                             onCopyDomain = ::copyToClipboard,
                             onSearchInLogs = { domain ->
-                                viewModel.updateLogSearchQuery(domain)
+                                viewModel.openDomainLogs(domain)
                                 selectedTab = HomeTab.LOGS
                             },
+                            openRuleDomain = pendingAllowlistRule,
+                            onConsumeOpenRule = { pendingAllowlistRule = null },
                             listState = listsListState,
                             snackbarHost = {
                                 if (selectedTab == HomeTab.LISTS) snackbarHost()

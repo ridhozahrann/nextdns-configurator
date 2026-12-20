@@ -452,7 +452,7 @@ class CriticalFlowsComposeTest {
                 WhyBlockedSheet(
                     entry = entry,
                     catalog = FeatureCatalog.EMPTY,
-                    activeAllowDomains = emptySet(),
+                    allowlist = emptyList(),
                     canEdit = true,
                     onAllowDomain = { allowedDomain = it },
                     onBlockDomain = {},
@@ -474,6 +474,32 @@ class CriticalFlowsComposeTest {
         composeRule.onNodeWithText(rootAction).performScrollTo().performClick()
 
         assertEquals("example.com", allowedDomain)
+    }
+
+    @Test
+    fun whyBlockedSheet_opensExistingPausedRootRuleForViewer() {
+        var viewedRule: String? = null
+        val entry = DnsLogEntry(domain = "media.example.com", status = "blocked", timestamp = null)
+        composeRule.setContent {
+            TestScreenHost {
+                WhyBlockedSheet(
+                    entry = entry,
+                    catalog = FeatureCatalog.EMPTY,
+                    allowlist = listOf(DomainRule("example.com", active = false)),
+                    canEdit = false,
+                    onAllowDomain = {},
+                    onBlockDomain = {},
+                    onCopyDomain = {},
+                    onFilterByReason = {},
+                    onDismiss = {},
+                    onViewAllowlistRule = { viewedRule = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("example.com · ${AppStrings.En.pausedNotDeleted}").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.viewInAllowlistAction).performScrollTo().performClick()
+        assertEquals("example.com", viewedRule)
     }
 
     @Test

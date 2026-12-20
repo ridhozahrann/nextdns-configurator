@@ -580,6 +580,9 @@ interface AppStrings {
     val checkAction: String
     val blockRateLabel: String
     val searchInLogsAction: String
+    val openBlockedLogsAction: String
+    val viewInAllowlistAction: String
+    val troubleshooterLogsAllDevicesHint: String
     val bulkAddHint: String
     val bulkDomainsDetectedFormat: String // %d
     val typeDomainToConfirmFormat: String // %s domain to type
@@ -838,7 +841,7 @@ interface AppStrings {
             override val troubleshooterSubtitle = "Inspect recently blocked domains and allow them in one tap."
             override val troubleshooterOpenAction = "Check"
             override val troubleshooterSheetTitle = "Instant Troubleshooter"
-            override val troubleshooterSheetSubtitle = "If an app, notification, or link stopped working, allow the blocked domain below."
+            override val troubleshooterSheetSubtitle = "Inspect recently blocked domains, review their rules, or open the full Logs."
             override val recentBlockedHeader = "Recently blocked"
             override val noRecentBlocked = "No recently blocked domains found."
             override val commonAppFixesHeader = "Common app allowlists"
@@ -1269,6 +1272,9 @@ interface AppStrings {
             override val checkAction = "Check"
             override val blockRateLabel = "Blocked rate"
             override val searchInLogsAction = "Search in Logs"
+            override val openBlockedLogsAction = "Open blocked Logs"
+            override val viewInAllowlistAction = "View in Allowlist"
+            override val troubleshooterLogsAllDevicesHint = "Logs will show all devices for this search."
             override val bulkAddHint = "For multiple domains, enter one per line."
             override val bulkDomainsDetectedFormat = "%d domains ready to add"
             override val typeDomainToConfirmFormat = "Type %s to confirm"

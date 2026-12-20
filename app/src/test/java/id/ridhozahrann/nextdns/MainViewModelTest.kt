@@ -32,6 +32,7 @@ import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.data.model.FeatureMetadata
 import id.ridhozahrann.nextdns.data.model.HomeQueryRange
 import id.ridhozahrann.nextdns.data.model.LiveLogRefreshInterval
+import id.ridhozahrann.nextdns.data.model.LogReason
 import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.data.model.LogsPage
 import id.ridhozahrann.nextdns.data.model.NextDnsProfile
@@ -482,7 +483,11 @@ class MainViewModelTest {
                     status = "blocked",
                     timestamp = "2026-12-01T10:00:00Z",
                     reasons = listOf("hagezi-multi-pro"),
+                    deviceId = "phone",
+                    deviceName = "Phone",
                 ),
+                DnsLogEntry("api.whatsapp.net", "blocked", null, deviceId = "tablet", deviceName = "Tablet"),
+                DnsLogEntry("api.whatsapp.net", "blocked", null, deviceId = "phone", deviceName = "Phone"),
             )
         }
         val vm = MainViewModel(
@@ -497,7 +502,7 @@ class MainViewModelTest {
 
         vm.loadRecentBlockedForTroubleshooter()
         advanceUntilIdle()
-        assertEquals(1, vm.uiState.value.recentBlockedLogs.size)
+        assertEquals(listOf("phone", "tablet"), vm.uiState.value.recentBlockedLogs.map { it.deviceId })
         assertEquals("api.whatsapp.net", vm.uiState.value.recentBlockedLogs.first().domain)
 
         val events = mutableListOf<UiEvent>()
@@ -516,6 +521,60 @@ class MainViewModelTest {
         assertTrue(events.any { it is UiEvent.ShowSnackbar })
 
         job.cancel()
+        vm.dispose()
+    }
+
+    @Test
+    fun `troubleshooter replaces stale filters with one log request and opens the matching rule`() = runTest {
+        val queries = mutableListOf<Triple<String?, String?, String?>>()
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String,
+                profileId: String,
+                status: String?,
+                search: String?,
+                device: String?,
+                cursor: String?,
+                limit: Int,
+                locale: String?,
+            ): LogsPage {
+                queries += Triple(status, search, device)
+                return super.getLogs(apiKey, profileId, status, search, device, cursor, limit, locale)
+            }
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        vm.setLogReasonFilter(LogReason("oisd", "OISD"))
+        vm.setLogDeviceFilter("old-device", "Old device")
+        advanceUntilIdle()
+        queries.clear()
+
+        vm.updateLogSearchQuery("stale.example")
+        vm.openTroubleshooterLogs("media.example.com", "phone", "Phone")
+        advanceUntilIdle()
+
+        assertEquals(listOf(Triple("blocked", "media.example.com", "phone")), queries)
+        assertNull(vm.uiState.value.logReasonFilter)
+        assertEquals("Phone", vm.uiState.value.logDeviceFilterLabel)
+
+        vm.showAllowlistRule("media.example.com")
+        assertEquals(DomainListType.ALLOWLIST, vm.uiState.value.activeListType)
+        assertEquals("media.example.com", vm.uiState.value.listSearchQuery)
+        assertTrue(repo.addedDomains.isEmpty())
+
+        queries.clear()
+        vm.openDomainLogs("media.example.com")
+        advanceUntilIdle()
+        assertEquals(listOf(Triple(null, "media.example.com", null)), queries)
+        assertNull(vm.uiState.value.logDeviceFilterLabel)
+        assertNull(vm.uiState.value.logReasonFilter)
         vm.dispose()
     }
 
