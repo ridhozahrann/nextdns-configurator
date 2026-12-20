@@ -28,6 +28,21 @@ import org.junit.Test
 class ProfileHealthAuditorTest {
 
     @Test
+    fun `custom mode checks real risks without enforcing a community guide`() {
+        val report = ProfileHealthAuditor.audit(
+            security = SecurityConfig(boolToggles = mapOf("threatIntelligenceFeeds" to true, "dnsRebinding" to false)),
+            privacy = PrivacyConfig(activeBlocklistIds = setOf("oisd"), activeNativeIds = setOf("apple")),
+            parentalControl = ParentalControlConfig(),
+            settings = SettingsConfig(boolToggles = mapOf("csam" to true)),
+            denylist = listOf(DomainRule("whatsapp.com", active = true)),
+            allowlist = emptyList(),
+            guideRepo = null,
+        )
+        assertTrue(report.items.any { it.id == "list_critical_blocked" })
+        assertFalse(report.items.any { it.id in setOf("sec_rebinding", "perf_cacheboost", "perf_ecs", "kh_legacy_extras") })
+    }
+
+    @Test
     fun `optimal safe profile receives score 100 and zero warnings`() {
         val report = ProfileHealthAuditor.audit(
             security = SecurityConfig(

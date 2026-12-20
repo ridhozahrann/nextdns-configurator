@@ -207,6 +207,7 @@ fun HomeScreen(
         state.selectedGuideRepo,
         detected.tier,
         state.yokoffingGuide,
+        state.isCustomProtection,
     ) {
         ProfileHealthAuditor.audit(
             security = state.security,
@@ -215,9 +216,13 @@ fun HomeScreen(
             settings = state.settings,
             denylist = state.denylist,
             allowlist = state.allowlist,
-            guideRepo = state.selectedGuideRepo,
+            guideRepo = state.selectedGuideRepo.takeUnless { state.isCustomProtection },
             guideTier = detected.tier,
-            guideExemptDomains = ProfileHealthAuditor.guideExemptDomainSet(state.yokoffingGuide.denylistPacks),
+            guideExemptDomains = if (state.isCustomProtection) {
+                emptySet()
+            } else {
+                ProfileHealthAuditor.guideExemptDomainSet(state.yokoffingGuide.denylistPacks)
+            },
         )
     }
 

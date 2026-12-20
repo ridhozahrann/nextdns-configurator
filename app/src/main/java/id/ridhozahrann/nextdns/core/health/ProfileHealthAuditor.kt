@@ -118,14 +118,15 @@ object ProfileHealthAuditor {
         settings: SettingsConfig,
         denylist: List<DomainRule>,
         allowlist: List<DomainRule>,
-        guideRepo: GuideReferenceRepo = GuideReferenceRepo.YOKOFFING,
+        guideRepo: GuideReferenceRepo? = GuideReferenceRepo.YOKOFFING,
         guideTier: YokoffingTier = YokoffingTier.SET_AND_FORGET,
         guideExemptDomains: Set<String> = emptySet(),
     ): ProfileHealthReport {
         val items = mutableListOf<HealthCheckItem>()
         var score = 100
-        val expectsRebindingOn = guideRepo != GuideReferenceRepo.KHANH ||
-            guideTier != YokoffingTier.SET_AND_FORGET
+        val expectsRebindingOn = guideRepo != null && (
+            guideRepo != GuideReferenceRepo.KHANH || guideTier != YokoffingTier.SET_AND_FORGET
+        )
 
         // 1. Core Security protection
         val threatFeeds = security.valueFor("threatIntelligenceFeeds")
@@ -178,15 +179,15 @@ object ProfileHealthAuditor {
             )
         }
         if (threatFeeds && csam && (rebinding || !expectsRebindingOn)) {
-            val messageId = if (expectsRebindingOn) {
-                "Malware, phishing, CSAM, dan DNS Rebinding terlindungi dengan baik."
-            } else {
-                "Malware & phishing dan CSAM aktif; DNS Rebinding sengaja OFF agar captive portal Wi-Fi publik lancar (khanh0209q)."
+            val messageId = when {
+                expectsRebindingOn || rebinding -> "Malware, phishing, CSAM, dan DNS Rebinding terlindungi dengan baik."
+                guideRepo == null -> "Perlindungan malware, phishing, dan CSAM aktif."
+                else -> "Malware & phishing dan CSAM aktif; DNS Rebinding sengaja OFF agar captive portal Wi-Fi publik lancar (khanh0209q)."
             }
-            val messageEn = if (expectsRebindingOn) {
-                "Malware, phishing, CSAM, and DNS Rebinding protections are enabled."
-            } else {
-                "Malware, phishing, and CSAM are active; DNS Rebinding stays OFF for smooth public Wi-Fi captive portals (khanh0209q)."
+            val messageEn = when {
+                expectsRebindingOn || rebinding -> "Malware, phishing, CSAM, and DNS Rebinding protections are enabled."
+                guideRepo == null -> "Malware, phishing, and CSAM protections are enabled."
+                else -> "Malware, phishing, and CSAM are active; DNS Rebinding stays OFF for smooth public Wi-Fi captive portals (khanh0209q)."
             }
             items += HealthCheckItem(
                 id = "sec_core_ok",
@@ -418,7 +419,7 @@ object ProfileHealthAuditor {
                     )
                 }
             }
-        } else {
+        } else if (guideRepo == GuideReferenceRepo.YOKOFFING) {
             if (!cacheBoostOn) {
                 score -= 5
                 items += HealthCheckItem(
@@ -533,8 +534,16 @@ object ProfileHealthAuditor {
                 severity = HealthSeverity.INFO,
                 titleId = "nextdns.io belum ada di Allowlist",
                 titleEn = "nextdns.io is not in Allowlist yet",
-                messageId = "Disarankan ${guideRepo.displayName} agar akses dashboard & aplikasi NextDNS tidak pernah ikut terblokir oleh blocklist pihak ketiga.",
-                messageEn = "Recommended by ${guideRepo.displayName} so third-party blocklists can never block NextDNS itself.",
+                messageId = if (guideRepo == null) {
+                    "Izinkan nextdns.io agar akses dashboard dan aplikasi NextDNS tetap tersedia."
+                } else {
+                    "Disarankan ${guideRepo.displayName} agar akses dashboard & aplikasi NextDNS tidak pernah ikut terblokir oleh blocklist pihak ketiga."
+                },
+                messageEn = if (guideRepo == null) {
+                    "Allow nextdns.io to keep the NextDNS dashboard and apps accessible."
+                } else {
+                    "Recommended by ${guideRepo.displayName} so third-party blocklists can never block NextDNS itself."
+                },
                 fixLabelId = "Izinkan",
                 fixLabelEn = "Allow",
                 fixAction = HealthFixAction.AllowNextDnsDomain,

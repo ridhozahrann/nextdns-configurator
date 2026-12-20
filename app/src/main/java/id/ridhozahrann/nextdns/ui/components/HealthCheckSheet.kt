@@ -138,7 +138,11 @@ internal fun HealthCheckSheet(
                             val activeGuideLabelValue = activeGuideLabel
                                 ?: "${state.selectedGuideRepo.displayName} · ${state.selectedYokoffingTier.localizedLabel(isEnglish, state.selectedGuideRepo)}"
                             Text(
-                                text = "${strings.guideReferenceLabel}: $activeGuideLabelValue",
+                                text = if (state.isCustomProtection) {
+                                    "${strings.protectionModeLabel} · $activeGuideLabelValue"
+                                } else {
+                                    "${strings.guideReferenceLabel}: $activeGuideLabelValue"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -543,7 +547,7 @@ internal fun HealthCheckSheet(
                 }
             }
 
-            if (section == HealthCheckSection.PROFILE && report.warningCount > 0) item {
+            if (section == HealthCheckSection.PROFILE && report.warningCount > 0 && !state.isCustomProtection) item {
                 FilledTonalButton(
                     onClick = onResetToSetAndForget,
                     enabled = canEdit && !state.isApplyingGuidePreset,
