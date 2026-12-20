@@ -2,7 +2,9 @@ package id.ridhozahrann.nextdns
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -25,6 +27,7 @@ import id.ridhozahrann.nextdns.core.backup.ProfileSnapshotSummary
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.storage.AppThemeMode
+import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
@@ -476,20 +479,32 @@ class CriticalFlowsComposeTest {
     @Test
     fun onboardingWizardSheet_stepsThroughAndCompletes() {
         var completed = false
+        var selectedReference by mutableStateOf<GuideReferenceRepo?>(GuideReferenceRepo.YOKOFFING)
         composeRule.setContent {
             TestScreenHost {
                 OnboardingWizardSheet(
                     state = AppUiState(
                         activeProfile = NextDnsProfile(id = "abc123", name = "Personal"),
                         privateDnsDeviceName = "Pixel",
+                        selectedGuideRepo = selectedReference ?: GuideReferenceRepo.YOKOFFING,
+                        isCustomProtection = selectedReference == null,
                     ),
                     onDeviceNameChange = {},
                     onCopyHostname = {},
                     onCheckDnsConnection = {},
                     onComplete = { completed = true },
+                    onSelectReference = { selectedReference = it },
                 )
             }
         }
+
+        composeRule.onNodeWithText(AppStrings.En.chooseProtectionTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(GuideReferenceRepo.YOKOFFING.displayName).assertIsDisplayed()
+        composeRule.onNodeWithText(GuideReferenceRepo.KHANH.displayName).performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals(GuideReferenceRepo.KHANH, selectedReference) }
+        composeRule.onNodeWithText(AppStrings.En.customProtectionTitle).performScrollTo().performClick()
+        composeRule.runOnIdle { assertNull(selectedReference) }
+        composeRule.onNodeWithText(AppStrings.En.onboardingNext).performScrollTo().performClick()
 
         composeRule.onNodeWithText(AppStrings.En.onboardingStep1Title).assertIsDisplayed()
         composeRule.onNodeWithText(AppStrings.En.onboardingNext).performClick()

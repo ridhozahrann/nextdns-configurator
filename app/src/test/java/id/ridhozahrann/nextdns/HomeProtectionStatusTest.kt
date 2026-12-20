@@ -1,10 +1,12 @@
 package id.ridhozahrann.nextdns
 
+import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.KhanhMarkdownParser
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingMarkdownParser
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
+import id.ridhozahrann.nextdns.data.guide.YokoffingToggleItem
 import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.data.model.HealthCheckItem
 import id.ridhozahrann.nextdns.data.model.HealthSeverity
@@ -16,6 +18,7 @@ import id.ridhozahrann.nextdns.data.model.SettingsConfig
 import id.ridhozahrann.nextdns.ui.screens.HomePrimaryAction
 import id.ridhozahrann.nextdns.ui.screens.ProfileHealthStatus
 import id.ridhozahrann.nextdns.ui.screens.detectProfileTier
+import id.ridhozahrann.nextdns.ui.screens.compareCustomProtection
 import id.ridhozahrann.nextdns.ui.screens.resolveHomePrimaryAction
 import id.ridhozahrann.nextdns.ui.screens.resolveProfileHealthStatus
 import id.ridhozahrann.nextdns.ui.state.AppUiState
@@ -27,6 +30,45 @@ import org.junit.Test
 import java.io.File
 
 class HomeProtectionStatusTest {
+
+    @Test
+    fun `custom comparison distinguishes differing recommendations and unavailable settings`() {
+        val strings = AppStrings.En
+        val guides = GuideReferenceRepo.entries.associateWith { repo ->
+            YokoffingGuideData(
+                repo = repo,
+                toggles = listOf(
+                    YokoffingToggleItem(
+                        id = "rebinding",
+                        section = "security",
+                        apiKey = "dnsRebinding",
+                        heading = "DNS Rebinding",
+                        title = "DNS Rebinding",
+                        recommended = repo == GuideReferenceRepo.YOKOFFING,
+                        rationale = "Local network protection",
+                    ),
+                ),
+            )
+        }
+        val state = AppUiState(
+            isCustomProtection = true,
+            security = SecurityConfig(boolToggles = mapOf("dnsRebinding" to true)),
+        )
+        val row = compareCustomProtection(state, guides, strings).single { it.title == "DNS Rebinding" }
+        assertEquals(listOf(strings.customCompareOn, strings.customCompareOn, strings.customCompareOff), row.values)
+        assertTrue(row.differs)
+
+        val missing = compareCustomProtection(
+            state.copy(security = SecurityConfig.EMPTY),
+            guides - GuideReferenceRepo.KHANH,
+            strings,
+        ).single { it.title == "DNS Rebinding" }
+        assertEquals(
+            listOf(strings.customCompareUnavailable, strings.customCompareOn, strings.customCompareNotSpecified),
+            missing.values,
+        )
+        assertFalse(missing.differs)
+    }
 
     private fun loadBundledGuide(repo: GuideReferenceRepo): YokoffingGuideData {
         val assetName = repo.bundledAssetName

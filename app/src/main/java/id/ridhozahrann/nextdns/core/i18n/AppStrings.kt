@@ -87,6 +87,21 @@ interface AppStrings {
     val presetGuidePickerSubtitle: String
     val presetYokoffingGuideDescription: String
     val presetKhanhGuideDescription: String
+    val chooseProtectionTitle: String
+    val chooseProtectionBody: String
+    val customProtectionTitle: String
+    val customProtectionDescription: String
+    val customCompareTitle: String
+    val customCompareBody: String
+    val customCompareAll: String
+    val customCompareDifferences: String
+    val customCompareNoDifferences: String
+    val customCompareUnavailable: String
+    val customCompareNotSpecified: String
+    val customCompareOn: String
+    val customCompareOff: String
+    val customCompareEdit: String
+    val customCompareLoading: String
     val presetAppAccessTitle: String
     val presetParentalBlocksFormat: String
     val presetFilterImpact: String
@@ -644,7 +659,7 @@ interface AppStrings {
     val whyBlockedCategoryRule: String
     // Onboarding setup wizard
     val onboardingTitle: String
-    val onboardingStepFormat: String // %d = current step (1..3)
+    val onboardingStepFormat: String // %d = current step (1..4)
     val onboardingSkip: String
     val onboardingNext: String
     val onboardingBack: String
@@ -778,6 +793,21 @@ interface AppStrings {
             override val presetGuidePickerSubtitle = "The reference guide provides the settings used in each preset."
             override val presetYokoffingGuideDescription = "Modes for different levels of filtering: Set & Forget, Balanced, and Strict."
             override val presetKhanhGuideDescription = "Modes for different devices and networks: Phone & Laptop, Home & PC, and Office."
+            override val chooseProtectionTitle = "Choose protection"
+            override val chooseProtectionBody = "Pick a guide to review on Home, or manage your profile yourself."
+            override val customProtectionTitle = "Custom"
+            override val customProtectionDescription = "Use your own settings and compare them with both guides."
+            override val customCompareTitle = "Compare your setup"
+            override val customCompareBody = "See how your current profile differs from the everyday preset in each guide."
+            override val customCompareAll = "All compared"
+            override val customCompareDifferences = "Differences"
+            override val customCompareNoDifferences = "No differences in the compared settings."
+            override val customCompareUnavailable = "Unavailable"
+            override val customCompareNotSpecified = "Not specified"
+            override val customCompareOn = "On"
+            override val customCompareOff = "Off"
+            override val customCompareEdit = "Open Settings"
+            override val customCompareLoading = "Loading reference guides…"
             override val presetAppAccessTitle = "App and site access"
             override val presetParentalBlocksFormat = "Turns on parental controls for %s."
             override val presetFilterImpact = "Filtering changes can affect messaging, social media, or sign-in. If an app stops loading, check its blocked requests in Logs."
@@ -1315,7 +1345,7 @@ interface AppStrings {
             override val whyBlockedCategoryDenylist = "Denylist"
             override val whyBlockedCategoryRule = "Rule"
             override val onboardingTitle = "Quick Setup"
-            override val onboardingStepFormat = "Step %d of 3"
+            override val onboardingStepFormat = "Step %d of 4"
             override val onboardingSkip = "Skip"
             override val onboardingNext = "Next"
             override val onboardingBack = "Back"

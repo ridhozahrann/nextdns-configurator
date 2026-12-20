@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -24,6 +25,11 @@ import id.ridhozahrann.nextdns.core.storage.InMemoryApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.InMemoryPreferencesStore
 import id.ridhozahrann.nextdns.data.api.NextDnsApiClient
 import id.ridhozahrann.nextdns.data.api.NextDnsRepository
+import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
+import id.ridhozahrann.nextdns.data.guide.MultiRepoGuideRepository
+import id.ridhozahrann.nextdns.data.guide.StaticYokoffingGuideRepository
+import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
+import id.ridhozahrann.nextdns.data.guide.YokoffingToggleItem
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DnsConnectionTestResult
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
@@ -64,6 +70,26 @@ class ProfileJourneyTest {
                 keyStore = InMemoryApiKeyStore(),
                 prefsStore = InMemoryPreferencesStore(onboardingCompleted = false),
                 catalog = FeatureCatalog.EMPTY,
+                guideRepository = MultiRepoGuideRepository(
+                    GuideReferenceRepo.entries.associateWith { repo ->
+                        StaticYokoffingGuideRepository(
+                            YokoffingGuideData(
+                                repo = repo,
+                                toggles = listOf(
+                                    YokoffingToggleItem(
+                                        id = "dns-rebinding",
+                                        section = "security",
+                                        apiKey = "dnsRebinding",
+                                        heading = "DNS Rebinding",
+                                        title = "DNS Rebinding comparison",
+                                        recommended = repo == GuideReferenceRepo.YOKOFFING,
+                                        rationale = "Compare local network protection.",
+                                    ),
+                                ),
+                            ),
+                        )
+                    },
+                ),
                 debounceMillis = 0,
             )
         }
@@ -89,6 +115,10 @@ class ProfileJourneyTest {
             composeRule.onNode(keyField).performTextInput("emulator_fixture_key_only")
             composeRule.onNodeWithText(strings.connectAccount).performScrollTo().performClick()
             composeRule.waitUntil(5_000) { viewModel.uiState.value.showOnboardingWizard }
+            composeRule.onNodeWithText(strings.chooseProtectionTitle).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText(strings.customProtectionTitle).performScrollTo().performClick()
+            composeRule.runOnIdle { check(viewModel.uiState.value.isCustomProtection) }
+            composeRule.onNodeWithText(strings.onboardingNext).performScrollTo().performClick()
             composeRule.onNodeWithText(strings.onboardingStep1Title).performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText(strings.onboardingNext).performScrollTo().performClick()
             composeRule.onNodeWithText(strings.onboardingNext).performScrollTo().performClick()
@@ -103,6 +133,21 @@ class ProfileJourneyTest {
             composeRule.onNodeWithText(strings.deviceStatusVerified).assertIsDisplayed()
             homeList.performScrollToNode(hasText(strings.profileHealthNoCriticalIssues))
             composeRule.onNodeWithText(strings.profileHealthNoCriticalIssues).assertIsDisplayed()
+
+            homeList.performScrollToNode(hasText(strings.customProtectionTitle))
+            composeRule.onNodeWithText(strings.customProtectionTitle).performClick()
+            composeRule.onNodeWithText(strings.customCompareTitle).assertIsDisplayed()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodes(hasText("Yokoffing · Set & Forget", substring = true))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val comparisonList = composeRule.onNodeWithTag("custom-protection-comparison")
+            comparisonList.performScrollToNode(hasText("DNS Rebinding comparison"))
+            composeRule.onNodeWithText("DNS Rebinding comparison").assertIsDisplayed()
+            composeRule.onNodeWithText(strings.customCompareOff).assertIsDisplayed()
+            comparisonList.performScrollToNode(hasText(strings.customCompareEdit))
+            composeRule.onNodeWithText(strings.customCompareEdit).performClick()
+            composeRule.onNodeWithText(strings.sectionProfileControls).assertIsDisplayed()
 
             composeRule.onNodeWithText(strings.navLogs).performClick()
             val logSearch = composeRule.onNode(hasSetTextAction() and hasText(strings.searchLogsLabel))

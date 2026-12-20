@@ -97,8 +97,8 @@ internal data class GuideEvaluationSummary(
 internal fun evaluateGuideProfile(
     state: AppUiState,
     tier: YokoffingTier,
+    guide: YokoffingGuideData = state.yokoffingGuide,
 ): GuideEvaluationSummary {
-    val guide = state.yokoffingGuide
     val claimedKeysBySection = guide.toggles
         .filter { !it.apiKey.isNullOrBlank() }
         .groupBy { it.section }
