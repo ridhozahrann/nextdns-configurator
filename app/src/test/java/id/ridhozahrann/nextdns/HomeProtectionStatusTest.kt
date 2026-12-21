@@ -55,7 +55,8 @@ class HomeProtectionStatusTest {
             security = SecurityConfig(boolToggles = mapOf("dnsRebinding" to true)),
         )
         val row = compareCustomProtection(state, guides, strings).single { it.title == "DNS Rebinding" }
-        assertEquals(listOf(strings.customCompareOn, strings.customCompareOn, strings.customCompareOff), row.values)
+        assertEquals(listOf(strings.customCompareOn, strings.customCompareOn, strings.customCompareOff), row.values.map { it.text })
+        assertEquals(listOf(true, true, false), row.values.map { it.enabled })
         assertTrue(row.differs)
 
         val missing = compareCustomProtection(
@@ -64,10 +65,49 @@ class HomeProtectionStatusTest {
             strings,
         ).single { it.title == "DNS Rebinding" }
         assertEquals(
-            listOf(strings.customCompareUnavailable, strings.customCompareOn, strings.customCompareNotSpecified),
-            missing.values,
+            listOf(strings.customCompareUnavailable, strings.customCompareOn, strings.customCompareUnavailable),
+            missing.values.map { it.text },
         )
+        assertEquals(listOf(null, true, null), missing.values.map { it.enabled })
         assertFalse(missing.differs)
+    }
+
+    @Test
+    fun `comparison displays bundled everyday preset targets and distinguishes unspecified blocklists`() {
+        val guides = GuideReferenceRepo.entries.associateWith(::loadBundledGuide)
+        val yokoffing = guides.getValue(GuideReferenceRepo.YOKOFFING)
+        val khanh = guides.getValue(GuideReferenceRepo.KHANH)
+        val baseline = matchedBaselineState(GuideReferenceRepo.YOKOFFING, YokoffingTier.SET_AND_FORGET)
+        val state = baseline.copy(
+            privacy = baseline.privacy.copy(activeBlocklistIds = baseline.privacy.activeBlocklistIds + "custom-regional-list"),
+        )
+        val rows = compareCustomProtection(state, guides, AppStrings.En)
+
+        fun assertToggle(key: String, expected: List<Boolean?>) {
+            val item = yokoffing.toggles.firstOrNull { it.apiKey == key }
+                ?: khanh.toggles.first { it.apiKey == key }
+            assertEquals(expected, rows.single { it.title == item.title }.values.map { it.enabled })
+        }
+
+        assertToggle("nrd", listOf(false, false, false))
+        assertToggle("tunnelingEndpoints", listOf(true, true, false))
+        assertToggle("dnsRebinding", listOf(true, true, false))
+        assertToggle("untrustedCertificates", listOf(false, false, true))
+        assertToggle("dnsPayloadDelivery", listOf(true, true, false))
+        assertToggle("performance.ecs", listOf(true, true, false))
+        assertToggle("performance.cacheBoost", listOf(true, true, true))
+        assertToggle("bav", listOf(true, true, false))
+        assertToggle("safeSearch", listOf(null, null, false))
+
+        val blocklists = rows.filter { it.section == AppStrings.En.blocklistsHeader }
+        fun assertBlocklist(id: String, expected: List<Boolean?>) {
+            val title = YokoffingGuideData.formatShortBlocklistName(id)
+            assertEquals(expected, blocklists.single { it.title == title }.values.map { it.enabled })
+        }
+        assertBlocklist("hagezi-multi-normal", listOf(true, true, true))
+        assertBlocklist("nextdns-recommended", listOf(false, false, false))
+        assertBlocklist("adguard-dns-filter", listOf(false, null, false))
+        assertBlocklist("custom-regional-list", listOf(true, null, null))
     }
 
     private fun loadBundledGuide(repo: GuideReferenceRepo): YokoffingGuideData {

@@ -4,8 +4,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -145,7 +147,10 @@ class ProfileJourneyTest {
             val comparisonList = composeRule.onNodeWithTag("custom-protection-comparison")
             comparisonList.performScrollToNode(hasText("DNS Rebinding comparison"))
             composeRule.onNodeWithText("DNS Rebinding comparison").assertIsDisplayed()
-            composeRule.onNodeWithText(strings.customCompareOff).assertIsDisplayed()
+            composeRule.onNode(
+                hasAnyAncestor(hasTestTag("custom-comparison-row:DNS Rebinding comparison")) and
+                    hasText(strings.customCompareOff),
+            ).assertIsDisplayed()
             comparisonList.performScrollToNode(hasText(strings.customCompareEdit))
             composeRule.onNodeWithText(strings.customCompareEdit).performClick()
             composeRule.onNodeWithText(strings.sectionProfileControls).assertIsDisplayed()

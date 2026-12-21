@@ -362,6 +362,11 @@ interface AppStrings {
     val analyticsDetailsShow: String
     val analyticsDetailsHide: String
     val analyticsTimelineTitle: String
+    val analyticsIntervalFormat: String
+    val analyticsPreviousInterval: String
+    val analyticsNextInterval: String
+    val analyticsOldest: String
+    val analyticsLatest: String
     val analyticsMonthlyQuotaLabel: String
     val analyticsEncryptedLabel: String
     val analyticsDnssecLabel: String
@@ -802,14 +807,14 @@ interface AppStrings {
             override val customProtectionTitle = "Custom"
             override val customProtectionDescription = "Use your own settings and compare them with both guides."
             override val customCompareTitle = "Compare your setup"
-            override val customCompareBody = "See how your current profile differs from the everyday preset in each guide."
-            override val customCompareAll = "All compared"
+            override val customCompareBody = "Custom shows your current profile. Yokoffing and khanh0209q show their everyday preset targets."
+            override val customCompareAll = "All settings"
             override val customCompareDifferences = "Differences"
             override val customCompareNoDifferences = "No differences in the compared settings."
             override val customCompareUnavailable = "Unavailable"
             override val customCompareNotSpecified = "Not specified"
-            override val customCompareOn = "On"
-            override val customCompareOff = "Off"
+            override val customCompareOn = "Enabled"
+            override val customCompareOff = "Disabled"
             override val customCompareEdit = "Open Settings"
             override val customCompareLoading = "Loading reference guides…"
             override val presetAppAccessTitle = "App and site access"
@@ -1063,6 +1068,11 @@ interface AppStrings {
             override val analyticsDetailsShow = "Details"
             override val analyticsDetailsHide = "Hide"
             override val analyticsTimelineTitle = "Query activity"
+            override val analyticsIntervalFormat = "Interval %d of %d · %s"
+            override val analyticsPreviousInterval = "Previous interval"
+            override val analyticsNextInterval = "Next interval"
+            override val analyticsOldest = "Oldest"
+            override val analyticsLatest = "Latest"
             override val analyticsMonthlyQuotaLabel = "Free-tier monthly quota"
             override val analyticsEncryptedLabel = "Encrypted DNS"
             override val analyticsDnssecLabel = "DNSSEC Validated"

@@ -9,24 +9,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -38,7 +44,9 @@ import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
+import id.ridhozahrann.nextdns.data.guide.YokoffingToggleItem
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
+import id.ridhozahrann.nextdns.data.model.AnalyticsRange
 import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.DomainListType
@@ -53,11 +61,14 @@ import id.ridhozahrann.nextdns.data.model.PrivacyConfig
 import id.ridhozahrann.nextdns.data.model.ProfileFullConfig
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.data.model.SettingsConfig
+import id.ridhozahrann.nextdns.data.model.StatusSeriesBucket
 import id.ridhozahrann.nextdns.ui.components.OnboardingWizardSheet
 import id.ridhozahrann.nextdns.ui.components.ProfileCompareSheet
 import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
 import id.ridhozahrann.nextdns.ui.components.WhyBlockedSheet
 import id.ridhozahrann.nextdns.ui.screens.AppLockScreen
+import id.ridhozahrann.nextdns.ui.screens.AnalyticsTimelineChart
+import id.ridhozahrann.nextdns.ui.screens.CustomProtectionSheet
 import id.ridhozahrann.nextdns.ui.screens.AuthScreen
 import id.ridhozahrann.nextdns.ui.screens.HomeScreen
 import id.ridhozahrann.nextdns.ui.screens.HomeStatusSection
@@ -184,6 +195,112 @@ class CriticalFlowsComposeTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun comparisonStatusColorsAreGreenAndYellowWithReadableText() {
+        composeRule.setContent {
+            for (mode in listOf(AppThemeMode.LIGHT, AppThemeMode.DARK)) {
+                NextDnsTheme(themeMode = mode) {
+                    val colors = NextDnsThemeTokens.semantic
+                    val enabled = colors.successContainer
+                    val disabled = colors.offContainer
+                    assertTrue(enabled.green > enabled.red && enabled.green > enabled.blue)
+                    assertTrue(disabled.red > disabled.blue && disabled.green > disabled.blue)
+                    for ((background, foreground) in listOf(
+                        enabled to colors.onSuccessContainer,
+                        disabled to colors.onOffContainer,
+                    )) {
+                        val bg = background.luminance()
+                        val fg = foreground.luminance()
+                        val contrast = (maxOf(bg, fg) + 0.05f) / (minOf(bg, fg) + 0.05f)
+                        assertTrue("Comparison contrast in $mode was $contrast", contrast >= 4.5f)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun customComparisonShowsMatchingSettingsByDefaultAndCanFilterDifferences() {
+        val strings = AppStrings.En
+        val guides = GuideReferenceRepo.entries.associateWith { repo ->
+            YokoffingGuideData(
+                repo = repo,
+                toggles = listOf(
+                    YokoffingToggleItem(
+                        id = "matching", section = "security", apiKey = "threatIntelligenceFeeds",
+                        heading = "Matching setting", title = "Matching setting",
+                        recommended = true, rationale = "Shared recommendation",
+                    ),
+                    YokoffingToggleItem(
+                        id = "different", section = "security", apiKey = "dnsRebinding",
+                        heading = "Different setting", title = "Different setting",
+                        recommended = repo == GuideReferenceRepo.YOKOFFING, rationale = "Different recommendation",
+                    ),
+                ),
+            )
+        }
+        composeRule.setContent {
+            CompactDarkHost {
+                CustomProtectionSheet(
+                    state = AppUiState(security = SecurityConfig(
+                        boolToggles = mapOf("threatIntelligenceFeeds" to true, "dnsRebinding" to true),
+                    )),
+                    loadComparisonGuides = { guides },
+                    onSelectGuideRepo = {},
+                    onOpenProfileSettings = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val list = composeRule.onNodeWithTag("custom-protection-comparison")
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasText(strings.customCompareAll)).fetchSemanticsNodes().isNotEmpty()
+        }
+        list.performScrollToNode(hasText("Matching setting"))
+        composeRule.onNodeWithText("Matching setting").assertIsDisplayed()
+        val enabledInMatching = hasAnyAncestor(hasTestTag("custom-comparison-row:Matching setting")) and
+            hasText(strings.customCompareOn)
+        assertEquals(3, composeRule.onAllNodes(enabledInMatching).fetchSemanticsNodes().size)
+
+        list.performScrollToNode(hasText(strings.customCompareDifferences))
+        composeRule.onNodeWithText(strings.customCompareDifferences).performClick()
+        list.performScrollToNode(hasText("Different setting"))
+        val differentRow = hasAnyAncestor(hasTestTag("custom-comparison-row:Different setting"))
+        composeRule.onNode(differentRow and hasText(strings.customCompareOff)).assertIsDisplayed()
+        composeRule.onNodeWithText("Matching setting").assertDoesNotExist()
+    }
+
+    @Test
+    fun queryActivityChartShowsExactIntervalCountsAndSupportsTapAndNavigation() {
+        val strings = AppStrings.En
+        val series = listOf(
+            StatusSeriesBucket(index = 0, defaultCount = 50, blockedCount = 20, allowedCount = 3),
+            StatusSeriesBucket(index = 1, defaultCount = 0, blockedCount = 0, allowedCount = 0),
+            StatusSeriesBucket(index = 2, defaultCount = 215, blockedCount = 5, allowedCount = 4),
+        )
+        composeRule.setContent {
+            CompactDarkHost {
+                AnalyticsTimelineChart(series, AnalyticsRange.LAST_24H)
+            }
+        }
+        fun intervalLabel(index: Int) = String.format(Locale.ROOT, strings.analyticsIntervalFormat, index, 3, "1h")
+        composeRule.onNodeWithText(intervalLabel(3)).assertIsDisplayed()
+        composeRule.onNodeWithText("224").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(strings.analyticsNextInterval).assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription(strings.analyticsPreviousInterval).performClick()
+        composeRule.onNodeWithText(intervalLabel(2)).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("query-activity-chart").performTouchInput {
+            click(Offset(width * 0.1f, height * 0.5f))
+        }
+        composeRule.onNodeWithText(intervalLabel(1)).assertIsDisplayed()
+        composeRule.onNodeWithText("73").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(strings.analyticsPreviousInterval).assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription(strings.analyticsNextInterval).assertIsEnabled()
     }
 
     @Test
