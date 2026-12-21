@@ -1,6 +1,7 @@
 package id.ridhozahrann.nextdns.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -36,41 +39,28 @@ import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
+import id.ridhozahrann.nextdns.data.guide.YokoffingBlocklistTierPlan
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.ui.components.ProtectionReferences
+import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.state.AppUiState
+import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 import kotlinx.coroutines.CancellationException
 
+internal data class CustomComparisonValue(
+    val text: String,
+    val enabled: Boolean? = null,
+)
+
 internal data class CustomComparisonRow(
+    val section: String,
     val title: String,
-    val values: List<String>,
+    val values: List<CustomComparisonValue>,
     val differs: Boolean,
     val impact: String? = null,
 )
-
-private fun <T> comparisonRow(
-    title: String,
-    current: T?,
-    yokoffing: T?,
-    khanh: T?,
-    strings: AppStrings,
-    format: (T) -> String,
-    impact: String? = null,
-): CustomComparisonRow {
-    val targets = listOfNotNull(yokoffing, khanh)
-    return CustomComparisonRow(
-        title = title,
-        values = listOf(
-            current?.let(format) ?: strings.customCompareUnavailable,
-            yokoffing?.let(format) ?: strings.customCompareNotSpecified,
-            khanh?.let(format) ?: strings.customCompareNotSpecified,
-        ),
-        differs = (current != null && targets.any { it != current }) || targets.distinct().size > 1,
-        impact = impact,
-    )
-}
 
 internal fun compareCustomProtection(
     state: AppUiState,
@@ -80,6 +70,32 @@ internal fun compareCustomProtection(
     val tier = YokoffingTier.SET_AND_FORGET
     val yokoffing = guides[GuideReferenceRepo.YOKOFFING]
     val khanh = guides[GuideReferenceRepo.KHANH]
+
+    fun <T> comparisonRow(
+        section: String,
+        title: String,
+        current: T?,
+        yokoffingTarget: T?,
+        khanhTarget: T?,
+        format: (T) -> String,
+        impact: String? = null,
+    ): CustomComparisonRow {
+        fun value(value: T?, missing: String) =
+            CustomComparisonValue(value?.let(format) ?: missing, value as? Boolean)
+        val targets = listOfNotNull(yokoffingTarget, khanhTarget)
+        return CustomComparisonRow(
+            section = section,
+            title = title,
+            values = listOf(
+                value(current, strings.customCompareUnavailable),
+                value(yokoffingTarget, if (yokoffing == null) strings.customCompareUnavailable else strings.customCompareNotSpecified),
+                value(khanhTarget, if (khanh == null) strings.customCompareUnavailable else strings.customCompareNotSpecified),
+            ),
+            differs = (current != null && targets.any { it != current }) || targets.distinct().size > 1,
+            impact = impact,
+        )
+    }
+
     fun toggles(guide: YokoffingGuideData?): Map<Pair<String, String>, EvaluatedToggle> =
         guide?.let { evaluateGuideProfile(state, tier, it) }?.evaluatedToggles.orEmpty()
             .mapNotNull { item -> item.resolvedKey?.let { key -> (item.item.section to key) to item } }
@@ -90,15 +106,37 @@ internal fun compareCustomProtection(
     fun listValue(ids: Set<String>): String =
         ids.sorted().joinToString("\n").ifEmpty { strings.noneLabel }
 
+    val yokoffingPlan = yokoffing?.blocklistPlanFor(tier)
+    val khanhPlan = khanh?.blocklistPlanFor(tier)
+    fun blocklistTarget(plan: YokoffingBlocklistTierPlan?, id: String): Boolean? = when {
+        plan == null -> null
+        id in plan.recommendedBlocklistIds -> true
+        (plan.removeNextDnsRecommended && id == "nextdns-recommended") ||
+            id in plan.omittedBlocklistIds ||
+            id in YokoffingGuideData.MANAGED_HAGEZI_AND_DEFAULT_BLOCKLISTS -> false
+        else -> null
+    }
+    val blocklistIds = buildSet {
+        addAll(state.privacy.activeBlocklistIds)
+        listOfNotNull(yokoffingPlan, khanhPlan).forEach { plan ->
+            addAll(plan.recommendedBlocklistIds)
+            addAll(plan.omittedBlocklistIds)
+            if (plan.removeNextDnsRecommended) add("nextdns-recommended")
+        }
+    }.sortedBy { YokoffingGuideData.formatShortBlocklistName(it) }
+    val formatBoolean: (Boolean) -> String = { if (it) strings.customCompareOn else strings.customCompareOff }
+
     return buildList {
-        add(comparisonRow(
-            title = strings.blocklistsHeader,
-            current = state.privacy.activeBlocklistIds,
-            yokoffing = yokoffing?.blocklistPlanFor(tier)?.recommendedBlocklistIds?.toSet(),
-            khanh = khanh?.blocklistPlanFor(tier)?.recommendedBlocklistIds?.toSet(),
-            strings = strings,
-            format = { ids -> listValue(ids.map { YokoffingGuideData.formatShortBlocklistName(it) }.toSet()) },
-        ))
+        blocklistIds.forEach { id ->
+            add(comparisonRow(
+                section = strings.blocklistsHeader,
+                title = YokoffingGuideData.formatShortBlocklistName(id),
+                current = id in state.privacy.activeBlocklistIds,
+                yokoffingTarget = blocklistTarget(yokoffingPlan, id),
+                khanhTarget = blocklistTarget(khanhPlan, id),
+                format = formatBoolean,
+            ))
+        }
         (yokoffingToggles.keys + khanhToggles.keys).forEach { (section, key) ->
             val left = yokoffingToggles[section to key]
             val right = khanhToggles[section to key]
@@ -111,55 +149,61 @@ internal fun compareCustomProtection(
                 "settings" -> state.settings.boolToggles[key]
                 else -> null
             }
+            val sectionTitle = when (section) {
+                "security" -> strings.compareSectionSecurity
+                "privacy" -> strings.compareSectionPrivacy
+                "parentalControl" -> strings.compareSectionParental
+                else -> strings.compareSectionSettings
+            }
             add(comparisonRow(
+                section = sectionTitle,
                 title = metadata?.localizedTitle(strings.isEnglish) ?: item.title,
                 current = current,
-                yokoffing = left?.targetValue,
-                khanh = right?.targetValue,
-                strings = strings,
-                format = { if (it) strings.customCompareOn else strings.customCompareOff },
+                yokoffingTarget = left?.targetValue,
+                khanhTarget = right?.targetValue,
+                format = formatBoolean,
                 impact = metadata?.localizedImpact(strings.isEnglish)?.takeIf(String::isNotBlank)
                     ?: item.localizedRationale(strings.isEnglish).takeIf(String::isNotBlank),
             ))
         }
         add(comparisonRow(
+            strings.compareSectionSettings,
             strings.logRetentionHeader,
             state.settings.logRetention,
             yokoffing?.recommendedLogRetention,
             khanh?.recommendedLogRetention,
-            strings,
             format = { formatRetentionLabel(it, strings.isEnglish) },
         ))
         add(comparisonRow(
+            strings.compareSectionSettings,
             strings.logLocationHeader,
             state.settings.logLocation,
             yokoffing?.recommendedLogLocation,
             khanh?.recommendedLogLocation,
-            strings,
             format = { it },
         ))
         add(comparisonRow(
+            strings.compareSectionParental,
             strings.parentalCategoriesHeader,
             state.parentalControl.categories.filterValues { it }.keys,
             yokoffing?.recommendedParentalCategories?.get(tier)?.toSet(),
             khanh?.recommendedParentalCategories?.get(tier)?.toSet(),
-            strings,
             format = ::listValue,
         ))
         add(comparisonRow(
+            strings.compareSectionPrivacy,
             strings.nativeTrackingTitle,
             state.privacy.activeNativeIds,
             yokoffing?.takeIf { it.clearNativeTrackingWhenApplying }?.let { emptySet() },
             khanh?.takeIf { it.clearNativeTrackingWhenApplying }?.let { emptySet() },
-            strings,
             format = ::listValue,
         ))
         add(comparisonRow(
+            strings.compareSectionParental,
             strings.applyDialogParentalServiceUnit,
             state.parentalControl.services.filterValues { it }.keys,
             yokoffing?.takeIf { it.clearParentalServicesWhenApplying }?.let { emptySet() },
             khanh?.takeIf { it.clearParentalServicesWhenApplying }?.let { emptySet() },
-            strings,
             format = ::listValue,
         ))
     }
@@ -177,7 +221,7 @@ internal fun CustomProtectionSheet(
     val strings = LocalStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var guides by remember { mutableStateOf<Map<GuideReferenceRepo, YokoffingGuideData>?>(null) }
-    var differencesOnly by remember { mutableStateOf(true) }
+    var differencesOnly by remember { mutableStateOf(false) }
     var showReferences by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -196,6 +240,14 @@ internal fun CustomProtectionSheet(
         compareCustomProtection(state, availableGuides, strings)
     }
     val visibleRows = if (differencesOnly) rows.filter { it.differs } else rows
+    val rowsBySection = visibleRows.groupBy { it.section }
+    val sections = listOf(
+        strings.compareSectionSecurity,
+        strings.blocklistsHeader,
+        strings.compareSectionPrivacy,
+        strings.compareSectionParental,
+        strings.compareSectionSettings,
+    )
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         LazyColumn(
@@ -243,8 +295,8 @@ internal fun CustomProtectionSheet(
                             Text("${repo.displayName} · $tier · $source", style = MaterialTheme.typography.labelMedium)
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(differencesOnly, { differencesOnly = true }, { Text(strings.customCompareDifferences) })
                             FilterChip(!differencesOnly, { differencesOnly = false }, { Text(strings.customCompareAll) })
+                            FilterChip(differencesOnly, { differencesOnly = true }, { Text(strings.customCompareDifferences) })
                         }
                     }
                 }
@@ -252,35 +304,91 @@ internal fun CustomProtectionSheet(
                     if (visibleRows.isEmpty()) {
                         item { Text(strings.customCompareNoDifferences, style = MaterialTheme.typography.bodyMedium) }
                     }
-                    items(visibleRows) { row ->
-                        TonalGroup {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(row.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                BoxWithConstraints {
-                                    val compact = maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.3f
-                                    FlowRow(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        maxItemsInEachRow = if (compact) 1 else 3,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        listOf(strings.customProtectionTitle, GuideReferenceRepo.YOKOFFING.displayName, GuideReferenceRepo.KHANH.displayName)
-                                            .zip(row.values).forEach { (label, value) ->
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    Text(value, style = MaterialTheme.typography.bodyMedium)
-                                                }
-                                            }
-                                    }
-                                }
-                                row.impact?.let {
-                                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                    sections.forEach { section ->
+                        val sectionRows = rowsBySection[section].orEmpty()
+                        if (sectionRows.isNotEmpty()) {
+                            item { SectionHeader(section) }
+                            items(sectionRows) { row ->
+                                CustomComparisonCard(row, strings)
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CustomComparisonCard(row: CustomComparisonRow, strings: AppStrings) {
+    val labels = listOf(
+        strings.customProtectionTitle,
+        GuideReferenceRepo.YOKOFFING.displayName,
+        GuideReferenceRepo.KHANH.displayName,
+    )
+    TonalGroup(modifier = Modifier.testTag("custom-comparison-row:${row.title}")) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(row.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            BoxWithConstraints {
+                val compact = maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.3f
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    maxItemsInEachRow = if (compact) 1 else 3,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    labels.zip(row.values).forEach { (label, value) ->
+                        if (compact) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    label,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Box(modifier = Modifier.weight(1f)) { ComparisonValue(value) }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                ComparisonValue(value)
+                            }
+                        }
+                    }
+                }
+            }
+            row.impact?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComparisonValue(value: CustomComparisonValue) {
+    val enabled = value.enabled
+    if (enabled == null) {
+        Text(value.text, style = MaterialTheme.typography.bodyMedium)
+    } else {
+        val semantic = NextDnsThemeTokens.semantic
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = if (enabled) semantic.successContainer else semantic.offContainer,
+            contentColor = if (enabled) semantic.onSuccessContainer else semantic.onOffContainer,
+        ) {
+            Text(
+                text = value.text,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
         }
     }
 }

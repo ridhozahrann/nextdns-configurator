@@ -15,12 +15,15 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -38,6 +41,7 @@ import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingGuideData
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
+import id.ridhozahrann.nextdns.data.guide.YokoffingToggleItem
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.data.model.DnsLogEntry
@@ -58,6 +62,7 @@ import id.ridhozahrann.nextdns.ui.components.ProfileCompareSheet
 import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
 import id.ridhozahrann.nextdns.ui.components.WhyBlockedSheet
 import id.ridhozahrann.nextdns.ui.screens.AppLockScreen
+import id.ridhozahrann.nextdns.ui.screens.CustomProtectionSheet
 import id.ridhozahrann.nextdns.ui.screens.AuthScreen
 import id.ridhozahrann.nextdns.ui.screens.HomeScreen
 import id.ridhozahrann.nextdns.ui.screens.HomeStatusSection
@@ -184,6 +189,83 @@ class CriticalFlowsComposeTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun comparisonStatusColorsAreGreenAndYellowWithReadableText() {
+        composeRule.setContent {
+            for (mode in listOf(AppThemeMode.LIGHT, AppThemeMode.DARK)) {
+                NextDnsTheme(themeMode = mode) {
+                    val colors = NextDnsThemeTokens.semantic
+                    val enabled = colors.successContainer
+                    val disabled = colors.offContainer
+                    assertTrue(enabled.green > enabled.red && enabled.green > enabled.blue)
+                    assertTrue(disabled.red > disabled.blue && disabled.green > disabled.blue)
+                    for ((background, foreground) in listOf(
+                        enabled to colors.onSuccessContainer,
+                        disabled to colors.onOffContainer,
+                    )) {
+                        val bg = background.luminance()
+                        val fg = foreground.luminance()
+                        val contrast = (maxOf(bg, fg) + 0.05f) / (minOf(bg, fg) + 0.05f)
+                        assertTrue("Comparison contrast in $mode was $contrast", contrast >= 4.5f)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun customComparisonShowsMatchingSettingsByDefaultAndCanFilterDifferences() {
+        val strings = AppStrings.En
+        val guides = GuideReferenceRepo.entries.associateWith { repo ->
+            YokoffingGuideData(
+                repo = repo,
+                toggles = listOf(
+                    YokoffingToggleItem(
+                        id = "matching", section = "security", apiKey = "threatIntelligenceFeeds",
+                        heading = "Matching setting", title = "Matching setting",
+                        recommended = true, rationale = "Shared recommendation",
+                    ),
+                    YokoffingToggleItem(
+                        id = "different", section = "security", apiKey = "dnsRebinding",
+                        heading = "Different setting", title = "Different setting",
+                        recommended = repo == GuideReferenceRepo.YOKOFFING, rationale = "Different recommendation",
+                    ),
+                ),
+            )
+        }
+        composeRule.setContent {
+            CompactDarkHost {
+                CustomProtectionSheet(
+                    state = AppUiState(security = SecurityConfig(
+                        boolToggles = mapOf("threatIntelligenceFeeds" to true, "dnsRebinding" to true),
+                    )),
+                    loadComparisonGuides = { guides },
+                    onSelectGuideRepo = {},
+                    onOpenProfileSettings = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val list = composeRule.onNodeWithTag("custom-protection-comparison")
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasText(strings.customCompareAll)).fetchSemanticsNodes().isNotEmpty()
+        }
+        list.performScrollToNode(hasText("Matching setting"))
+        composeRule.onNodeWithText("Matching setting").assertIsDisplayed()
+        val enabledInMatching = hasAnyAncestor(hasTestTag("custom-comparison-row:Matching setting")) and
+            hasText(strings.customCompareOn)
+        assertEquals(3, composeRule.onAllNodes(enabledInMatching).fetchSemanticsNodes().size)
+
+        list.performScrollToNode(hasText(strings.customCompareDifferences))
+        composeRule.onNodeWithText(strings.customCompareDifferences).performClick()
+        list.performScrollToNode(hasText("Different setting"))
+        val differentRow = hasAnyAncestor(hasTestTag("custom-comparison-row:Different setting"))
+        composeRule.onNode(differentRow and hasText(strings.customCompareOff)).assertIsDisplayed()
+        composeRule.onNodeWithText("Matching setting").assertDoesNotExist()
     }
 
     @Test
