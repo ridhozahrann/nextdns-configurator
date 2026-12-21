@@ -11,8 +11,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
+import id.ridhozahrann.nextdns.ui.components.ActionButton
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 
@@ -115,12 +117,16 @@ internal fun HomeStatusSection(
                 HomePrimaryAction.RETRY_PROFILE -> strings.retryProfileCheckAction to onRetryProfile
                 HomePrimaryAction.REVIEW_PROFILE -> strings.reviewProfileIssuesAction to onOpenProfileDetails
             }
-            Button(
+            ActionButton(
+                text = label,
                 onClick = onClick,
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            ) {
-                Text(label)
-            }
+                leadingIcon = when (action) {
+                    HomePrimaryAction.SET_UP_PRIVATE_DNS -> Icons.Rounded.Settings
+                    HomePrimaryAction.CHECK_CONNECTION, HomePrimaryAction.RETRY_PROFILE -> Icons.Rounded.Refresh
+                    HomePrimaryAction.REVIEW_PROFILE -> Icons.Rounded.Info
+                },
+            )
         }
     }
 }

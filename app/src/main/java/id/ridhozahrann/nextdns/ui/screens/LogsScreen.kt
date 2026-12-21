@@ -38,7 +38,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,6 +82,8 @@ import id.ridhozahrann.nextdns.data.model.LiveLogRefreshInterval
 import id.ridhozahrann.nextdns.data.model.LogReason
 import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.ui.components.GroupedListRow
+import id.ridhozahrann.nextdns.ui.components.ActionButton
+import id.ridhozahrann.nextdns.ui.components.ActionButtonStyle
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
 import id.ridhozahrann.nextdns.ui.components.StatusDot
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
@@ -372,39 +373,41 @@ fun LogsScreen(
             if (state.hasLoadedProfileData && !state.settings.valueFor("logs.enabled", fallback = true)) {
                 item(key = "logs_disabled_banner") {
                     TonalGroup(modifier = Modifier.padding(bottom = 12.dp)) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WarningAmber,
-                                contentDescription = null,
-                                tint = semantic.warning,
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Text(
-                                    text = strings.logsDisabledTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
+                                Icon(
+                                    imageVector = Icons.Rounded.WarningAmber,
+                                    contentDescription = null,
+                                    tint = semantic.warning,
                                 )
-                                Text(
-                                    text = strings.logsDisabledSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = strings.logsDisabledTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = strings.logsDisabledSubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
-                            FilledTonalButton(
+                            ActionButton(
+                                text = strings.enableLogsAction,
                                 onClick = onEnableLogs,
                                 enabled = canEdit,
-                            ) {
-                                Text(strings.enableLogsAction)
-                            }
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingIcon = Icons.Rounded.CheckCircleOutline,
+                            )
                         }
                     }
                 }
@@ -553,16 +556,22 @@ fun LogsScreen(
                                     state.logReasonFilter != null
                                 when {
                                     searchQuery.isNotEmpty() && hasStatusFilter && state.logReasonFilter == null -> {
-                                        FilledTonalButton(onClick = { onSelectStatus(LogStatusFilter.ALL) }) {
-                                            Text(strings.showAllLogStatuses)
-                                        }
+                                        ActionButton(
+                                            text = strings.showAllLogStatuses,
+                                            onClick = { onSelectStatus(LogStatusFilter.ALL) },
+                                            style = ActionButtonStyle.TONAL,
+                                        )
                                     }
-                                    hasAnyFilter -> FilledTonalButton(onClick = onClearFilters) {
-                                        Text(strings.clearFiltersAction)
-                                    }
-                                    else -> FilledTonalButton(onClick = onRefresh) {
-                                        Text(strings.refresh)
-                                    }
+                                    hasAnyFilter -> ActionButton(
+                                        text = strings.clearFiltersAction,
+                                        onClick = onClearFilters,
+                                        style = ActionButtonStyle.TONAL,
+                                    )
+                                    else -> ActionButton(
+                                        text = strings.refresh,
+                                        onClick = onRefresh,
+                                        style = ActionButtonStyle.TONAL,
+                                    )
                                 }
                             }
                         }
