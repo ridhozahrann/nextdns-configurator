@@ -1,0 +1,4 @@
+- Bandingkan pengaturan Custom, Yokoffing, dan Khanh dengan indikator hijau untuk aktif dan kuning untuk nonaktif.
+- Lihat semua pengaturan berdasarkan kategori, atau saring hanya perbedaannya.
+- Jelajahi grafik Query interaktif dengan navigasi interval, jumlah query, dan persentase pemblokiran.
+- Tampilan lebih mudah dibaca di light mode, dark mode, dan layar kecil.

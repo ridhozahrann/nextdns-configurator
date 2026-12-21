@@ -1,0 +1,4 @@
+- Compare Custom, Yokoffing, and Khanh settings side by side, with green Enabled and yellow Disabled indicators.
+- See all compared settings grouped by category, or filter to differences.
+- Explore Query activity with interactive bars, interval navigation, exact query counts, and the blocked percentage.
+- Improved readability in light and dark mode and on smaller screens.
