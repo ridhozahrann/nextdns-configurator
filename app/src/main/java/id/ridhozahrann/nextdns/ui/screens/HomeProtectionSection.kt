@@ -92,8 +92,8 @@ internal fun ProtectionModeSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 28.dp),
+                .padding(horizontal = NextDnsThemeTokens.screenHorizontal)
+                .padding(bottom = NextDnsThemeTokens.sheetBottom),
         ) {
             ProtectionLevelSection(
                 state = state,
@@ -441,8 +441,8 @@ internal fun ProtectionLevelSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
+                    .padding(horizontal = NextDnsThemeTokens.screenHorizontal)
+                    .padding(bottom = NextDnsThemeTokens.sheetBottom),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(

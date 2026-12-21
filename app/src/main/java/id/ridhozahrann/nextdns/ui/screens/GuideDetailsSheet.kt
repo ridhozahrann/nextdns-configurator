@@ -137,7 +137,11 @@ internal fun GuideDetailsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalLazyScrollbar(listState),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(
+                start = NextDnsThemeTokens.screenHorizontal,
+                end = NextDnsThemeTokens.screenHorizontal,
+                bottom = NextDnsThemeTokens.sheetBottom,
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {

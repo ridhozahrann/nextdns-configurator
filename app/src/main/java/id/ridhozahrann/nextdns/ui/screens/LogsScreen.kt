@@ -169,9 +169,13 @@ fun LogsScreen(
         }
     }
 
-    LaunchedEffect(state.logStatusFilter, state.logDeviceFilterId, state.logReasonFilter, state.logSearchQuery) {
-        if (listState.firstVisibleItemIndex > 0) {
-            listState.animateScrollToItem(0)
+    val filterKey = arrayListOf(state.logStatusFilter.name, state.logDeviceFilterId,
+        state.logReasonFilter?.id, state.logReasonFilter?.name, state.logSearchQuery)
+    var previousFilterKey by rememberSaveable { mutableStateOf(filterKey) }
+    LaunchedEffect(filterKey) {
+        if (filterKey != previousFilterKey) {
+            previousFilterKey = filterKey
+            listState.scrollToItem(0)
         }
     }
 

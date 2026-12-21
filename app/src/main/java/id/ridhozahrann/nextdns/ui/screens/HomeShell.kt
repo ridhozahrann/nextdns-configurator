@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +43,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -54,11 +55,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +69,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,11 +81,11 @@ import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.security.BiometricAvailability
 import id.ridhozahrann.nextdns.core.util.UpdateCheckState
 import id.ridhozahrann.nextdns.core.util.formatClockTime
-import id.ridhozahrann.nextdns.data.model.DnsRewrite
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.LogStatusFilter
 import id.ridhozahrann.nextdns.data.model.ProfileRole
 import id.ridhozahrann.nextdns.ui.components.OnboardingWizardSheet
+import id.ridhozahrann.nextdns.ui.components.ActionButton
 import id.ridhozahrann.nextdns.ui.components.ProfileCompareSheet
 import id.ridhozahrann.nextdns.ui.components.ProfileSwitcherSheet
 import id.ridhozahrann.nextdns.ui.components.SyncStatusBanner
@@ -116,7 +122,17 @@ fun HomeShell(
     val strings = LocalStrings.current
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarHost = remember(snackbarHostState) {
-        movableContentOf { SnackbarHost(hostState = snackbarHostState) }
+        movableContentOf {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    actionOnNewLine = LocalDensity.current.fontScale >= 1.2f ||
+                        LocalConfiguration.current.screenWidthDp <= 360,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(16.dp),
+                )
+            }
+        }
     }
     val coroutineScope = rememberCoroutineScope()
 
@@ -124,12 +140,14 @@ fun HomeShell(
     var showProfileSheet by remember { mutableStateOf(false) }
     var showCompareSheet by remember { mutableStateOf(false) }
     var troubleshooterRequestToken by remember { mutableStateOf(0) }
-    var pendingAllowlistRule by remember(state.activeProfile?.id) { mutableStateOf<String?>(null) }
+    var openProfileSettingsRequest by remember { mutableStateOf(false) }
+    var pendingAllowlistRule by remember(state.activeAccountId, state.activeProfile?.id) { mutableStateOf<String?>(null) }
 
-    val homeListState = rememberLazyListState()
-    val logsListState = rememberLazyListState()
-    val listsListState = rememberLazyListState()
-    val settingsListState = rememberLazyListState()
+    val tabStates = key(state.activeAccountId, state.activeProfile?.id) { rememberSaveableStateHolder() }
+    val homeListState = key(state.activeAccountId, state.activeProfile?.id) { rememberLazyListState() }
+    val logsListState = key(state.activeAccountId, state.activeProfile?.id) { rememberLazyListState() }
+    val listsListState = key(state.activeAccountId, state.activeProfile?.id) { rememberLazyListState() }
+    val settingsListState = key(state.activeAccountId, state.activeProfile?.id) { rememberLazyListState() }
     val topAppBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     fun openAllowlistRule(domain: String) {
@@ -220,7 +238,10 @@ fun HomeShell(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable(enabled = canSwitch) { showProfileSheet = true }
+                            .clickable(enabled = canSwitch, role = Role.Button, onClickLabel = strings.switchProfileDesc) {
+                                showProfileSheet = true
+                            }
+                            .heightIn(min = 48.dp)
                             .padding(horizontal = 6.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -254,7 +275,7 @@ fun HomeShell(
                                 if (canSwitch) {
                                     Icon(
                                         imageVector = Icons.Rounded.ArrowDropDown,
-                                        contentDescription = strings.switchProfileDesc,
+                                        contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
                                     )
@@ -486,204 +507,212 @@ fun HomeShell(
                     animationSpec = tween(durationMillis = 150),
                     label = "homeTab",
                 ) { tab ->
-                    when (tab) {
-                        HomeTab.HOME -> HomeScreen(
-                            state = state,
-                            openTroubleshooterToken = troubleshooterRequestToken,
-                            onRefresh = viewModel::refreshProfileData,
-                            onSelectHomeQueryRange = viewModel::setHomeQueryRange,
-                            onSelectGuideRepo = viewModel::setGuideReferenceRepo,
-                            onSelectCustomProtection = { viewModel.selectProtectionReference(null) },
-                            loadComparisonGuides = viewModel::loadComparisonGuides,
-                            onOpenProfileSettings = { selectedTab = HomeTab.SETTINGS },
-                            onSelectTier = viewModel::setYokoffingTier,
-                            onApplyFullGuide = viewModel::applyFullYokoffingGuide,
-                            onSyncGuide = { viewModel.syncYokoffingGuide(force = true) },
-                            onToggleSectionBoolean = { section, key, nextVal, title ->
-                                viewModel.toggleSectionBoolean(section, key, nextVal, title)
-                            },
-                            onApplyBlocklistTier = viewModel::applyYokoffingBlocklistTier,
-                            onToggleBlocklist = viewModel::toggleBlocklist,
-                            onUpdateLogLocation = viewModel::updateLogLocation,
-                            onUpdateLogRetention = viewModel::updateLogRetention,
-                            onToggleParentalCategory = { id, active, title ->
-                                viewModel.toggleParentalCategory(id, active, title)
-                            },
-                            onApplyTldPack = { tlds, blockAll ->
-                                viewModel.applyTldPack(tlds, blockAll)
-                            },
-                            onToggleTld = { tld, blocked ->
-                                viewModel.toggleTld(tld, blocked)
-                            },
-                            onApplyDomainPack = { pack, enable ->
-                                viewModel.applyDomainPack(pack, enable)
-                            },
-                            onOpenTroubleshooter = viewModel::loadRecentBlockedForTroubleshooter,
-                            onAllowDomainQuick = viewModel::allowDomainQuick,
-                            onResetToSetAndForget = viewModel::applySafePreset,
-                            onToggleSinglePackDomain = { listType, domain, enable ->
-                                val list = if (listType == DomainListType.ALLOWLIST) state.allowlist else state.denylist
-                                val existing = list.firstOrNull { it.id.equals(domain, ignoreCase = true) }
-                                if (enable) {
-                                    if (existing != null) {
-                                        viewModel.toggleDomainActive(listType, existing.id, true)
+                    tabStates.SaveableStateProvider(tab.name) {
+                        when (tab) {
+                            HomeTab.HOME -> HomeScreen(
+                                state = state,
+                                openTroubleshooterToken = troubleshooterRequestToken,
+                                onConsumeTroubleshooterToken = { troubleshooterRequestToken = 0 },
+                                onRefresh = viewModel::refreshProfileData,
+                                onSelectHomeQueryRange = viewModel::setHomeQueryRange,
+                                onSelectGuideRepo = viewModel::setGuideReferenceRepo,
+                                onSelectCustomProtection = { viewModel.selectProtectionReference(null) },
+                                loadComparisonGuides = viewModel::loadComparisonGuides,
+                                onOpenProfileSettings = {
+                                    openProfileSettingsRequest = true
+                                    selectedTab = HomeTab.SETTINGS
+                                },
+                                onSelectTier = viewModel::setYokoffingTier,
+                                onApplyFullGuide = viewModel::applyFullYokoffingGuide,
+                                onSyncGuide = { viewModel.syncYokoffingGuide(force = true) },
+                                onToggleSectionBoolean = { section, key, nextVal, title ->
+                                    viewModel.toggleSectionBoolean(section, key, nextVal, title)
+                                },
+                                onApplyBlocklistTier = viewModel::applyYokoffingBlocklistTier,
+                                onToggleBlocklist = viewModel::toggleBlocklist,
+                                onUpdateLogLocation = viewModel::updateLogLocation,
+                                onUpdateLogRetention = viewModel::updateLogRetention,
+                                onToggleParentalCategory = { id, active, title ->
+                                    viewModel.toggleParentalCategory(id, active, title)
+                                },
+                                onApplyTldPack = { tlds, blockAll ->
+                                    viewModel.applyTldPack(tlds, blockAll)
+                                },
+                                onToggleTld = { tld, blocked ->
+                                    viewModel.toggleTld(tld, blocked)
+                                },
+                                onApplyDomainPack = { pack, enable ->
+                                    viewModel.applyDomainPack(pack, enable)
+                                },
+                                onOpenTroubleshooter = viewModel::loadRecentBlockedForTroubleshooter,
+                                onAllowDomainQuick = viewModel::allowDomainQuick,
+                                onResetToSetAndForget = viewModel::applySafePreset,
+                                onToggleSinglePackDomain = { listType, domain, enable ->
+                                    val list = if (listType == DomainListType.ALLOWLIST) state.allowlist else state.denylist
+                                    val existing = list.firstOrNull { it.id.equals(domain, ignoreCase = true) }
+                                    if (enable) {
+                                        if (existing != null) {
+                                            viewModel.toggleDomainActive(listType, existing.id, true)
+                                        } else {
+                                            viewModel.addDomain(listType, domain)
+                                        }
+                                    } else if (existing != null) {
+                                        viewModel.toggleDomainActive(listType, existing.id, false)
+                                    }
+                                },
+                                onCopyDomain = ::copyToClipboard,
+                                onCheckDnsConnection = viewModel::checkDnsConnection,
+                                onApplyHealthFix = viewModel::applyHealthFix,
+                                onOpenLogs = { blockedOnly ->
+                                    if (blockedOnly) {
+                                        viewModel.setLogStatusFilter(LogStatusFilter.BLOCKED)
+                                    }
+                                    selectedTab = HomeTab.LOGS
+                                },
+                                onOpenTroubleshooterLogs = { query, deviceId, deviceLabel ->
+                                    viewModel.openTroubleshooterLogs(query, deviceId, deviceLabel)
+                                    selectedTab = HomeTab.LOGS
+                                },
+                                onViewAllowlistRule = ::openAllowlistRule,
+                                onPreviewSnapshotDiff = viewModel::previewSnapshotDiff,
+                                onRestoreSnapshot = { id, onDone ->
+                                    viewModel.rollbackToSnapshot(id, onSuccess = onDone)
+                                },
+                                onDeleteSnapshot = viewModel::deleteSnapshot,
+                                listState = homeListState,
+                                onSelectRegionalBlocklistCode = viewModel::setRegionalBlocklistCode,
+                            )
+
+                            HomeTab.LOGS -> LogsScreen(
+                                state = state,
+                                onSearchChange = viewModel::updateLogSearchQuery,
+                                onSelectStatus = viewModel::setLogStatusFilter,
+                                onRefresh = { viewModel.reloadLogs(refreshDetailedAnalytics = true) },
+                                onLoadMore = viewModel::loadMoreLogs,
+                                onQuickAddDomain = { listType, domain ->
+                                    if (listType == DomainListType.ALLOWLIST) {
+                                        viewModel.allowDomainQuick(domain)
                                     } else {
                                         viewModel.addDomain(listType, domain)
                                     }
-                                } else if (existing != null) {
-                                    viewModel.toggleDomainActive(listType, existing.id, false)
-                                }
-                            },
-                            onCopyDomain = ::copyToClipboard,
-                            onCheckDnsConnection = viewModel::checkDnsConnection,
-                            onApplyHealthFix = viewModel::applyHealthFix,
-                            onOpenLogs = { blockedOnly ->
-                                if (blockedOnly) {
-                                    viewModel.setLogStatusFilter(LogStatusFilter.BLOCKED)
-                                }
-                                selectedTab = HomeTab.LOGS
-                            },
-                            onOpenTroubleshooterLogs = { query, deviceId, deviceLabel ->
-                                viewModel.openTroubleshooterLogs(query, deviceId, deviceLabel)
-                                selectedTab = HomeTab.LOGS
-                            },
-                            onViewAllowlistRule = ::openAllowlistRule,
-                            onPreviewSnapshotDiff = viewModel::previewSnapshotDiff,
-                            onRestoreSnapshot = { id, onDone ->
-                                viewModel.rollbackToSnapshot(id, onSuccess = onDone)
-                            },
-                            onDeleteSnapshot = viewModel::deleteSnapshot,
-                            listState = homeListState,
-                            onSelectRegionalBlocklistCode = viewModel::setRegionalBlocklistCode,
-                        )
+                                },
+                                onCopyDomain = ::copyToClipboard,
+                                onToggleDetailedAnalytics = viewModel::toggleDetailedAnalyticsExpanded,
+                                onSelectAnalyticsRange = viewModel::setAnalyticsRange,
+                                onSelectDeviceFilter = viewModel::setLogDeviceFilter,
+                                onSelectReasonFilter = viewModel::setLogReasonFilter,
+                                onClearFilters = viewModel::clearLogFilters,
+                                listState = logsListState,
+                                onSelectLiveLogInterval = viewModel::setLiveLogRefreshInterval,
+                                onSilentRefresh = {
+                                    viewModel.reloadLogs(refreshDetailedAnalytics = false, silent = true)
+                                },
+                                onEnableLogs = {
+                                    viewModel.toggleSectionBoolean(
+                                        "settings",
+                                        "logs.enabled",
+                                        true,
+                                        strings.enableLogsAction,
+                                    )
+                                },
+                                onRetryDetailedAnalytics = viewModel::loadDetailedAnalytics,
+                                onViewAllowlistRule = ::openAllowlistRule,
+                            )
 
-                        HomeTab.LOGS -> LogsScreen(
-                            state = state,
-                            onSearchChange = viewModel::updateLogSearchQuery,
-                            onSelectStatus = viewModel::setLogStatusFilter,
-                            onRefresh = { viewModel.reloadLogs(refreshDetailedAnalytics = true) },
-                            onLoadMore = viewModel::loadMoreLogs,
-                            onQuickAddDomain = { listType, domain ->
-                                if (listType == DomainListType.ALLOWLIST) {
-                                    viewModel.allowDomainQuick(domain)
-                                } else {
-                                    viewModel.addDomain(listType, domain)
-                                }
-                            },
-                            onCopyDomain = ::copyToClipboard,
-                            onToggleDetailedAnalytics = viewModel::toggleDetailedAnalyticsExpanded,
-                            onSelectAnalyticsRange = viewModel::setAnalyticsRange,
-                            onSelectDeviceFilter = viewModel::setLogDeviceFilter,
-                            onSelectReasonFilter = viewModel::setLogReasonFilter,
-                            onClearFilters = viewModel::clearLogFilters,
-                            listState = logsListState,
-                            onSelectLiveLogInterval = viewModel::setLiveLogRefreshInterval,
-                            onSilentRefresh = {
-                                viewModel.reloadLogs(refreshDetailedAnalytics = false, silent = true)
-                            },
-                            onEnableLogs = {
-                                viewModel.toggleSectionBoolean(
-                                    "settings",
-                                    "logs.enabled",
-                                    true,
-                                    strings.enableLogsAction,
-                                )
-                            },
-                            onRetryDetailedAnalytics = viewModel::loadDetailedAnalytics,
-                            onViewAllowlistRule = ::openAllowlistRule,
-                        )
+                            HomeTab.LISTS -> ListsScreen(
+                                state = state,
+                                onSelectListType = viewModel::setActiveListType,
+                                onSearchChange = viewModel::updateListSearch,
+                                onRefresh = viewModel::refreshProfileConfig,
+                                onAddDomain = { type, domain, onErr, onSuccess ->
+                                    viewModel.addDomain(type, domain, onValidationError = onErr, onSuccess = onSuccess)
+                                },
+                                onAddDomainsBulk = { type, rawInput, onErr, onSuccess ->
+                                    viewModel.addDomainsBulk(type, rawInput, onValidationError = onErr, onSuccess = onSuccess)
+                                },
+                                onToggleDomain = viewModel::toggleDomainActive,
+                                onDeleteDomain = viewModel::deleteDomain,
+                                onApplyDomainPack = { pack, enable ->
+                                    viewModel.applyDomainPack(pack, enable)
+                                },
+                                onCopyDomain = ::copyToClipboard,
+                                onSearchInLogs = { domain ->
+                                    viewModel.openDomainLogs(domain)
+                                    selectedTab = HomeTab.LOGS
+                                },
+                                openRuleDomain = pendingAllowlistRule,
+                                onConsumeOpenRule = { pendingAllowlistRule = null },
+                                listState = listsListState,
+                                snackbarHost = {
+                                    if (selectedTab == HomeTab.LISTS) snackbarHost()
+                                },
+                            )
 
-                        HomeTab.LISTS -> ListsScreen(
-                            state = state,
-                            onSelectListType = viewModel::setActiveListType,
-                            onSearchChange = viewModel::updateListSearch,
-                            onRefresh = viewModel::refreshProfileConfig,
-                            onAddDomain = { type, domain, onErr, onSuccess ->
-                                viewModel.addDomain(type, domain, onValidationError = onErr, onSuccess = onSuccess)
-                            },
-                            onAddDomainsBulk = { type, rawInput, onErr, onSuccess ->
-                                viewModel.addDomainsBulk(type, rawInput, onValidationError = onErr, onSuccess = onSuccess)
-                            },
-                            onToggleDomain = viewModel::toggleDomainActive,
-                            onDeleteDomain = viewModel::deleteDomain,
-                            onApplyDomainPack = { pack, enable ->
-                                viewModel.applyDomainPack(pack, enable)
-                            },
-                            onCopyDomain = ::copyToClipboard,
-                            onSearchInLogs = { domain ->
-                                viewModel.openDomainLogs(domain)
-                                selectedTab = HomeTab.LOGS
-                            },
-                            openRuleDomain = pendingAllowlistRule,
-                            onConsumeOpenRule = { pendingAllowlistRule = null },
-                            listState = listsListState,
-                            snackbarHost = {
-                                if (selectedTab == HomeTab.LISTS) snackbarHost()
-                            },
-                        )
-
-                        HomeTab.SETTINGS -> SettingsScreen(
-                            state = state,
-                            onSetThemeMode = viewModel::setThemeMode,
-                            onSetShowBeta = viewModel::setShowBetaFeatures,
-                            onSetAdvancedMode = viewModel::setAdvancedMode,
-                            onUndoLastChange = viewModel::undoLastChange,
-                            onPrivateDnsDeviceNameChange = viewModel::setPrivateDnsDeviceName,
-                            onCopyHostname = ::copyToClipboard,
-                            onToggleSectionBoolean = { section, key, nextVal, title ->
-                                viewModel.toggleSectionBoolean(section, key, nextVal, title)
-                            },
-                            onToggleBlocklist = { id, enabled, title ->
-                                viewModel.toggleBlocklist(id, enabled, title)
-                            },
-                            onToggleNative = { id, enabled, title ->
-                                viewModel.toggleNativeTracker(id, enabled, title)
-                            },
-                            onToggleTld = { tld, blocked ->
-                                viewModel.toggleTld(tld, blocked)
-                            },
-                            onToggleParentalCategory = { id, active, title ->
-                                viewModel.toggleParentalCategory(id, active, title)
-                            },
-                            onToggleParentalService = { id, active, title ->
-                                viewModel.toggleParentalService(id, active, title)
-                            },
-                            onUpdateRecreationSchedule = viewModel::updateRecreationSchedule,
-                            onUpdateLogRetention = viewModel::updateLogRetention,
-                            onUpdateLogLocation = viewModel::updateLogLocation,
-                            onClearLogs = viewModel::clearProfileLogs,
-                            onExportBackupJson = viewModel::exportActiveProfileBackupJson,
-                            onBackupExportResult = viewModel::notifyBackupExportResult,
-                            onBackupImportError = viewModel::notifyBackupImportError,
-                            onImportBackupJson = viewModel::importProfileBackup,
-                            onPreviewSnapshotDiff = viewModel::previewSnapshotDiff,
-                            onRestoreSnapshot = { id, onDone ->
-                                viewModel.rollbackToSnapshot(id, onSuccess = onDone)
-                            },
-                            onDeleteSnapshot = viewModel::deleteSnapshot,
-                            onLogout = viewModel::logout,
-                            onSwitchAccount = { id -> viewModel.switchAccount(id) },
-                            onAddAccount = viewModel::addAccount,
-                            onRenameAccount = viewModel::renameAccount,
-                            onRemoveAccount = { id -> viewModel.removeAccount(id) },
-                            biometricAvailability = biometricAvailability,
-                            onToggleAppLock = onToggleAppLock,
-                            onSelectAppLockTimeout = viewModel::setAppLockTimeout,
-                            onSetHideAppPreview = viewModel::setHideAppPreview,
-                            onOpenSecuritySettings = onOpenSecuritySettings,
-                            listState = settingsListState,
-                            events = viewModel.events,
-                            onUpdateRecreationTimezone = viewModel::updateRecreationTimezone,
-                            onApplyRecreationPresets = viewModel::applyRecreationScheduleMap,
-                            onCheckForUpdates = { viewModel.checkForAppUpdates() },
-                            onSelectRegionalBlocklistCode = viewModel::setRegionalBlocklistCode,
-                            onAddRewrite = { name, content, onErr, onSuccess ->
-                                viewModel.addRewrite(name, content, onValidationError = onErr, onSuccess = onSuccess)
-                            },
-                            onDeleteRewrite = viewModel::deleteRewrite,
-                            onOpenCompareProfiles = { showCompareSheet = true },
-                            onOpenOnboardingWizard = viewModel::openOnboardingWizard,
-                        )
+                            HomeTab.SETTINGS -> SettingsScreen(
+                                state = state,
+                                onSetThemeMode = viewModel::setThemeMode,
+                                onSetShowBeta = viewModel::setShowBetaFeatures,
+                                onSetAdvancedMode = viewModel::setAdvancedMode,
+                                onUndoLastChange = viewModel::undoLastChange,
+                                onPrivateDnsDeviceNameChange = viewModel::setPrivateDnsDeviceName,
+                                onCopyHostname = ::copyToClipboard,
+                                onToggleSectionBoolean = { section, key, nextVal, title ->
+                                    viewModel.toggleSectionBoolean(section, key, nextVal, title)
+                                },
+                                onToggleBlocklist = { id, enabled, title ->
+                                    viewModel.toggleBlocklist(id, enabled, title)
+                                },
+                                onToggleNative = { id, enabled, title ->
+                                    viewModel.toggleNativeTracker(id, enabled, title)
+                                },
+                                onToggleTld = { tld, blocked ->
+                                    viewModel.toggleTld(tld, blocked)
+                                },
+                                onToggleParentalCategory = { id, active, title ->
+                                    viewModel.toggleParentalCategory(id, active, title)
+                                },
+                                onToggleParentalService = { id, active, title ->
+                                    viewModel.toggleParentalService(id, active, title)
+                                },
+                                onUpdateRecreationSchedule = viewModel::updateRecreationSchedule,
+                                onUpdateLogRetention = viewModel::updateLogRetention,
+                                onUpdateLogLocation = viewModel::updateLogLocation,
+                                onClearLogs = viewModel::clearProfileLogs,
+                                onExportBackupJson = viewModel::exportActiveProfileBackupJson,
+                                onBackupExportResult = viewModel::notifyBackupExportResult,
+                                onBackupImportError = viewModel::notifyBackupImportError,
+                                onImportBackupJson = viewModel::importProfileBackup,
+                                onPreviewSnapshotDiff = viewModel::previewSnapshotDiff,
+                                onRestoreSnapshot = { id, onDone ->
+                                    viewModel.rollbackToSnapshot(id, onSuccess = onDone)
+                                },
+                                onDeleteSnapshot = viewModel::deleteSnapshot,
+                                onLogout = viewModel::logout,
+                                onSwitchAccount = { id -> viewModel.switchAccount(id) },
+                                onAddAccount = viewModel::addAccount,
+                                onRenameAccount = viewModel::renameAccount,
+                                onRemoveAccount = { id -> viewModel.removeAccount(id) },
+                                biometricAvailability = biometricAvailability,
+                                onToggleAppLock = onToggleAppLock,
+                                onSelectAppLockTimeout = viewModel::setAppLockTimeout,
+                                onSetHideAppPreview = viewModel::setHideAppPreview,
+                                onOpenSecuritySettings = onOpenSecuritySettings,
+                                listState = settingsListState,
+                                events = viewModel.events,
+                                onUpdateRecreationTimezone = viewModel::updateRecreationTimezone,
+                                onApplyRecreationPresets = viewModel::applyRecreationScheduleMap,
+                                onCheckForUpdates = { viewModel.checkForAppUpdates() },
+                                onSelectRegionalBlocklistCode = viewModel::setRegionalBlocklistCode,
+                                onAddRewrite = { name, content, onErr, onSuccess ->
+                                    viewModel.addRewrite(name, content, onValidationError = onErr, onSuccess = onSuccess)
+                                },
+                                onDeleteRewrite = viewModel::deleteRewrite,
+                                onOpenCompareProfiles = { showCompareSheet = true },
+                                onOpenOnboardingWizard = viewModel::openOnboardingWizard,
+                                openProfileSettingsRequest = openProfileSettingsRequest,
+                                onConsumeProfileSettingsRequest = { openProfileSettingsRequest = false },
+                            )
+                        }
                     }
                 }
             }
@@ -740,15 +769,14 @@ fun HomeShell(
                 }
             },
             confirmButton = {
-                Button(
+                ActionButton(
+                    text = if (safetyHint?.isWarning == true) strings.allowAnywayAction else strings.allow,
                     onClick = {
                         viewModel.allowDomainQuick(sharedDomainRequest)
                         onConsumeSharedDomain()
                     },
                     enabled = canEdit,
-                ) {
-                    Text(if (safetyHint?.isWarning == true) strings.allowAnywayAction else strings.allow)
-                }
+                )
             },
             dismissButton = {
                 TextButton(onClick = onConsumeSharedDomain) {

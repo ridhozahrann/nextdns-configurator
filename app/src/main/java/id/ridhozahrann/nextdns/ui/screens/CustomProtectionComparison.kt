@@ -252,7 +252,11 @@ internal fun CustomProtectionSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth().testTag("custom-protection-comparison"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(
+                start = NextDnsThemeTokens.screenHorizontal,
+                end = NextDnsThemeTokens.screenHorizontal,
+                bottom = NextDnsThemeTokens.sheetBottom,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {

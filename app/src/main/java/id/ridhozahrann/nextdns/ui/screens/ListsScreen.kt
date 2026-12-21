@@ -211,10 +211,12 @@ fun ListsScreen(
         allRules.associateBy { it.id.lowercase(Locale.ROOT) }
     }
 
+    var previousType by rememberSaveable { mutableStateOf(activeType) }
     LaunchedEffect(activeType) {
-        if (openRuleDomain == null && listState.firstVisibleItemIndex > 0) {
+        if (activeType != previousType && openRuleDomain == null) {
             listState.scrollToItem(0)
         }
+        previousType = activeType
     }
 
     LaunchedEffect(openRuleDomain, activeType, activeFilter, state.listSearchQuery, state.isLoadingLists, filteredRules) {

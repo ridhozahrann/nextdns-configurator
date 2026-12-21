@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -83,6 +84,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -202,6 +204,8 @@ fun SettingsScreen(
     onDeleteRewrite: (DnsRewrite) -> Unit = {},
     onOpenCompareProfiles: (() -> Unit)? = null,
     onOpenOnboardingWizard: () -> Unit = {},
+    openProfileSettingsRequest: Boolean = false,
+    onConsumeProfileSettingsRequest: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -446,6 +450,13 @@ fun SettingsScreen(
         activeControl = ProfileControlDestination(category, advanced)
     }
 
+    LaunchedEffect(openProfileSettingsRequest) {
+        if (openProfileSettingsRequest) {
+            openPage(null)
+            onConsumeProfileSettingsRequest()
+        }
+    }
+
     BackHandler(enabled = settingsPage != null) {
         openPage(null)
     }
@@ -559,7 +570,8 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { openPage(null) }
+                        .clickable(role = Role.Button) { openPage(null) }
+                        .heightIn(min = 48.dp)
                         .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
