@@ -760,7 +760,8 @@ class CriticalFlowsComposeTest {
         }
 
         composeRule.onNodeWithText(domain).performScrollTo().performClick()
-        composeRule.onAllNodesWithText("OISD", substring = true).onLast().performScrollTo().assertIsDisplayed()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("OISD").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, domain))
             .assertDoesNotExist()
         composeRule.onNodeWithText(strings.searchInLogsAction).performScrollTo().performClick()
