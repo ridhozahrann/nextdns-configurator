@@ -634,6 +634,10 @@ interface AppStrings {
     val deviceStatusNotUsingNextDns: String
     val deviceStatusCheckFailed: String
     val deviceStatusUnverified: String
+    val guideDetailsSearchPlaceholder: String
+    val profileControlsSearchPlaceholder: String
+    val tileStatusActive: String
+    val tileStatusNotActive: String
     val checkedTimePrefix: String
     val lastUpdatedTimeFormat: String // %s = clock time
     val staleRefreshBannerPrefix: String
@@ -1341,6 +1345,10 @@ interface AppStrings {
             override val deviceStatusNotUsingNextDns = "Not using NextDNS"
             override val deviceStatusCheckFailed = "Could not verify the connection"
             override val deviceStatusUnverified = "Connection not verified yet"
+            override val guideDetailsSearchPlaceholder = "Search guide toggles..."
+            override val profileControlsSearchPlaceholder = "Search controls..."
+            override val tileStatusActive = "NextDNS active"
+            override val tileStatusNotActive = "Not active"
             override val checkedTimePrefix = "Checked"
             override val lastUpdatedTimeFormat = "Updated %s"
             override val staleRefreshBannerPrefix = "Refresh failed."

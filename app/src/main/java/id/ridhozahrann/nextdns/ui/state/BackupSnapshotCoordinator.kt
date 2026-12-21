@@ -779,6 +779,7 @@ internal class BackupSnapshotCoordinator(
 
                 if (!host.isCurrentSession(profileId, sessionId)) return@launchProfileMutation
 
+                host.clearLastChange()
                 if (failedOps == 0) {
                     host.uiStateFlow.update { it.copy(isApplyingGuidePreset = false, applyProgressLabel = null) }
                     host.markSaved(savedStatusLabel)

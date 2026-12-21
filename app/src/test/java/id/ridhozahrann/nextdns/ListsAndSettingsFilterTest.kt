@@ -7,6 +7,7 @@ import id.ridhozahrann.nextdns.data.model.FeatureMetadataDto
 import id.ridhozahrann.nextdns.ui.screens.ListRuleFilter
 import id.ridhozahrann.nextdns.ui.screens.ListRuleSort
 import id.ridhozahrann.nextdns.ui.screens.filterAndSortDomainRules
+import id.ridhozahrann.nextdns.ui.screens.isVisibleInCurrentMode
 import id.ridhozahrann.nextdns.ui.screens.isVisibleInProfileControls
 import id.ridhozahrann.nextdns.ui.screens.settingsMatchesQuery
 import org.junit.Assert.assertEquals
@@ -96,5 +97,24 @@ class ListsAndSettingsFilterTest {
         assertFalse(beta.isVisibleInProfileControls(advanced = true, modeEnabled = true, betaEnabled = false))
         assertTrue(beta.isVisibleInProfileControls(advanced = true, modeEnabled = false, betaEnabled = true))
         assertFalse(beta.copy(isSimple = false).isVisibleInProfileControls(advanced = true, modeEnabled = false, betaEnabled = true))
+    }
+
+    @Test
+    fun `guide details visibility hides technical toggles outside advanced mode`() {
+        val queryLogs = FeatureMetadata.fromDto(
+            FeatureMetadataDto(key = "logs.enabled", section = "settings", isSimple = true),
+        )
+        val cacheBoost = queryLogs.copy(key = "performance.cacheBoost", isSimple = true)
+        val ecs = queryLogs.copy(key = "performance.ecs", isSimple = false)
+        val beta = queryLogs.copy(key = "beta.example", isBeta = true)
+
+        assertTrue(queryLogs.isVisibleInCurrentMode(isAdvancedMode = false, betaEnabled = true))
+        assertFalse(cacheBoost.isVisibleInCurrentMode(isAdvancedMode = false, betaEnabled = true))
+        assertTrue(cacheBoost.isVisibleInCurrentMode(isAdvancedMode = true, betaEnabled = true))
+        assertFalse(ecs.isVisibleInCurrentMode(isAdvancedMode = false, betaEnabled = true))
+        assertTrue(ecs.isVisibleInCurrentMode(isAdvancedMode = true, betaEnabled = true))
+        assertFalse(beta.isVisibleInCurrentMode(isAdvancedMode = false, betaEnabled = true))
+        assertTrue(beta.isVisibleInCurrentMode(isAdvancedMode = true, betaEnabled = true))
+        assertFalse(beta.isVisibleInCurrentMode(isAdvancedMode = true, betaEnabled = false))
     }
 }

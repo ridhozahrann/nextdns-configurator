@@ -2,11 +2,15 @@ package id.ridhozahrann.nextdns.tile
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import id.ridhozahrann.nextdns.MainActivity
+import id.ridhozahrann.nextdns.core.i18n.AppStrings
+import id.ridhozahrann.nextdns.core.storage.SharedPreferencesStore
 import id.ridhozahrann.nextdns.core.util.AndroidConnectivityPrivateDnsInspector
 
 /**
@@ -44,15 +48,28 @@ class NextDnsTileService : TileService() {
     private fun updateTileState() {
         val tile = qsTile ?: return
         val status = AndroidConnectivityPrivateDnsInspector(applicationContext).inspect()
+        val strings = AppStrings.En
+        val prefs = SharedPreferencesStore(applicationContext)
+        val expectedProfileId = prefs.activeProfileId?.trim()?.takeIf { it.isNotEmpty() }
+        val expectedProfileName = prefs.activeProfileName?.trim()?.takeIf { it.isNotEmpty() }
 
         val isNextDnsActive = status.isNextDnsHostname
         tile.state = if (isNextDnsActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = "NextDNS"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (isNextDnsActive) {
-                status.extractedProfileId ?: status.normalizedHostname
-            } else {
-                "Not active"
+            tile.subtitle = when {
+                isNextDnsActive && status.isLikelyReversedFormat(expectedProfileId) ->
+                    strings.deviceStatusReversedHostname
+                isNextDnsActive && status.isDifferentNextDnsProfile(expectedProfileId) ->
+                    strings.deviceStatusDifferentProfile
+                isNextDnsActive && expectedProfileId == null ->
+                    status.extractedDeviceLabel ?: strings.tileStatusActive
+                isNextDnsActive && status.matchesProfile(expectedProfileId) ->
+                    expectedProfileName ?: strings.deviceStatusVerified
+                isNextDnsActive -> strings.tileStatusActive
+                status.isOff -> strings.deviceStatusPrivateDnsOff
+                status.isOpportunisticMode -> strings.androidPrivateDnsAutoMode
+                else -> strings.tileStatusNotActive
             }
         }
         tile.updateTile()
@@ -60,5 +77,12 @@ class NextDnsTileService : TileService() {
 
     companion object {
         const val EXTRA_OPEN_TROUBLESHOOTER = "id.ridhozahrann.nextdns.extra.OPEN_TROUBLESHOOTER"
+
+        fun requestRefresh(context: Context) {
+            runCatching {
+                val component = ComponentName(context, NextDnsTileService::class.java)
+                TileService.requestListeningState(context.applicationContext, component)
+            }
+        }
     }
 }

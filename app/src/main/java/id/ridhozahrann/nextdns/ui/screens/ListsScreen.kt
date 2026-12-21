@@ -67,6 +67,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -616,6 +618,7 @@ private fun DomainRuleRow(
     onCopy: () -> Unit,
     onSearchInLogs: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     var menuExpanded by remember(rule.id) { mutableStateOf(false) }
     val status = when {
         !rule.active -> strings.pausedNotDeleted
@@ -664,7 +667,10 @@ private fun DomainRuleRow(
         Switch(
             checked = rule.active,
             enabled = canEdit,
-            onCheckedChange = onToggleActive,
+            onCheckedChange = { next ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onToggleActive(next)
+            },
             modifier = Modifier.semantics {
                 contentDescription = String.format(Locale.ROOT, strings.domainRuleSwitchFormat, rule.id)
                 stateDescription = status
@@ -710,6 +716,7 @@ private fun DomainRuleRow(
                         },
                         onClick = {
                             menuExpanded = false
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onDelete()
                         },
                     )
@@ -730,6 +737,7 @@ private fun AddDomainDialog(
     onCloseAfterSuccess: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
+    val haptic = LocalHapticFeedback.current
     var rawInput by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
@@ -1030,6 +1038,7 @@ private fun AddDomainDialog(
                 enabled = canSubmit,
                 loading = isSubmitting,
                 onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     when {
                         isBulkMode && bulkHardBlocked.isNotEmpty() -> submitDomains(
                             parsedBulk.filter {

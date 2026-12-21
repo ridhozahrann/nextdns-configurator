@@ -71,6 +71,7 @@ internal interface MainViewModelHost {
     ): List<ProfileSnapshotSummary>
 
     fun recordLastChange(kind: String, id: String, enabled: Boolean, title: String)
+    fun clearLastChange()
 
     fun domainListFor(type: DomainListType): List<DomainRule>
     fun setDomainListFor(type: DomainListType, rules: List<DomainRule>)

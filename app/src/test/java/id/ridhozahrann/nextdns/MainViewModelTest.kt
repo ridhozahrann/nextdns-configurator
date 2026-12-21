@@ -48,7 +48,9 @@ import id.ridhozahrann.nextdns.data.model.SettingsConfig
 import id.ridhozahrann.nextdns.ui.state.AuthStage
 import id.ridhozahrann.nextdns.ui.state.LastChangeRecord
 import id.ridhozahrann.nextdns.ui.state.MainViewModel
+import id.ridhozahrann.nextdns.ui.state.decodeDomainChangeId
 import id.ridhozahrann.nextdns.ui.state.decodeLastChange
+import id.ridhozahrann.nextdns.ui.state.encodeDomainChangeId
 import id.ridhozahrann.nextdns.ui.state.encodeLastChange
 import id.ridhozahrann.nextdns.ui.state.SyncStatus
 import id.ridhozahrann.nextdns.ui.state.UiEvent
@@ -106,6 +108,148 @@ class MainViewModelTest {
         assertNull(decodeLastChange(""))
         assertNull(decodeLastChange("not-a-record"))
         assertNull(decodeLastChange("section|security:csam|maybe|123|Title"))
+    }
+
+    @Test
+    fun `domain change id codec round-trips list type and domain`() {
+        assertEquals(
+            DomainListType.ALLOWLIST to "api.example.com",
+            decodeDomainChangeId(encodeDomainChangeId(DomainListType.ALLOWLIST, "api.example.com")),
+        )
+        assertNull(decodeDomainChangeId(""))
+        assertNull(decodeDomainChangeId("DENYLIST:"))
+        assertNull(decodeDomainChangeId("UNKNOWN:example.com"))
+    }
+
+    @Test
+    fun `domain add, toggle, and delete actions support undo`() = runTest {
+        val repo = FakeRepository().apply {
+            initialDenylist = listOf(
+                DomainRule("keep.test", active = true),
+                DomainRule("paused.test", active = false),
+            )
+        }
+        val prefs = InMemoryPreferencesStore()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.addDomain(DomainListType.DENYLIST, "new.test")
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.denylist.any { it.id == "new.test" && it.active })
+        assertEquals("new.test", vm.uiState.value.lastChangeTitle)
+        vm.undoLastChange()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.denylist.any { it.id == "new.test" })
+        assertTrue((DomainListType.DENYLIST to "new.test") in repo.deletedDomains)
+        assertNull(vm.uiState.value.lastChangeTitle)
+
+        vm.toggleDomainActive(DomainListType.DENYLIST, "keep.test", false)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.denylist.first { it.id == "keep.test" }.active)
+        assertEquals("keep.test", vm.uiState.value.lastChangeTitle)
+        assertTrue(Triple(DomainListType.DENYLIST, "keep.test", false) in repo.patchedDomainActives)
+        vm.undoLastChange()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.denylist.first { it.id == "keep.test" }.active)
+        assertTrue(Triple(DomainListType.DENYLIST, "keep.test", true) in repo.patchedDomainActives)
+
+        vm.deleteDomain(DomainListType.DENYLIST, "keep.test")
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.denylist.any { it.id == "keep.test" })
+        assertEquals("keep.test", vm.uiState.value.lastChangeTitle)
+        vm.undoLastChange()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.denylist.any { it.id == "keep.test" && it.active })
+        assertTrue((DomainListType.DENYLIST to "keep.test") in repo.addedDomains)
+
+        vm.deleteDomain(DomainListType.DENYLIST, "paused.test")
+        advanceUntilIdle()
+        assertEquals("paused.test", vm.uiState.value.lastChangeTitle)
+        vm.undoLastChange()
+        advanceUntilIdle()
+        val restoredPaused = vm.uiState.value.denylist.first { it.id == "paused.test" }
+        assertFalse(restoredPaused.active)
+        assertTrue((DomainListType.DENYLIST to "paused.test") in repo.addedDomains)
+        assertTrue(Triple(DomainListType.DENYLIST, "paused.test", false) in repo.patchedDomainActives)
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `bulk domain add and rewrite changes clear stale last change`() = runTest {
+        val repo = FakeRepository()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.addDomain(DomainListType.DENYLIST, "first.test")
+        advanceUntilIdle()
+        assertEquals("first.test", vm.uiState.value.lastChangeTitle)
+
+        vm.addDomainsBulk(DomainListType.DENYLIST, "second.test\nthird.test")
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.lastChangeTitle)
+
+        vm.addDomain(DomainListType.DENYLIST, "fourth.test")
+        advanceUntilIdle()
+        assertEquals("fourth.test", vm.uiState.value.lastChangeTitle)
+
+        vm.addRewrite("nas.local", "192.168.1.10")
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.lastChangeTitle)
+
+        vm.addDomain(DomainListType.DENYLIST, "fifth.test")
+        advanceUntilIdle()
+        assertEquals("fifth.test", vm.uiState.value.lastChangeTitle)
+        val rewrite = vm.uiState.value.rewrites.first()
+        vm.deleteRewrite(rewrite)
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.lastChangeTitle)
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `active profile id and name follow select and rename for the tile`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(NextDnsProfile("prof1", "Home"), NextDnsProfile("prof2", "Work"))
+        }
+        val prefs = InMemoryPreferencesStore()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertEquals("prof1", prefs.activeProfileId)
+        assertEquals("Home", prefs.activeProfileName)
+
+        vm.selectProfile(repo.profiles[1])
+        advanceUntilIdle()
+        assertEquals("prof2", prefs.activeProfileId)
+        assertEquals("Work", prefs.activeProfileName)
+
+        vm.renameProfile(repo.profiles[1], "Office")
+        advanceUntilIdle()
+        assertEquals("prof2", prefs.activeProfileId)
+        assertEquals("Office", prefs.activeProfileName)
+
+        vm.dispose()
     }
 
     @Test

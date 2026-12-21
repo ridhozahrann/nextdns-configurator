@@ -261,6 +261,7 @@ internal class GuideApplyCoordinator(
                     },
                 )
                 if (!fromUndo) {
+                    host.clearLastChange()
                     host.eventsFlow.tryEmit(
                         UiEvent.ShowSnackbar(
                             message = if (host.isEn()) {
@@ -348,6 +349,7 @@ internal class GuideApplyCoordinator(
                 if (!host.isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 host.markSaved()
                 if (!fromUndo) {
+                    host.clearLastChange()
                     val packTitle = pack.localizedTitle(host.isEn())
                     val listLabel = pack.listType.localizedLabel(host.isEn())
                     host.eventsFlow.tryEmit(
@@ -425,6 +427,7 @@ internal class GuideApplyCoordinator(
                 }
                 if (!host.isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 host.markSaved(if (host.isEn()) "Changes undone" else "Perubahan dibatalkan")
+                host.clearLastChange()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -494,6 +497,7 @@ internal class GuideApplyCoordinator(
                 val tierShort = tier.localizedShortLabel(host.isEn(), selectedRepo)
                 val tierLabel = tier.localizedLabel(host.isEn(), selectedRepo)
                 host.markSaved(if (host.isEn()) "$tierShort blocklists applied" else "Blocklist $tierShort diterapkan")
+                host.clearLastChange()
                 host.eventsFlow.tryEmit(
                     UiEvent.ShowSnackbar(
                         message = if (host.isEn()) {
@@ -539,6 +543,7 @@ internal class GuideApplyCoordinator(
                 for (id in toDisable) host.repository.setBlocklistEnabled(apiKey, profileId, id, false)
                 if (!host.isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 host.markSaved(if (host.isEn()) "Blocklists restored" else "Blocklist dikembalikan")
+                host.clearLastChange()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -898,6 +903,7 @@ internal class GuideApplyCoordinator(
                 }
 
                 if (!host.isCurrentSession(profileId, sessionId)) return@launchProfileMutation
+                host.clearLastChange()
 
                 if (failedOps == 0) {
                     host.uiStateFlow.update { it.copy(isApplyingGuidePreset = false, applyProgressLabel = null) }
