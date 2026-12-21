@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import java.util.Locale
 
 /**
@@ -121,11 +122,18 @@ internal class DomainListController(
 
     fun loadRecentBlockedForTroubleshooter() {
         val apiKey = host.currentApiKey() ?: return
-        val profileId = host.uiStateFlow.value.activeProfile?.id ?: return
+        val state = host.uiStateFlow.value
+        val profileId = state.activeProfile?.id ?: return
         val sessionId = host.currentProfileSessionId()
         troubleshooterLoadJob?.cancel()
+        if (state.hasLoadedProfileData && !state.settings.valueFor("logs.enabled", fallback = true)) {
+            host.uiStateFlow.update {
+                it.copy(recentBlockedLogs = emptyList(), isLoadingRecentBlocked = false, recentBlockedLoadError = null)
+            }
+            return
+        }
         troubleshooterLoadJob = host.scope.launch {
-            host.uiStateFlow.update { it.copy(isLoadingRecentBlocked = true) }
+            host.uiStateFlow.update { it.copy(isLoadingRecentBlocked = true, recentBlockedLoadError = null) }
             try {
                 val page = host.repository.getLogs(
                     apiKey = apiKey,
@@ -134,7 +142,7 @@ internal class DomainListController(
                     limit = 40,
                     locale = host.apiLocale(),
                 )
-                if (!host.isCurrentSession(profileId, sessionId)) return@launch
+                if (!isActive || !host.isCurrentSession(profileId, sessionId)) return@launch
                 val unique = page.entries
                     .filter { it.domain.isNotBlank() && it.domain != "-" }
                     .distinctBy { entry ->
@@ -149,13 +157,15 @@ internal class DomainListController(
                     it.copy(
                         isLoadingRecentBlocked = false,
                         recentBlockedLogs = unique,
+                        recentBlockedLoadError = null,
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                if (!host.isCurrentSession(profileId, sessionId)) return@launch
-                host.uiStateFlow.update { it.copy(isLoadingRecentBlocked = false) }
+            } catch (e: Exception) {
+                if (!isActive || !host.isCurrentSession(profileId, sessionId)) return@launch
+                val message = (e as? NextDnsException)?.localizedMessage(host.isEn()) ?: host.s().troubleshooterRecentLoadError
+                host.uiStateFlow.update { it.copy(isLoadingRecentBlocked = false, recentBlockedLoadError = message) }
             }
         }
     }

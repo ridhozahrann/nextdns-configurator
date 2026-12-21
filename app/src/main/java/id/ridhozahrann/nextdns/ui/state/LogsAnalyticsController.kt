@@ -486,6 +486,7 @@ internal class LogsAnalyticsController(
                         logsCapReached = false,
                         recentBlockedLogs = emptyList(),
                         isLoadingRecentBlocked = false,
+                        recentBlockedLoadError = null,
                         analytics = AnalyticsStatusSummary.EMPTY,
                         analyticsLoadedAtMillis = host.clockMillis(),
                         isLoadingHomeAnalytics = false,
@@ -557,6 +558,7 @@ internal class LogsAnalyticsController(
                 isLoadingTopDomainsByReason = false,
                 recentBlockedLogs = emptyList(),
                 isLoadingRecentBlocked = false,
+                recentBlockedLoadError = null,
                 partialLoadWarning = null,
             )
         }
