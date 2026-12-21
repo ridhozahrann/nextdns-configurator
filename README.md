@@ -4,9 +4,9 @@
 
 # NextDNS Configurator
 
-**A calm, safe-by-default native Android client for managing [NextDNS](https://nextdns.io) profiles.**
+**A lightweight Android client for managing [NextDNS](https://nextdns.io) profiles.**
 
-Built with **Kotlin**, **Jetpack Compose**, and **Material Design 3**. Designed to make DNS security, privacy, and troubleshooting effortless without overthinking.
+Choose your protection, see why a domain was blocked, and fix everyday DNS problems with confidence.
 
 <p>
   <a href="https://ridhozahrann.github.io/nextdns-configurator/">
@@ -26,15 +26,13 @@ Built with **Kotlin**, **Jetpack Compose**, and **Material Design 3**. Designed 
 </p>
 
 <p>
-  <a href="https://ridhozahrann.github.io/nextdns-configurator/">Wiki Website</a> •
+  <a href="https://github.com/ridhozahrann/nextdns-configurator/releases/latest"><b>Download APK</b></a> •
+  <a href="#quick-start">Quick Start</a> •
   <a href="#screenshots">Screenshots</a> •
   <a href="#key-features">Features</a> •
   <a href="#reference-guides">Reference Guides</a> •
-  <a href="#quick-start">Quick Start</a> •
-  <a href="#security--architecture">Security & Architecture</a> •
-  <a href="#building--release-signing">Building & Signing</a> •
-  <a href="#contributing">Contributing</a> •
-  <a href="#credits">Credits</a>
+  <a href="#troubleshooting">Troubleshooting</a> •
+  <a href="https://ridhozahrann.github.io/nextdns-configurator/">Wiki</a>
 </p>
 
 </div>
@@ -43,16 +41,34 @@ Built with **Kotlin**, **Jetpack Compose**, and **Material Design 3**. Designed 
 
 ## Why NextDNS Configurator?
 
-Managing NextDNS on mobile often means juggling dense web dashboards, wondering whether a toggle will break WhatsApp or banking apps, and guessing whether your phone is actually using the profile you just edited.
+Managing DNS protection should feel straightforward, especially when WhatsApp, banking, or another everyday app stops working.
 
-**NextDNS Configurator** solves this by pairing the official [NextDNS REST API](https://docs.nextdns.io/api) (`https://api.nextdns.io`) with live device verification (`https://test.nextdns.io`), real-time domain safety guardrails, and live-synced community presets, all inside a lightweight **~2 MB** R8-minified native Android app with **zero background VPN overhead**.
+- See whether your device is connected to NextDNS and whether your profile needs attention.
+- Use a community preset or keep your own configuration with an easy side-by-side comparison.
+- Find blocked domains, understand the reason, and allow specific domains when needed.
+- Get a lightweight native app with no background VPN overhead. The [v1.16.0 release](https://github.com/ridhozahrann/nextdns-configurator/releases/tag/v1.16.0) APK is approximately **2.09 MB**.
 
 > [!NOTE]
-> This app configures your **NextDNS cloud profile** via the NextDNS REST API. Device-level DNS encryption on Android continues to use native OS **Private DNS (DoT)** (`<profile-id>.dns.nextdns.io`), which you can copy and verify in one tap inside the app.
+> The app manages your **NextDNS cloud profile** through the official [NextDNS REST API](https://docs.nextdns.io/api). Android's native **Private DNS (DoT)** handles device-level DNS encryption. The app provides your hostname and checks the live connection.
+
+---
+
+## Quick Start
+
+1. Download the signed APK from [GitHub Releases](https://github.com/ridhozahrann/nextdns-configurator/releases/latest) and install it on Android 8.0 or later.
+2. Open the app, copy your X-Api-Key from the **API** section of [my.nextdns.io/account](https://my.nextdns.io/account), and connect your account. Select the profile you want to manage.
+3. In the onboarding wizard, choose **Yokoffing**, **Khanh**, or **Custom**. Custom keeps your existing profile settings. When using a reference guide, review the changes on Home before applying a preset.
+4. Follow the wizard to copy your hostname and enable **Private DNS provider hostname** in Android settings.
+5. Complete the live connection check. Home shows device Private DNS status and profile health separately, with a suggested action when attention is needed.
+
+> [!TIP]
+> The wizard can be reopened from Settings. If you use [Obtainium](https://obtainium.imranr.dev/), add this repository to track updates. Releases also include a companion `.apk.sha256` file for verifying APK integrity.
 
 ---
 
 ## Screenshots
+
+Screenshots from an earlier version of the app.
 
 <table>
   <tr>
@@ -83,70 +99,66 @@ Managing NextDNS on mobile often means juggling dense web dashboards, wondering 
 
 ## Key Features
 
-### 1. Home: Calm Protection & Instant Health Check
-- **Live DNS Connection Check (`test.nextdns.io`):** Verifies profile fingerprint matching via `test.nextdns.io`, distinguishes 3 Android Private DNS modes (including reversed DoT hostnames), and provides one-tap **Copy Private DNS Hostname** and **Open Android Network Settings**.
-- **Profile Health Audit (`0–100`):** Audits core security, daily-app safety (WhatsApp, push notifications, banking), blocklist overlap, performance/quota efficiency, and Denylist/Allowlist conflicts, complete with **1-tap Fix** buttons.
-- **Selectable Protection Modes:** Choose Yokoffing, khanh0209q, or Custom at setup. Review community presets before applying them, or compare your own settings with both everyday presets using cached or bundled guides. Community presets support partial-failure retry, optional list cleanup, and Undo.
-- **Privacy-First Regional Ad Filters (20 Regions):** Suggests optional regional blocklists using local device locale/timezone or manual selection, with zero GPS or IP tracking.
-- **Instant Troubleshooter:** When an app or link fails to load, inspect recently blocked domains and allow them in one tap, or apply curated app troubleshooting packs.
+### Home
 
-### 2. Logs & Analytics: Visibility & Quota Tracking
-- **Query Summary & Free-Tier 300K Quota Meter:** Track total, blocked, and allowed queries alongside your monthly free-tier quota usage.
-- **Detailed Analytics (Lazy-Loaded):** Query activity timeline (`24h`, `7d`, `30d`), encrypted DNS & DNSSEC percentages, DNS protocol breakdown, top blocking reasons, active devices, and GAFAM traffic share.
-- **Powerful Log Filtering, Live Mode & Block Inspector:** Toggle **Live** auto-refresh (`10s` / `15s` / `30s`), spot when query logging is disabled via the status banner, keep search & filters pinned via the sticky header, filter by status (`All`, `Blocked`, `Allowed`, `Error`, `Rewritten`, `Relayed`), device, or blocking reason, tap any query to inspect **"Why was this blocked?"** with **Allow exact** & **Allow root** actions, and allow/block straight from any row.
-- **Log Management:** Clear profile logs safely with confirmation and region-change warnings.
+- **Device DNS and profile health.** Verify the live connection, review security and list conflicts, and get practical fixes.
+- **Protection presets and Custom.** Preview preset changes, compare your own settings with both guides, and adjust optional regional ad filters.
+- **Troubleshooter.** Inspect recently blocked domains and find the related Logs or Allowlist rules.
 
-### 3. Lists: Anti-Overthinking Denylist & Allowlist
-- **Real-Time Domain Safety Guardrails:** Warns *before* you block essential daily domains (WhatsApp, Google, banking, `nextdns.io`), warns about ad trade-offs before allowing shared ad-network domains (e.g., `pubads.g.doubleclick.net`), and flags Denylist/Allowlist conflicts.
-- **Non-Destructive Pause, Sticky Search/Filters & Conflict Badges:** Keep list search, status filters (`All`, `Active`, `Paused`, `Conflict`), and A–Z sorting pinned at the top; turning a switch off pauses a domain safely without deleting it; Denylist entries overridden by Allowlist display a clear `Also in Allowlist` badge.
-- **Expandable Curated Packs:** Expand any Allowlist or Denylist pack to inspect every domain inside, toggle individual domains, and read plain-language trade-off explanations before enabling.
+### Logs & Analytics
 
-### 4. Settings & Multi-Profile Management
-- **Multi-Account Switcher & Shared Roles:** Save, label, rename, switch, or remove multiple NextDNS API-key accounts in encrypted storage, and create, rename, delete, or leave shared profiles with automatic **Owner / Editor / Viewer (read-only)** role enforcement.
-- **Biometric App Lock & Recents Privacy:** Lock profiles and saved API keys behind Android's system fingerprint/screen-lock with configurable auto-lock delay (`Immediately`, `1m`, `5m`, `15m`) plus `FLAG_SECURE` Recents preview protection.
-- **Private DNS Device Naming:** Generate clean DoT (`<Device>--<id>.dns.nextdns.io`) and DoH URLs so your phone appears by name in Logs & Analytics.
-- **Onboarding Setup Wizard & Settings Quick Search:** Guided 4-step setup on first login, starting with the protection mode (replayable anytime from Settings), plus instant Settings search (e.g. `ECS`, `CNAME`, `biometric`, `rollback`).
-- **Manual Profile Controls:** Full granular access to Security, Privacy (Blocklists with coverage & sample domains + Native Tracking), Parental Control (Categories, Services, Recreation Time), DNS Rewrites, and Settings (Log Retention, Storage Region, Block Page, ECS, Cache Boost, CNAME Flattening, CSAM, BAV, Web3).
-- **Side-by-Side Profile Comparison, Backup & Snapshots:** Compare any two profiles item-by-item, sync configurations directly with automatic rollback protection, export profiles to `.json`, and import via file picker or **Paste JSON** with live diff preview.
-- **In-App Update Checker:** Checks [GitHub Releases](https://github.com/ridhozahrann/nextdns-configurator/releases) directly from Settings with companion `.apk.sha256` verification.
-- **Material You:** Light/Dark/System themes, Dynamic Color (Android 12+), and Material You monochrome themed launcher icon (Android 13+).
+- Search domains, filter by status, device, or blocking reason, and inspect **Why blocked?** before taking action.
+- Allow an exact domain or a root domain, or manage the related existing Allowlist rule.
+- Track query counts, quota, and detailed analytics with optional Live refresh. Logs and detailed analytics load when needed, and recent summaries are reused to reduce API requests.
+- Clear profile logs with confirmation.
+
+### Lists
+
+- Add domains to **Allowlist** for exceptions or **Denylist** to block them, with warnings about important domains and conflicting rules.
+- Pause or resume a rule without losing it. Search, filter, or sort rules to find what you need.
+- Review individual domains inside curated app troubleshooting and domain packs.
+
+### Settings
+
+- Find profile controls, backups, and common preferences easily, with technical DNS controls under **Advanced**.
+- Manage multiple accounts and profiles with Owner, Editor, and Viewer permissions.
+- Compare two profiles, export JSON backups, review changes before importing, and restore rollback snapshots.
+- Configure device names, biometric app lock, update checks, and Light, Dark, or System themes with Material You support. Layouts adapt to smaller screens and larger text.
+
+For detailed feature guides, see the [project wiki](https://ridhozahrann.github.io/nextdns-configurator/#features).
 
 ---
 
 ## Reference Guides
 
-Choose between two community-maintained GitHub reference guides directly on the **Home** screen:
+Choose a community guide from [Yokoffing](https://github.com/yokoffing/NextDNS-Config) or [Khanh](https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget) during setup, or select **Custom** to keep your own profile settings. You can change your protection choice from Home.
 
-| Guide | Scenarios / Tiers | Focus |
-| :--- | :--- | :--- |
-| **[yokoffing/NextDNS-Config](https://github.com/yokoffing/NextDNS-Config)** | **Set & Forget** · **Balanced (PRO)** · **Strict (PRO++)** | Comprehensive low-breakage standard with tiered HaGeZi/OISD plans, 24 optional High-Risk TLDs, Native Tracking brands, and troubleshooting allowlist packs. |
-| **[khanh0209q/NextDNS-Config-Set-And-Forget](https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget)** | **Phone & Laptop** · **Home & PC** · **Office** | Zero-breakage daily-driver setup built on `HaGeZi Multi NORMAL + OISD`, split `AI Threat` & `Local Network` rules, 1-week log retention, split Parental categories, and minimal `nextdns.io`-only Allowlist. |
-
-- **Live GitHub Sync with `ETag` Caching:** Fetches each repo's `README.md` via `If-None-Match` every 24 hours, keeping local cache valid on network errors and falling back offline to bundled snapshots ([`yokoffing_readme_fallback.md`](app/src/main/assets/yokoffing_readme_fallback.md) and [`khanh_readme_fallback.md`](app/src/main/assets/khanh_readme_fallback.md)).
-- **Safe Non-Destructive Apply + Optional Cleanup:** Applying a guide preserves your existing Allowlist/Denylist by default, or optionally cleans extra entries to match the guide 100%, with full **Undo** support.
+Before applying a community preset, review settings that could affect access to apps or websites. Existing Allowlist and Denylist entries are preserved by default. Optional cleanup, Undo, and recovery are available. Guides are cached for offline use.
 
 ---
 
-## Quick Start
+## Troubleshooting
 
-1. **Download & Install:** Grab the latest APK from [GitHub Releases](https://github.com/ridhozahrann/nextdns-configurator/releases/latest) (Android 8.0+ / API 26+).
-2. **Connect Account:** Tap **Open my.nextdns.io/account** on the login screen, copy your `X-Api-Key` from the **API** section, and paste it into the app.
-3. **Apply & Verify:** Pick a reference guide & protection level on **Home**, tap **Health check** to verify `test.nextdns.io`, and paste your Private DNS hostname into Android's **Network & Internet → Private DNS** if not already configured.
+If an app or website stops loading:
 
-> [!TIP]
-> **Obtainium, F-Droid/IzzyOnDroid & Checksum Verification:** You can track and install updates automatically with [Obtainium](https://obtainium.imranr.dev/) by adding `https://github.com/ridhozahrann/nextdns-configurator`, or inspect F-Droid / IzzyOnDroid packaging metadata in [`docs/fdroid-izzyondroid.md`](docs/fdroid-izzyondroid.md). Every release includes a companion `.apk.sha256` file for verifying APK integrity.
+1. Open Home and tap **Something not loading?** to start the Troubleshooter.
+2. Check the recent blocked domains or search for the affected domain, then select **Open blocked Logs**.
+3. Tap **Why blocked?** on a query to see the reason and available actions.
+4. If the domain needs to be allowed, choose the exact domain first. If it already has an Allowlist rule, tap **View in Allowlist** to check whether that rule is active or paused.
+
+The same domain can be searched directly in Logs whenever needed. For more guidance, see the [troubleshooting FAQ](https://ridhozahrann.github.io/nextdns-configurator/#faq).
 
 ---
 
 ## Security & Architecture
 
-- **Minimal Permissions & Network Footprint:** Requests only `INTERNET`, `ACCESS_NETWORK_STATE`, and `USE_BIOMETRIC` (for optional Biometric App Lock), enforces `android:allowBackup="false"`, `android:dataExtractionRules` (excluding the Keystore vault from Android 12+ device transfers), and `android:usesCleartextTraffic="false"` (HTTPS-only), communicating exclusively with `api.nextdns.io`, `test.nextdns.io`, `raw.githubusercontent.com`, and `api.github.com` / `github.com` (for optional in-app GitHub Release update & SHA-256 verification), with zero third-party analytics or telemetry SDKs.
-- **Hardware-Backed Key Storage:** Your `X-Api-Key` is encrypted at rest using **AES-256-GCM** backed by `AndroidKeyStore`, stored locally only, never logged, and never transmitted to any host other than `api.nextdns.io`.
-- **Resilient Networking:** Keyed debouncing prevents HTTP `429` bursts; transient rate limits retry cleanly with `Retry-After`; optimistic UI switches roll back automatically on failure and expose Snackbar **Undo** actions.
-- **3-Layer API Future-Proofing:**
-  1. *Defensive JSON Parsing:* Safely ignores unknown fields and tolerates NextDNS Beta schema changes.
-  2. *Dynamic Boolean Discovery:* Newly added NextDNS API boolean toggles are detected and rendered automatically without requiring an app update.
-  3. *Decoupled Metadata Catalog:* Descriptions, risk badges, and blocklist details live in [`app/src/main/assets/features_catalog.json`](app/src/main/assets/features_catalog.json).
+- **Privacy.** HTTPS-only connections, minimal Android permissions, and zero third-party analytics or telemetry SDKs. Device backup excludes stored credentials.
+- **Encrypted credentials.** API keys are stored locally with AES-256-GCM through Android Keystore and sent only to `api.nextdns.io`.
+- **Efficient networking.** On-demand Logs, recent analytics caching, debounced changes, and retries reduce unnecessary requests.
+- **Reliable state.** Failed configuration loads preserve the last complete profile data, and Undo or Retry actions apply to their originating profile session.
+- **API compatibility.** Defensive JSON parsing and dynamic boolean discovery support evolving NextDNS settings, with metadata in [`features_catalog.json`](app/src/main/assets/features_catalog.json).
+
+Read more in the [security and privacy documentation](https://ridhozahrann.github.io/nextdns-configurator/#security).
 
 ### Tech Stack
 
@@ -156,7 +168,7 @@ Choose between two community-maintained GitHub reference guides directly on the 
 | UI | Jetpack Compose, Material Design 3, Dynamic Color (Android 12+) |
 | Networking & JSON | OkHttp 4, `kotlinx.serialization` |
 | Security | `AndroidKeyStore` (`AES/GCM/NoPadding`) |
-| Testing | JUnit 4, Coroutines Test, OkHttp `MockWebServer` (149 unit tests across 20 suites) + Compose UI Tests (`androidTest`) |
+| Testing | JUnit 4, Coroutines Test, OkHttp `MockWebServer`, and Compose UI tests |
 | Build & CI/CD | Gradle Kotlin DSL, R8 Minification & Resource Shrinking, GitHub Actions Auto-Release |
 
 ---
@@ -166,17 +178,19 @@ Choose between two community-maintained GitHub reference guides directly on the 
 ### Local Development Build
 
 ```bash
-# Requires JDK 17 or JDK 21 and Android SDK (compileSdk 36)
-bash gradlew testDebugUnitTest assembleDebug
+# JDK 21 (as used in CI) and Android SDK Platform 36
+./gradlew testDebugUnitTest assembleDebug
 ```
 
 For an R8-minified release build:
 
 ```bash
-bash gradlew assembleRelease
+./gradlew assembleRelease
 ```
 
 The release APK is written to `app/build/outputs/apk/release/app-release.apk`.
+
+For Windows commands, project structure, and testing conventions, see the [Contributing Guide](CONTRIBUTING.md). For distribution packaging, see [F-Droid / IzzyOnDroid metadata](docs/fdroid-izzyondroid.md).
 
 ### Persistent Release Keystore Signing (In-Place Updates)
 
@@ -215,7 +229,7 @@ Please read the [**Contributing Guide**](CONTRIBUTING.md) before opening an issu
 ## Credits
 
 - **[@yokoffing](https://github.com/yokoffing)** & **[yokoffing/NextDNS-Config](https://github.com/yokoffing/NextDNS-Config)**: Primary community guide for low-breakage NextDNS presets, TLD recommendations, and domain packs.
-- **[@khanh0209q](https://github.com/khanh0209q)** & **[khanh0209q/NextDNS-Config-Set-And-Forget](https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget)**: Pragmatic zero-breakage Mobile, Home, and Office preset guide.
+- **[@khanh0209q](https://github.com/khanh0209q)** & **[khanh0209q/NextDNS-Config-Set-And-Forget](https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget)**: Practical Mobile, Home, and Office preset guide focused on compatibility.
 - **[NextDNS](https://nextdns.io)**: DNS service and official REST API.
 - **Blocklist Maintainers**: [HaGeZi](https://github.com/hagezi/dns-blocklists), [OISD](https://oisd.nl), [AdGuard DNS](https://github.com/AdguardTeam/AdguardDNS), [StevenBlack](https://github.com/StevenBlack/hosts), and EasyList / EasyPrivacy.
 
