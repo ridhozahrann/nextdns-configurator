@@ -1,7 +1,6 @@
-﻿package id.ridhozahrann.nextdns.ui.screens
+package id.ridhozahrann.nextdns.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -71,9 +70,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -100,13 +96,11 @@ import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.LiveLogRefreshInterval
 import id.ridhozahrann.nextdns.data.model.LogReason
 import id.ridhozahrann.nextdns.data.model.LogStatusFilter
-import id.ridhozahrann.nextdns.data.model.StatusSeriesBucket
 import id.ridhozahrann.nextdns.data.model.TopDomainStat
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.GroupedListRow
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
-import id.ridhozahrann.nextdns.ui.components.StatusDot
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.WhyBlockedSheet
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
@@ -378,7 +372,7 @@ internal fun AnalyticsSummaryGroup(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else if (detailed.hasAnyData) {
-                            // 1. Stacked time-series chart
+                            // 1. Interactive query activity
                             if (detailed.series.isNotEmpty()) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
@@ -388,27 +382,8 @@ internal fun AnalyticsSummaryGroup(
                                     )
                                     AnalyticsTimelineChart(
                                         series = detailed.series,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(104.dp),
+                                        range = detailed.range,
                                     )
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        LegendDot(
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                                            label = strings.logStatusNormal,
-                                        )
-                                        LegendDot(
-                                            color = MaterialTheme.colorScheme.error,
-                                            label = strings.logStatusBlocked,
-                                        )
-                                        LegendDot(
-                                            color = NextDnsThemeTokens.semantic.success,
-                                            label = strings.logStatusAllowed,
-                                        )
-                                    }
                                 }
                             }
 
@@ -595,97 +570,6 @@ internal fun AnalyticsSummaryGroup(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun AnalyticsTimelineChart(
-    series: List<StatusSeriesBucket>,
-    modifier: Modifier = Modifier,
-) {
-    val defaultColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-    val blockedColor = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
-    val allowedColor = NextDnsThemeTokens.semantic.success.copy(alpha = 0.85f)
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
-    val strings = LocalStrings.current
-    val totalQueries = remember(series) { series.sumOf { it.total } }
-    val blockedQueries = remember(series) { series.sumOf { it.blockedCount } }
-    val chartDesc = String.format(
-        Locale.ROOT,
-        strings.chartActivityA11yFormat,
-        series.size,
-        totalQueries,
-        blockedQueries,
-    )
-
-    Canvas(
-        modifier = modifier.semantics {
-            contentDescription = chartDesc
-        },
-    ) {
-        if (series.isEmpty()) return@Canvas
-        val maxTotal = series.maxOfOrNull { it.total }?.coerceAtLeast(1L) ?: 1L
-        val count = series.size
-        val gapPx = if (count > 24) 2.dp.toPx() else 4.dp.toPx()
-        val barWidth = ((size.width - gapPx * (count - 1)) / count).coerceAtLeast(2.dp.toPx())
-        val corner = CornerRadius(barWidth.coerceAtMost(4.dp.toPx()) / 2f)
-
-        // Subtle baseline
-        drawLine(
-            color = trackColor,
-            start = Offset(0f, size.height),
-            end = Offset(size.width, size.height),
-            strokeWidth = 1.dp.toPx(),
-        )
-
-        series.forEachIndexed { idx, bucket ->
-            val x = idx * (barWidth + gapPx)
-            val totalHeight = (bucket.total.toFloat() / maxTotal.toFloat()) * (size.height - 4.dp.toPx())
-            if (totalHeight <= 0.5f) {
-                drawRoundRect(
-                    color = trackColor,
-                    topLeft = Offset(x, size.height - 2.dp.toPx()),
-                    size = Size(barWidth, 2.dp.toPx()),
-                    cornerRadius = corner,
-                )
-                return@forEachIndexed
-            }
-
-            var currentBottom = size.height
-            val segments = listOf(
-                bucket.defaultCount to defaultColor,
-                bucket.allowedCount to allowedColor,
-                bucket.blockedCount to blockedColor,
-            )
-            segments.forEach { (segValue, segColor) ->
-                if (segValue > 0L) {
-                    val segHeight = (segValue.toFloat() / bucket.total.toFloat()) * totalHeight
-                    val top = (currentBottom - segHeight).coerceAtLeast(0f)
-                    drawRoundRect(
-                        color = segColor,
-                        topLeft = Offset(x, top),
-                        size = Size(barWidth, (currentBottom - top).coerceAtLeast(1f)),
-                        cornerRadius = corner,
-                    )
-                    currentBottom = top
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LegendDot(color: Color, label: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        StatusDot(color = color)
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
