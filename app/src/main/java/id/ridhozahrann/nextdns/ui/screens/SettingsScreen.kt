@@ -119,6 +119,7 @@ import id.ridhozahrann.nextdns.data.model.RecreationWindow
 import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.ui.components.AddAccountDialog
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
+import id.ridhozahrann.nextdns.ui.components.ActionButton
 import id.ridhozahrann.nextdns.ui.components.RemoveAccountConfirmDialog
 import id.ridhozahrann.nextdns.ui.components.RenameAccountDialog
 import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
@@ -1908,16 +1909,15 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                Button(
+                ActionButton(
+                    text = strings.rollbackRestoreAction,
                     enabled = parsed != null && selectedSections.isNotEmpty(),
                     onClick = {
                         val chosen = selectedSections
                         pendingImportJson = null
                         onImportBackupJson(rawJson, chosen, {}, {})
                     },
-                ) {
-                    Text(strings.rollbackRestoreAction)
-                }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { pendingImportJson = null }) {
@@ -1949,11 +1949,12 @@ fun SettingsScreen(
                 )
             },
             confirmButton = {
-                Button(
+                ActionButton(
+                    text = strings.reviewBackupAction,
                     onClick = {
                         if (jsonInput.toByteArray(Charsets.UTF_8).size > ProfileBackupManager.MAX_BACKUP_BYTES) {
                             jsonError = strings.backupImportTooLarge
-                            return@Button
+                            return@ActionButton
                         }
                         val parsed = ProfileBackupManager.parseBackupJson(jsonInput)
                         if (parsed.isFailure) {
@@ -1963,9 +1964,7 @@ fun SettingsScreen(
                             pendingImportJson = jsonInput
                         }
                     },
-                ) {
-                    Text(strings.reviewBackupAction)
-                }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { showPasteJsonDialog = false }) {

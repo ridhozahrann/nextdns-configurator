@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -19,13 +17,11 @@ import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -113,8 +109,12 @@ internal fun findRelatedAllowlistRule(
     if (rulesByDomain.isEmpty()) return null
     val exact = entry.domain.trim().trimEnd('.').lowercase(Locale.ROOT)
     rulesByDomain[exact]?.let { return it }
-    val root = extractRootDomain(exact, entry.root)?.takeIf { exact.endsWith(".$it") }
-    return root?.let(rulesByDomain::get)
+    var candidate = exact.substringAfter('.', missingDelimiterValue = "")
+    while (candidate.contains('.')) {
+        rulesByDomain[candidate]?.let { return it }
+        candidate = candidate.substringAfter('.')
+    }
+    return null
 }
 
 fun buildDomainBlockExplanation(
@@ -491,43 +491,37 @@ fun WhyBlockedSheet(
                     text = "${relatedRule.id} · ${if (relatedRule.active) strings.whyBlockedAlreadyAllowed else strings.pausedNotDeleted}",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                OutlinedButton(
+                ActionButton(
+                    text = strings.viewInAllowlistAction,
                     onClick = {
                         onDismiss()
                         onViewAllowlistRule(relatedRule.id)
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(strings.viewInAllowlistAction)
-                }
+                )
             }
 
-            if (canEdit && entry.isBlocked && !isExactAllowed) {
+            if (canEdit && entry.isBlocked && relatedRule == null) {
                 SectionHeader(title = strings.whyBlockedActionsTitle)
                 Text(
                     strings.whyBlockedAllowExactHint,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(
+                ActionButton(
+                    text = String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain),
                     onClick = {
                         onAllowDomain(explanation.exactDomain)
                         onDismiss()
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircleOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain))
-                }
+                    leadingIcon = Icons.Rounded.CheckCircleOutline,
+                )
             }
 
-            if (canEdit && (explanation.rootDomain != null || !entry.isBlocked)) {
+            val canAddExactException = !isExactAllowed &&
+                (!entry.isBlocked || (relatedRule != null && exactRule == null && !relatedRule.active))
+            if (canEdit && (explanation.rootDomain != null || !entry.isBlocked || canAddExactException)) {
                 TextButton(onClick = { showMoreActions = !showMoreActions }) {
                     Text(if (showMoreActions) strings.whyBlockedFewerActions else strings.whyBlockedMoreActions)
                     Icon(
@@ -537,16 +531,16 @@ fun WhyBlockedSheet(
                     )
                 }
                 if (showMoreActions) {
-                    if (!entry.isBlocked && !isExactAllowed) {
-                        OutlinedButton(
+                    if (canAddExactException) {
+                        ActionButton(
+                            text = String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain),
                             onClick = {
                                 onAllowDomain(explanation.exactDomain)
                                 onDismiss()
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain))
-                        }
+                            style = ActionButtonStyle.OUTLINED,
+                        )
                     }
                     explanation.rootDomain?.let { root ->
                         Text(
@@ -554,33 +548,31 @@ fun WhyBlockedSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        OutlinedButton(
+                        ActionButton(
+                            text = if (isRootAllowed) {
+                                "$root · ${strings.whyBlockedAlreadyAllowed}"
+                            } else {
+                                String.format(Locale.ROOT, strings.whyBlockedAllowRootFormat, root)
+                            },
                             onClick = {
                                 onAllowDomain(root)
                                 onDismiss()
                             },
                             enabled = !isRootAllowed,
                             modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                if (isRootAllowed) {
-                                    "$root · ${strings.whyBlockedAlreadyAllowed}"
-                                } else {
-                                    String.format(Locale.ROOT, strings.whyBlockedAllowRootFormat, root)
-                                },
-                            )
-                        }
+                            style = ActionButtonStyle.OUTLINED,
+                        )
                     }
                     if (!entry.isBlocked) {
-                        OutlinedButton(
+                        ActionButton(
+                            text = strings.blockInDenylist,
                             onClick = {
                                 onBlockDomain(explanation.exactDomain)
                                 onDismiss()
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(strings.blockInDenylist)
-                        }
+                            style = ActionButtonStyle.OUTLINED,
+                        )
                     }
                 }
             }

@@ -2,6 +2,7 @@ package id.ridhozahrann.nextdns
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
@@ -63,6 +65,7 @@ import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.data.model.SettingsConfig
 import id.ridhozahrann.nextdns.data.model.StatusSeriesBucket
 import id.ridhozahrann.nextdns.ui.components.OnboardingWizardSheet
+import id.ridhozahrann.nextdns.ui.components.ActionButton
 import id.ridhozahrann.nextdns.ui.components.ProfileCompareSheet
 import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
 import id.ridhozahrann.nextdns.ui.components.WhyBlockedSheet
@@ -93,6 +96,36 @@ import java.util.Locale
 class CriticalFlowsComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun primaryActionButtonSupportsLargeTextAndPreventsRepeatedLoadingActions() {
+        var loading by mutableStateOf(false)
+        var clicks = 0
+        val label = "Review selected protection settings"
+        composeRule.setContent {
+            CompactDarkHost {
+                ActionButton(
+                    text = if (loading) AppStrings.En.savingChanges else label,
+                    onClick = {
+                        clicks++
+                        loading = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    loading = loading,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(label)
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.onNodeWithText(AppStrings.En.savingChanges)
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotEnabled()
+        composeRule.runOnIdle { assertEquals(1, clicks) }
+    }
 
     @Composable
     private fun TestScreenHost(content: @Composable () -> Unit) {
@@ -394,6 +427,8 @@ class CriticalFlowsComposeTest {
         composeRule.onNodeWithText(AppStrings.En.presetAdjustChanges).performScrollTo().performClick()
         composeRule.onNodeWithText(AppStrings.En.applyDialogCleanListsTitle).performScrollTo().performClick()
         composeRule.onNodeWithText(AppStrings.En.presetFilterImpact).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(String.format(Locale.ROOT, AppStrings.En.presetAllowlistCleanupFormat, 1))
+            .performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(AppStrings.En.cancel).performClick()
         assertFalse(applyConfirmed)
         composeRule.onNodeWithText(String.format(Locale.ROOT, AppStrings.En.presetReviewFormat, dailyLabel))
@@ -727,7 +762,8 @@ class CriticalFlowsComposeTest {
     @Test
     fun troubleshooter_opensDomainLogsAndExistingAllowlistRule() {
         val strings = AppStrings.En
-        val domain = "media.example.com"
+        val domain = "media.cdn.example.com"
+        val parentDomain = "cdn.example.com"
         var openedLogs: Triple<String, String?, String?>? = null
         var viewedRule: String? = null
         composeRule.setContent {
@@ -736,8 +772,11 @@ class CriticalFlowsComposeTest {
                     state = AppUiState(
                         activeProfile = NextDnsProfile("abc123", "Personal"),
                         privateDnsDeviceName = "Pixel",
-                        recentBlockedLogs = listOf(DnsLogEntry(domain, "blocked", null, deviceId = "pixel-id", deviceName = "Pixel")),
-                        allowlist = listOf(DomainRule(domain, active = false)),
+                        recentBlockedLogs = listOf(DnsLogEntry(
+                            domain, "blocked", null, deviceId = "pixel-id", deviceName = "Pixel",
+                            reasonDetails = listOf(LogReason(id = "blocklist:oisd", name = "OISD")),
+                        )),
+                        allowlist = listOf(DomainRule(parentDomain, active = false)),
                     ),
                     strings = strings,
                     onAllowDomain = {},
@@ -753,11 +792,53 @@ class CriticalFlowsComposeTest {
             }
         }
 
-        composeRule.onNodeWithText(domain).performScrollTo().performClick()
+        val list = composeRule.onNodeWithTag("troubleshooter-list")
+        list.performScrollToNode(hasText(domain))
+        composeRule.onNodeWithText(domain).performClick()
+        composeRule.waitForIdle()
+        list.performScrollToNode(hasText("OISD"))
+        composeRule.onNodeWithText("OISD").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, domain))
+            .assertDoesNotExist()
         composeRule.onNodeWithText(strings.searchInLogsAction).performScrollTo().performClick()
         assertEquals(Triple(domain, "pixel-id", "Pixel"), openedLogs)
         composeRule.onNodeWithText(strings.viewInAllowlistAction).performScrollTo().performClick()
-        assertEquals(domain, viewedRule)
+        assertEquals(parentDomain, viewedRule)
+    }
+
+    @Test
+    fun troubleshooter_failedRecentLoadShowsRetryAndAllowsFullUrlSearch() {
+        val strings = AppStrings.En
+        var retries = 0
+        var openedQuery: String? = null
+        composeRule.setContent {
+            TestScreenHost {
+                TroubleshooterSheet(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile("abc123", "Personal"),
+                        recentBlockedLoadError = "Logs temporarily unavailable",
+                    ),
+                    strings = strings,
+                    onAllowDomain = {},
+                    onApplyDomainPack = { _, _ -> },
+                    onToggleSinglePackDomain = { _, _, _ -> },
+                    onCopyDomain = {},
+                    onResetToSetAndForget = {},
+                    onRefreshRecent = { retries++ },
+                    onDismiss = {},
+                    onOpenLogs = { query, _, _ -> openedQuery = query },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Logs temporarily unavailable").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(strings.noRecentBlocked).assertDoesNotExist()
+        composeRule.onNodeWithText(strings.retryAction).performScrollTo().performClick()
+        assertEquals(1, retries)
+        composeRule.onNode(hasSetTextAction()).performScrollTo()
+            .performTextInput("https://media.example.com/path")
+        composeRule.onNodeWithText(strings.openBlockedLogsAction).performScrollTo().performClick()
+        assertEquals("media.example.com", openedQuery)
     }
 
     @Test

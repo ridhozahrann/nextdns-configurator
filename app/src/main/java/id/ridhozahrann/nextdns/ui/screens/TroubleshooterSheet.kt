@@ -1,6 +1,5 @@
 package id.ridhozahrann.nextdns.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -13,19 +12,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,13 +56,17 @@ import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.util.formatLogTimestamp
+import id.ridhozahrann.nextdns.core.util.normalizeDomainInput
 import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainSafetyHint
 import id.ridhozahrann.nextdns.ui.components.DomainPackRow
+import id.ridhozahrann.nextdns.ui.components.ActionButton
+import id.ridhozahrann.nextdns.ui.components.ActionButtonStyle
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
+import id.ridhozahrann.nextdns.ui.components.buildDomainBlockExplanation
 import id.ridhozahrann.nextdns.ui.components.findRelatedAllowlistRule
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
@@ -83,13 +89,11 @@ internal fun TroubleshooterSheet(
 ) {
     val isEnglish = strings.isEnglish
     val canEdit = state.activeProfile?.canEditSettings != false
+    val logsDisabled = state.hasLoadedProfileData && !state.settings.valueFor("logs.enabled", fallback = true)
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
-    LaunchedEffect(Unit) {
-        sheetState.expand()
-    }
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedDeviceName by remember { mutableStateOf<String?>(null) }
@@ -123,7 +127,7 @@ internal fun TroubleshooterSheet(
         }
     }
     val recentBlocked = remember(state.recentBlockedLogs, searchQuery, selectedDeviceName) {
-        val q = searchQuery.trim()
+        val q = normalizeDomainInput(searchQuery)
         state.recentBlockedLogs
             .asSequence()
             .filter { entry ->
@@ -133,7 +137,7 @@ internal fun TroubleshooterSheet(
             .filter { entry ->
                 q.isEmpty() || entry.domain.contains(q, ignoreCase = true)
             }
-            .distinctBy { it.domain.lowercase(Locale.ROOT) }
+            .distinctBy { it.domain.trim().trimEnd('.').lowercase(Locale.ROOT) }
             .take(15)
             .toList()
     }
@@ -170,7 +174,7 @@ internal fun TroubleshooterSheet(
                 .testTag("troubleshooter-list")
                 .verticalLazyScrollbar(listState),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -198,7 +202,7 @@ internal fun TroubleshooterSheet(
                         subtitle = if (state.recentBlockedLogs.isNotEmpty()) strings.tapToExpandOrCopyHint else null,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = onRefreshRecent, enabled = !state.isLoadingRecentBlocked) {
+                    FilledTonalIconButton(onClick = onRefreshRecent, enabled = !state.isLoadingRecentBlocked && !logsDisabled) {
                         if (state.isLoadingRecentBlocked) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
@@ -213,7 +217,7 @@ internal fun TroubleshooterSheet(
                     }
                 }
 
-                if (state.recentBlockedLogs.isNotEmpty()) {
+                if (!logsDisabled) {
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
                         value = searchQuery,
@@ -241,7 +245,7 @@ internal fun TroubleshooterSheet(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (availableDevices.size > 1) {
+                    if (availableDevices.size > 1 || selectedDeviceName != null) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Row(
                             modifier = Modifier
@@ -251,7 +255,10 @@ internal fun TroubleshooterSheet(
                         ) {
                             FilterChip(
                                 selected = selectedDeviceName == null,
-                                onClick = { selectedDeviceName = null },
+                                onClick = {
+                                    hasAutoSelectedDevice = true
+                                    selectedDeviceName = null
+                                },
                                 label = { Text(strings.troubleshooterAllDevices) },
                             )
                             availableDevices.forEach { device ->
@@ -259,6 +266,7 @@ internal fun TroubleshooterSheet(
                                 FilterChip(
                                     selected = selected,
                                     onClick = {
+                                        hasAutoSelectedDevice = true
                                         selectedDeviceName = if (selected) null else device
                                     },
                                     label = { Text(device) },
@@ -269,12 +277,17 @@ internal fun TroubleshooterSheet(
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
-                FilledTonalButton(
-                    onClick = { openLogs(searchQuery.trim()) },
+                ActionButton(
+                    text = strings.openBlockedLogsAction,
+                    onClick = { openLogs(normalizeDomainInput(searchQuery)) },
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(strings.openBlockedLogsAction)
-                }
+                    leadingIcon = Icons.Rounded.Search,
+                    style = if (recentBlocked.any { it.domain.trim().trimEnd('.').lowercase(Locale.ROOT) == expandedDomainKey }) {
+                        ActionButtonStyle.TONAL
+                    } else {
+                        ActionButtonStyle.PRIMARY
+                    },
+                )
                 if (selectedDeviceName != null && selectedDeviceId == null) {
                     Text(
                         text = strings.troubleshooterLogsAllDevicesHint,
@@ -284,174 +297,214 @@ internal fun TroubleshooterSheet(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
 
-                TonalGroup {
-                    when {
-                        state.isLoadingRecentBlocked && recentBlocked.isEmpty() -> {
+                if (logsDisabled || recentBlocked.isEmpty() || state.recentBlockedLoadError != null) {
+                    TonalGroup {
+                        state.recentBlockedLoadError?.let { message ->
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            }
-                        }
-
-                        recentBlocked.isEmpty() -> {
-                            val activeDevice = selectedDeviceName
-                            val emptyMsg = if (activeDevice != null && searchQuery.isBlank()) {
-                                String.format(Locale.ROOT, strings.noBlockedForDeviceFormat, activeDevice)
-                            } else {
-                                strings.noRecentBlocked
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    text = emptyMsg,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (activeDevice != null || searchQuery.isNotBlank()) {
-                                    TextButton(
-                                        onClick = {
-                                            searchQuery = ""
-                                            selectedDeviceName = null
-                                        },
-                                    ) {
-                                        Text(
-                                            if (searchQuery.isNotBlank()) {
-                                                strings.clearFiltersAction
-                                            } else {
-                                                strings.showAllDevicesAction
-                                            },
-                                        )
-                                    }
+                                Text(message, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error)
+                                TextButton(onClick = onRefreshRecent, enabled = !state.isLoadingRecentBlocked) {
+                                    Text(strings.retryAction)
                                 }
                             }
                         }
+                        when {
+                            logsDisabled -> {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(strings.logsDisabledTitle, style = MaterialTheme.typography.titleSmall)
+                                    Text(strings.logsDisabledSubtitle, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
 
-                        else -> {
-                            recentBlocked.forEachIndexed { index, entry ->
-                                val key = entry.domain.trim().trimEnd('.').lowercase(Locale.ROOT)
-                                val exactRule = allowlistByDomain[key]
-                                val relatedRule = findRelatedAllowlistRule(entry, allowlistByDomain)
-                                val isExpanded = expandedDomainKey == key
+                            state.isLoadingRecentBlocked && recentBlocked.isEmpty() -> {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                }
+                            }
+
+                            recentBlocked.isEmpty() && state.recentBlockedLoadError != null -> Unit
+
+                            recentBlocked.isEmpty() -> {
+                                val activeDevice = selectedDeviceName
+                                val emptyMsg = when {
+                                    searchQuery.isNotBlank() -> strings.troubleshooterNoMatch
+                                    activeDevice != null -> String.format(Locale.ROOT, strings.noBlockedForDeviceFormat, activeDevice)
+                                    else -> strings.noRecentBlocked
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = emptyMsg,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (activeDevice != null || searchQuery.isNotBlank()) {
+                                        TextButton(
+                                            onClick = {
+                                                searchQuery = ""
+                                                selectedDeviceName = null
+                                            },
+                                        ) {
+                                            Text(
+                                                if (searchQuery.isNotBlank()) {
+                                                    strings.clearFiltersAction
+                                                } else {
+                                                    strings.showAllDevicesAction
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+
+            if (!logsDisabled) {
+                items(recentBlocked, key = { it.domain.trim().trimEnd('.').lowercase(Locale.ROOT) }) { entry ->
+                    TonalGroup {
+                        val key = entry.domain.trim().trimEnd('.').lowercase(Locale.ROOT)
+                        val relatedRule = findRelatedAllowlistRule(entry, allowlistByDomain)
+                        val isExpanded = expandedDomainKey == key
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClickLabel = strings.whyBlockedAction) {
+                                        focusManager.clearFocus()
+                                        expandedDomainKey = if (isExpanded) null else key
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = entry.domain,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = if (isExpanded) Int.MAX_VALUE else 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val timeText = formatLogTimestamp(entry.timestamp, isEnglish)
+                                    val reasonText = entry.effectiveReasonDetails().firstOrNull()?.name
+                                    val deviceText = entry.deviceName?.takeIf { it.isNotBlank() }
+                                    Text(
+                                        text = listOfNotNull(timeText, deviceText, reasonText).joinToString(" · "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = if (isExpanded) Int.MAX_VALUE else 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (relatedRule != null) {
+                                        Text(
+                                            text = "${relatedRule.id} · ${if (relatedRule.active) strings.whyBlockedAlreadyAllowed else strings.pausedNotDeleted}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text(
+                                        text = strings.whyBlockedAction,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            if (isExpanded) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable {
-                                            expandedDomainKey = if (isExpanded) null else key
-                                        },
+                                        .padding(start = 16.dp, end = 12.dp, bottom = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
+                                    val explanation = remember(entry, state.catalog, isEnglish) {
+                                        buildDomainBlockExplanation(entry, state.catalog, isEnglish)
+                                    }
+                                    if (explanation.reasons.isEmpty()) {
+                                        Text(strings.whyBlockedNoReasonHint, style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else {
+                                        explanation.reasons.forEach { reason ->
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(reason.title, style = MaterialTheme.typography.titleSmall)
+                                                reason.explanation?.let {
+                                                    Text(it, style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (relatedRule != null) {
+                                        ActionButton(
+                                            text = strings.viewInAllowlistAction,
+                                            onClick = { onViewAllowlistRule(relatedRule.id) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    } else if (canEdit) {
+                                        Text(strings.whyBlockedAllowExactHint, style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        ActionButton(
+                                            text = String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain),
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                val hint = ProfileHealthAuditor.analyzeDomainInput(
+                                                    rawDomain = explanation.exactDomain,
+                                                    targetList = DomainListType.ALLOWLIST,
+                                                    oppositeActiveDomainsLower = activeDenyDomainsLower,
+                                                    guideExemptDomains = guideExemptDomains,
+                                                )
+                                                if (hint != null && hint.isWarning) {
+                                                    pendingGuardedDomain = explanation.exactDomain to hint
+                                                } else {
+                                                    onAllowDomain(explanation.exactDomain)
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            leadingIcon = Icons.Rounded.CheckCircleOutline,
+                                        )
+                                    }
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = entry.domain,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontFamily = FontFamily.Monospace,
-                                                maxLines = if (isExpanded) Int.MAX_VALUE else 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            val timeText = formatLogTimestamp(entry.timestamp, isEnglish)
-                                            val reasonText = entry.reasons.firstOrNull()
-                                            val deviceText = entry.deviceName?.takeIf { it.isNotBlank() }
-                                            Text(
-                                                text = listOfNotNull(timeText, deviceText, reasonText).joinToString(" · "),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = if (isExpanded) Int.MAX_VALUE else 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            if (exactRule != null) {
-                                                Text(
-                                                    text = if (exactRule.active) strings.whyBlockedAlreadyAllowed else strings.pausedNotDeleted,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-
-                                        if (exactRule != null) {
-                                            TextButton(
-                                                onClick = { onViewAllowlistRule(exactRule.id) },
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                            ) {
-                                                Text(strings.viewInAllowlistAction, style = MaterialTheme.typography.labelMedium)
-                                            }
-                                        } else {
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    val hint = ProfileHealthAuditor.analyzeDomainInput(
-                                                        rawDomain = entry.domain,
-                                                        targetList = DomainListType.ALLOWLIST,
-                                                        oppositeActiveDomainsLower = activeDenyDomainsLower,
-                                                        guideExemptDomains = guideExemptDomains,
-                                                    )
-                                                    if (hint != null && hint.isWarning) {
-                                                        pendingGuardedDomain = entry.domain to hint
-                                                    } else {
-                                                        onAllowDomain(entry.domain)
-                                                    }
-                                                },
-                                                enabled = canEdit,
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            ) {
-                                                Text(
-                                                    text = strings.allow,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                )
-                                            }
+                                        ActionButton(
+                                            text = strings.searchInLogsAction,
+                                            onClick = { openLogs(entry.domain) },
+                                            modifier = Modifier.weight(1f),
+                                            leadingIcon = Icons.Rounded.Search,
+                                            style = ActionButtonStyle.OUTLINED,
+                                        )
+                                        IconButton(onClick = { onCopyDomain(entry.domain) }) {
+                                            Icon(Icons.Rounded.ContentCopy, contentDescription = strings.copy)
                                         }
                                     }
-
-                                    AnimatedVisibility(visible = isExpanded) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 16.dp, end = 12.dp, bottom = 10.dp),
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) {
-                                                TextButton(onClick = { openLogs(entry.domain) }) {
-                                                    Text(strings.searchInLogsAction)
-                                                }
-                                                IconButton(onClick = { onCopyDomain(entry.domain) }) {
-                                                    Icon(Icons.Rounded.ContentCopy, contentDescription = strings.copy)
-                                                }
-                                            }
-                                            if (exactRule == null && relatedRule != null) {
-                                                Text(
-                                                    text = "${relatedRule.id} · ${if (relatedRule.active) strings.whyBlockedAlreadyAllowed else strings.pausedNotDeleted}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                )
-                                                TextButton(onClick = { onViewAllowlistRule(relatedRule.id) }) {
-                                                    Text(strings.viewInAllowlistAction)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                if (index < recentBlocked.lastIndex) {
-                                    GroupDivider()
                                 }
                             }
                         }
@@ -488,14 +541,13 @@ internal fun TroubleshooterSheet(
 
             if (!state.isCustomProtection) item {
                 TonalGroup {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = strings.resetToSetAndForgetTitle,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -507,12 +559,13 @@ internal fun TroubleshooterSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        FilledTonalButton(
+                        ActionButton(
+                            text = strings.resetAction,
                             onClick = onResetToSetAndForget,
                             enabled = canEdit,
-                        ) {
-                            Text(strings.resetAction)
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                            style = ActionButtonStyle.OUTLINED,
+                        )
                     }
                 }
             }
@@ -539,14 +592,13 @@ internal fun TroubleshooterSheet(
                 }
             },
             confirmButton = {
-                Button(
+                ActionButton(
+                    text = strings.allowAnywayAction,
                     onClick = {
                         onAllowDomain(domain)
                         pendingGuardedDomain = null
                     },
-                ) {
-                    Text(strings.allowAnywayAction)
-                }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { pendingGuardedDomain = null }) {

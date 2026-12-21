@@ -19,6 +19,8 @@ import id.ridhozahrann.nextdns.ui.screens.HomePrimaryAction
 import id.ridhozahrann.nextdns.ui.screens.ProfileHealthStatus
 import id.ridhozahrann.nextdns.ui.screens.detectProfileTier
 import id.ridhozahrann.nextdns.ui.screens.compareCustomProtection
+import id.ridhozahrann.nextdns.ui.screens.EvaluatedToggle
+import id.ridhozahrann.nextdns.ui.screens.mayAffectAppAccess
 import id.ridhozahrann.nextdns.ui.screens.resolveHomePrimaryAction
 import id.ridhozahrann.nextdns.ui.screens.resolveProfileHealthStatus
 import id.ridhozahrann.nextdns.ui.state.AppUiState
@@ -30,6 +32,29 @@ import org.junit.Test
 import java.io.File
 
 class HomeProtectionStatusTest {
+
+    @Test
+    fun `preset access review includes only changes that may affect app access`() {
+        fun toggle(section: String, key: String, current: Boolean, target: Boolean, supported: Boolean = true) =
+            EvaluatedToggle(
+                item = YokoffingToggleItem(
+                    id = key, section = section, apiKey = key, heading = key, title = key,
+                    recommended = target, rationale = "Review impact",
+                ),
+                resolvedKey = key.takeIf { supported },
+                currentValue = current,
+                targetValue = target,
+            )
+
+        assertTrue(toggle("security", "dnsRebinding", false, true).mayAffectAppAccess())
+        assertTrue(toggle("privacy", "allowAffiliate", true, false).mayAffectAppAccess())
+        assertTrue(toggle("settings", "blockPage.enabled", false, true).mayAffectAppAccess())
+        assertTrue(toggle("parentalControl", "safeSearch", false, true).mayAffectAppAccess())
+        assertFalse(toggle("privacy", "allowAffiliate", false, true).mayAffectAppAccess())
+        assertFalse(toggle("security", "dnsRebinding", true, true).mayAffectAppAccess())
+        assertFalse(toggle("settings", "logs.enabled", false, true).mayAffectAppAccess())
+        assertFalse(toggle("security", "dnsRebinding", false, true, supported = false).mayAffectAppAccess())
+    }
 
     @Test
     fun `custom comparison distinguishes differing recommendations and unavailable settings`() {

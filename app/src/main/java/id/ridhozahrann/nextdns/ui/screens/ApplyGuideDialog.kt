@@ -14,8 +14,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,8 +40,19 @@ import id.ridhozahrann.nextdns.core.util.formatRetentionLabel
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
+import id.ridhozahrann.nextdns.data.model.RiskLevel
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
+import id.ridhozahrann.nextdns.ui.components.ActionButton
 import java.util.Locale
+
+internal fun EvaluatedToggle.mayAffectAppAccess(): Boolean {
+    if (!isSupportedByApi || isMatched) return false
+    return when (resolvedKey) {
+        "allowAffiliate" -> !targetValue
+        "blockPage.enabled", "performance.cnameFlattening" -> targetValue
+        else -> targetValue && item.section in setOf("security", "privacy", "parentalControl")
+    }
+}
 
 @Composable
 internal fun ApplyYokoffingDialog(
@@ -102,10 +113,29 @@ internal fun ApplyYokoffingDialog(
         parentalCatById[it]?.localizedName(isEnglish) ?: it.replace('-', ' ')
     } + diffToggles.filter { it.item.section == "parentalControl" && it.targetValue }
         .map { it.item.title }
+    val accessToggles = diffToggles.filter { it.mayAffectAppAccess() }
+    val accessImpactByToggle = accessToggles.associateWith { toggle ->
+        val metadata = toggle.resolvedKey?.let { catalog.findFeature(toggle.item.section, it) }
+        if (toggle.resolvedKey == "allowAffiliate" && !toggle.targetValue) {
+            strings.presetTrackingLinksDisabledImpact
+        } else {
+            metadata?.localizedImpact(isEnglish)?.takeIf(String::isNotBlank)
+                ?: toggle.item.localizedRationale(isEnglish).takeIf(String::isNotBlank)
+        }
+    }
+    val accessImpacts = accessImpactByToggle.mapNotNull { (toggle, impact) ->
+        val metadata = toggle.resolvedKey?.let { catalog.findFeature(toggle.item.section, it) }
+        val targetLabel = if (toggle.targetValue) strings.enable else strings.disable
+        if (impact == null) null else Triple(
+            "${metadata?.localizedTitle(isEnglish) ?: toggle.item.title} → $targetLabel",
+            impact,
+            metadata?.riskLevel ?: RiskLevel.SAFE,
+        )
+    }.sortedByDescending { it.third }
     val changesAppFiltering = evaluation.missingBlocklists.isNotEmpty() ||
         (effectiveIncludeTlds && tldsToAdd.isNotEmpty()) ||
         (effectiveCleanLists && extraAllowCount > 0) ||
-        diffToggles.any { it.targetValue && (it.item.section == "security" || it.item.section == "privacy") }
+        accessToggles.any { it.item.section != "parentalControl" }
     val plannedChangeCount = remember(
         evaluation,
         diffToggles,
@@ -197,7 +227,10 @@ internal fun ApplyYokoffingDialog(
         buildList {
             diffToggles.forEach { eval ->
                 val stateLabel = if (eval.targetValue) strings.enable else strings.disable
-                add("~" to "${eval.item.title} -> $stateLabel")
+                val metadata = eval.resolvedKey?.let { catalog.findFeature(eval.item.section, it) }
+                val title = metadata?.localizedTitle(isEnglish) ?: eval.item.title
+                val impact = accessImpactByToggle[eval]
+                add("~" to listOfNotNull("$title → $stateLabel", impact).joinToString("\n"))
             }
             evaluation.missingBlocklists.forEach { id ->
                 val label = blocklistById[id]?.localizedName(isEnglish) ?: id
@@ -280,6 +313,36 @@ internal fun ApplyYokoffingDialog(
                             }
                             if (changesAppFiltering) {
                                 Text(strings.presetFilterImpact, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (evaluation.missingBlocklists.isNotEmpty()) {
+                                val names = evaluation.missingBlocklists.joinToString(", ") {
+                                    blocklistById[it]?.localizedName(isEnglish) ?: it
+                                }
+                                Text(
+                                    String.format(Locale.ROOT, strings.presetNewBlocklistsFormat, names),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            if (effectiveIncludeTlds && tldsToAdd.isNotEmpty()) {
+                                Text(
+                                    String.format(Locale.ROOT, strings.presetTldAccessFormat, tldsToAdd.size),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            if (effectiveCleanLists && extraAllowCount > 0) {
+                                Text(
+                                    String.format(Locale.ROOT, strings.presetAllowlistCleanupFormat, extraAllowCount),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            accessImpacts.take(3).forEach { (title, impact) ->
+                                Text("$title — $impact", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (accessImpacts.size > 3) {
+                                Text(
+                                    String.format(Locale.ROOT, strings.presetMoreImpactFormat, accessImpacts.size - 3),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
                             }
                         }
                     }
@@ -508,7 +571,8 @@ internal fun ApplyYokoffingDialog(
             }
         },
         confirmButton = {
-            Button(
+            ActionButton(
+                text = if (plannedChangeCount > 0) "${strings.applyNow} ($plannedChangeCount)" else strings.applyNow,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onConfirm(
@@ -519,15 +583,8 @@ internal fun ApplyYokoffingDialog(
                     )
                 },
                 enabled = plannedChangeCount > 0,
-            ) {
-                Text(
-                    if (plannedChangeCount > 0) {
-                        "${strings.applyNow} ($plannedChangeCount)"
-                    } else {
-                        strings.applyNow
-                    },
-                )
-            }
+                leadingIcon = Icons.Rounded.CheckCircleOutline,
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
