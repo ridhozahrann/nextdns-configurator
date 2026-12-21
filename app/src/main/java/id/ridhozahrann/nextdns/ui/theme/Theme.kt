@@ -2,7 +2,9 @@ package id.ridhozahrann.nextdns.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -65,6 +67,7 @@ object NextDnsThemeTokens {
     val screenHorizontal = 16.dp
     val screenVertical = 12.dp
     val sectionGap = 16.dp
+    val sheetBottom = 28.dp
 
     val semantic: NextDnsSemanticColors
         @Composable get() = LocalSemanticColors.current
@@ -72,10 +75,14 @@ object NextDnsThemeTokens {
 
 private val DefaultTypography = Typography()
 private val AppTypography = DefaultTypography.copy(
+    titleLarge = DefaultTypography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
     titleMedium = DefaultTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
     titleSmall = DefaultTypography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
     bodySmall = DefaultTypography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
+    labelSmall = DefaultTypography.labelSmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
 )
+
+private val AppShapes = Shapes(extraLarge = RoundedCornerShape(24.dp))
 
 private val FallbackLightColorScheme = lightColorScheme(
     primary = Color(0xFF0061A4),
@@ -162,6 +169,7 @@ fun NextDnsTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = AppTypography,
+            shapes = AppShapes,
             content = content,
         )
     }

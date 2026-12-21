@@ -116,6 +116,7 @@ fun HomeScreen(
     onOpenProfileSettings: () -> Unit = {},
     onOpenTroubleshooterLogs: (String, String?, String?) -> Unit = { _, _, _ -> },
     onViewAllowlistRule: (String) -> Unit = {},
+    onConsumeTroubleshooterToken: () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -133,6 +134,7 @@ fun HomeScreen(
     LaunchedEffect(openTroubleshooterToken) {
         if (openTroubleshooterToken > 0) {
             showTroubleshooterSheet = true
+            onConsumeTroubleshooterToken()
         }
     }
 

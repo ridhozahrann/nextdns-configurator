@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasAnyAncestor
@@ -67,7 +68,9 @@ import id.ridhozahrann.nextdns.data.model.StatusSeriesBucket
 import id.ridhozahrann.nextdns.ui.components.OnboardingWizardSheet
 import id.ridhozahrann.nextdns.ui.components.ActionButton
 import id.ridhozahrann.nextdns.ui.components.ProfileCompareSheet
+import id.ridhozahrann.nextdns.ui.components.ProfileSwitcherSheet
 import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
+import id.ridhozahrann.nextdns.ui.components.SyncStatusBanner
 import id.ridhozahrann.nextdns.ui.components.WhyBlockedSheet
 import id.ridhozahrann.nextdns.ui.screens.AppLockScreen
 import id.ridhozahrann.nextdns.ui.screens.AnalyticsTimelineChart
@@ -81,6 +84,7 @@ import id.ridhozahrann.nextdns.ui.screens.ProfileHealthStatus
 import id.ridhozahrann.nextdns.ui.screens.SettingsScreen
 import id.ridhozahrann.nextdns.ui.screens.TroubleshooterSheet
 import id.ridhozahrann.nextdns.ui.state.AppUiState
+import id.ridhozahrann.nextdns.ui.state.SyncStatus
 import id.ridhozahrann.nextdns.ui.theme.NextDnsTheme
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 import org.junit.Assert.assertEquals
@@ -125,6 +129,46 @@ class CriticalFlowsComposeTest {
             .assertHeightIsAtLeast(48.dp)
             .assertIsNotEnabled()
         composeRule.runOnIdle { assertEquals(1, clicks) }
+    }
+
+    @Test
+    fun profileSwitcherHighlightsActiveProfileAndFindsAnotherProfile() {
+        val strings = AppStrings.En
+        val profiles = (1..6).map { NextDnsProfile(id = "abc00$it", name = "Profile $it") }
+        var selected: NextDnsProfile? = null
+        composeRule.setContent {
+            CompactDarkHost {
+                ProfileSwitcherSheet(
+                    profiles = profiles,
+                    activeProfile = profiles.last(),
+                    onSelectProfile = { selected = it },
+                    onCopyHostname = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText(strings.activeProfileLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(profiles.last().name).assertIsSelected()
+
+        composeRule.onNode(hasSetTextAction() and hasText(strings.searchProfilesLabel))
+            .performTextInput("abc002")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(profiles[1].name))
+        composeRule.onNodeWithText(profiles[1].name).performClick()
+        composeRule.runOnIdle { assertEquals(profiles[1], selected) }
+    }
+
+    @Test
+    fun syncFeedbackShowsSavingSuccessAndFailureWithLargeText() {
+        val strings = AppStrings.En
+        var status by mutableStateOf<SyncStatus>(SyncStatus.Saving)
+        composeRule.setContent {
+            CompactDarkHost { SyncStatusBanner(syncStatus = status) }
+        }
+        composeRule.onNodeWithText(strings.savingChanges).assertIsDisplayed()
+        composeRule.runOnIdle { status = SyncStatus.Saved(strings.savedDefault) }
+        composeRule.onNodeWithText(strings.savedDefault).assertIsDisplayed()
+        composeRule.runOnIdle { status = SyncStatus.Error(strings.saveFailedUnchanged) }
+        composeRule.onNodeWithText(strings.saveFailedUnchanged).assertIsDisplayed()
     }
 
     @Composable

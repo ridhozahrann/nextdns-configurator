@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
@@ -133,8 +134,9 @@ fun ProfileCompareSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = NextDnsThemeTokens.screenHorizontal)
+                .padding(bottom = NextDnsThemeTokens.sheetBottom),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -368,29 +370,19 @@ fun ProfileCompareSheet(
 
                     if (comparison.totalDifferences > 0 && syncSource != null && activeProfile != null) {
                         val (srcProfile, _) = syncSource
-                        FilledTonalButton(
+                        ActionButton(
+                            text = String.format(
+                                Locale.ROOT,
+                                strings.compareSyncActionFormat,
+                                srcProfile.name,
+                                activeProfile.name,
+                            ),
                             onClick = { showSyncConfirmDialog = true },
-                            enabled = !isSyncing,
+                            loading = isSyncing,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.CompareArrows,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = String.format(
-                                    Locale.ROOT,
-                                    strings.compareSyncActionFormat,
-                                    srcProfile.name,
-                                    activeProfile.name,
-                                ),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                            leadingIcon = Icons.AutoMirrored.Rounded.CompareArrows,
+                            style = ActionButtonStyle.TONAL,
+                        )
                     }
 
                     LazyColumn(

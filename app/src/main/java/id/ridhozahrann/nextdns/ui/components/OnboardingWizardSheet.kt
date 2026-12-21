@@ -102,8 +102,8 @@ fun OnboardingWizardSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(horizontal = NextDnsThemeTokens.screenHorizontal)
+                .padding(bottom = NextDnsThemeTokens.sheetBottom),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(

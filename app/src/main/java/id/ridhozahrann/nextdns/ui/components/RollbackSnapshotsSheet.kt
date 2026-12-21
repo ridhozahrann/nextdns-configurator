@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -45,6 +44,7 @@ import id.ridhozahrann.nextdns.core.util.formatRelativeSyncTime
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,7 +80,11 @@ fun RollbackSnapshotsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalLazyScrollbar(listState),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(
+                start = NextDnsThemeTokens.screenHorizontal,
+                end = NextDnsThemeTokens.screenHorizontal,
+                bottom = NextDnsThemeTokens.sheetBottom,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -279,16 +283,15 @@ fun RollbackSnapshotsSheet(
                 }
             },
             confirmButton = {
-                Button(
+                ActionButton(
+                    text = strings.rollbackRestoreAction,
                     onClick = {
                         confirmingSnapshot = null
                         onRestoreSnapshot(target.id) {
                             onDismiss()
                         }
                     },
-                ) {
-                    Text(strings.rollbackRestoreAction)
-                }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { confirmingSnapshot = null }) {
