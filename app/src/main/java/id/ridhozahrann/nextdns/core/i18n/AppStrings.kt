@@ -105,6 +105,11 @@ interface AppStrings {
     val presetAppAccessTitle: String
     val presetParentalBlocksFormat: String
     val presetFilterImpact: String
+    val presetNewBlocklistsFormat: String
+    val presetTldAccessFormat: String
+    val presetAllowlistCleanupFormat: String
+    val presetMoreImpactFormat: String
+    val presetTrackingLinksDisabledImpact: String
     val presetRecoveryHint: String
     val presetAdjustChanges: String
     val presetHideAdjustments: String
@@ -601,6 +606,8 @@ interface AppStrings {
     val bulkUnderstandRisksLabel: String
     val troubleshooterSearchPlaceholder: String
     val troubleshooterAllDevices: String
+    val troubleshooterNoMatch: String
+    val troubleshooterRecentLoadError: String
     val tapToExpandOrCopyHint: String
     val controlRewrites: String
     val rewritesSummaryFormat: String // %d
@@ -819,7 +826,12 @@ interface AppStrings {
             override val customCompareLoading = "Loading reference guides…"
             override val presetAppAccessTitle = "App and site access"
             override val presetParentalBlocksFormat = "Turns on parental controls for %s."
-            override val presetFilterImpact = "Filtering changes can affect messaging, social media, or sign-in. If an app stops loading, check its blocked requests in Logs."
+            override val presetFilterImpact = "Filtering changes may affect messaging, social media, banking, or sign-in. If an app stops loading, check its blocked requests in Logs."
+            override val presetNewBlocklistsFormat = "Adds these blocklists: %s. They may catch legitimate app or sign-in domains."
+            override val presetTldAccessFormat = "Blocks %d additional domain extensions, which may affect entire websites."
+            override val presetAllowlistCleanupFormat = "Removes %d existing Allowlist exceptions. Apps you previously allowed could be blocked again."
+            override val presetMoreImpactFormat = "%d more filtering changes in the full preview."
+            override val presetTrackingLinksDisabledImpact = "Email, shopping, and referral links may stop working when tracking-link exceptions are disabled."
             override val presetRecoveryHint = "After applying, use Undo or restore the previous configuration from Change history & rollback."
             override val presetAdjustChanges = "Adjust changes"
             override val presetHideAdjustments = "Hide adjustments"
@@ -1297,9 +1309,11 @@ interface AppStrings {
             override val addAllAction = "Add all"
             override val bulkSafetySummaryFormat = "%1\$d safe · %2\$d need confirmation · %3\$d will be skipped"
             override val bulkUnderstandRisksLabel = "I understand these may break daily apps on all devices using this profile"
-            override val troubleshooterSearchPlaceholder = "Filter blocked domains..."
+            override val troubleshooterSearchPlaceholder = "Search for a domain"
             override val troubleshooterAllDevices = "All devices"
-            override val tapToExpandOrCopyHint = "Tap a domain to search in Logs or copy it."
+            override val troubleshooterNoMatch = "No matching recent blocks. Search the full Logs to look further back."
+            override val troubleshooterRecentLoadError = "Could not load recent blocked domains."
+            override val tapToExpandOrCopyHint = "Tap a domain to review its blocking reason and actions."
             override val controlRewrites = "DNS Rewrites"
             override val rewritesSummaryFormat = "%d custom rules"
             override val rewritesSubtitle = "Map custom or local domains to an IP address or hostname"

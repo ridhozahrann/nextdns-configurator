@@ -730,6 +730,48 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `troubleshooter retains recent results on failure and clears error on retry and profile switch`() = runTest {
+        var failLogs = true
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String, profileId: String, status: String?, search: String?,
+                device: String?, cursor: String?, limit: Int, locale: String?,
+            ): LogsPage {
+                if (failLogs) throw NextDnsException(statusCode = 503, userMessage = "Logs temporarily unavailable")
+                return super.getLogs(apiKey, profileId, status, search, device, cursor, limit, locale)
+            }
+        }.apply {
+            profiles = listOf(NextDnsProfile("prof1", "Home"), NextDnsProfile("prof2", "Work"))
+            logsEntries = listOf(DnsLogEntry("media.example.com", "blocked", null))
+        }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), InMemoryPreferencesStore(),
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        vm.loadRecentBlockedForTroubleshooter()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isLoadingRecentBlocked)
+        assertEquals("Logs temporarily unavailable", vm.uiState.value.recentBlockedLoadError)
+        assertTrue(vm.uiState.value.recentBlockedLogs.isEmpty())
+
+        failLogs = false
+        vm.loadRecentBlockedForTroubleshooter()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.recentBlockedLoadError)
+        assertEquals(repo.logsEntries, vm.uiState.value.recentBlockedLogs)
+
+        failLogs = true
+        vm.loadRecentBlockedForTroubleshooter()
+        advanceUntilIdle()
+        assertEquals(repo.logsEntries, vm.uiState.value.recentBlockedLogs)
+        assertTrue(!vm.uiState.value.recentBlockedLoadError.isNullOrBlank())
+        vm.selectProfile(repo.profiles[1])
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.recentBlockedLoadError)
+        assertTrue(vm.uiState.value.recentBlockedLogs.isEmpty())
+        vm.dispose()
+    }
+
+    @Test
     fun `profile CRUD creates, renames, deletes profiles and blocks deleting last profile`() = runTest {
         val repo = FakeRepository()
         val vm = MainViewModel(

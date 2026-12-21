@@ -31,6 +31,15 @@ class WhyBlockedExplainerTest {
     }
 
     @Test
+    fun `related Allowlist rule matches the closest intermediate parent`() {
+        val parent = DomainRule("cdn.example.com", active = false)
+        val root = DomainRule("example.com", active = true)
+        val entry = DnsLogEntry("media.cdn.example.com", "blocked", null, root = "example.com")
+        assertEquals(parent, findRelatedAllowlistRule(entry, mapOf(parent.id to parent, root.id to root)))
+        assertNull(findRelatedAllowlistRule(entry, mapOf("otherexample.com" to DomainRule("otherexample.com", true))))
+    }
+
+    @Test
     fun `extractRootDomain extracts registrable root across standard and two-part suffixes`() {
         assertEquals("example.com", extractRootDomain("ads.sub.example.com"))
         assertEquals("google-analytics.com", extractRootDomain("ssl.google-analytics.com."))

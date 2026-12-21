@@ -113,8 +113,12 @@ internal fun findRelatedAllowlistRule(
     if (rulesByDomain.isEmpty()) return null
     val exact = entry.domain.trim().trimEnd('.').lowercase(Locale.ROOT)
     rulesByDomain[exact]?.let { return it }
-    val root = extractRootDomain(exact, entry.root)?.takeIf { exact.endsWith(".$it") }
-    return root?.let(rulesByDomain::get)
+    var candidate = exact.substringAfter('.', missingDelimiterValue = "")
+    while (candidate.contains('.')) {
+        rulesByDomain[candidate]?.let { return it }
+        candidate = candidate.substringAfter('.')
+    }
+    return null
 }
 
 fun buildDomainBlockExplanation(
@@ -502,7 +506,7 @@ fun WhyBlockedSheet(
                 }
             }
 
-            if (canEdit && entry.isBlocked && !isExactAllowed) {
+            if (canEdit && entry.isBlocked && relatedRule == null) {
                 SectionHeader(title = strings.whyBlockedActionsTitle)
                 Text(
                     strings.whyBlockedAllowExactHint,
@@ -527,7 +531,9 @@ fun WhyBlockedSheet(
                 }
             }
 
-            if (canEdit && (explanation.rootDomain != null || !entry.isBlocked)) {
+            val canAddExactException = !isExactAllowed &&
+                (!entry.isBlocked || (relatedRule != null && exactRule == null && !relatedRule.active))
+            if (canEdit && (explanation.rootDomain != null || !entry.isBlocked || canAddExactException)) {
                 TextButton(onClick = { showMoreActions = !showMoreActions }) {
                     Text(if (showMoreActions) strings.whyBlockedFewerActions else strings.whyBlockedMoreActions)
                     Icon(
@@ -537,7 +543,7 @@ fun WhyBlockedSheet(
                     )
                 }
                 if (showMoreActions) {
-                    if (!entry.isBlocked && !isExactAllowed) {
+                    if (canAddExactException) {
                         OutlinedButton(
                             onClick = {
                                 onAllowDomain(explanation.exactDomain)

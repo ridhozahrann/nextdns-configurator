@@ -394,6 +394,8 @@ class CriticalFlowsComposeTest {
         composeRule.onNodeWithText(AppStrings.En.presetAdjustChanges).performScrollTo().performClick()
         composeRule.onNodeWithText(AppStrings.En.applyDialogCleanListsTitle).performScrollTo().performClick()
         composeRule.onNodeWithText(AppStrings.En.presetFilterImpact).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(String.format(Locale.ROOT, AppStrings.En.presetAllowlistCleanupFormat, 1))
+            .performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(AppStrings.En.cancel).performClick()
         assertFalse(applyConfirmed)
         composeRule.onNodeWithText(String.format(Locale.ROOT, AppStrings.En.presetReviewFormat, dailyLabel))
@@ -727,7 +729,8 @@ class CriticalFlowsComposeTest {
     @Test
     fun troubleshooter_opensDomainLogsAndExistingAllowlistRule() {
         val strings = AppStrings.En
-        val domain = "media.example.com"
+        val domain = "media.cdn.example.com"
+        val parentDomain = "cdn.example.com"
         var openedLogs: Triple<String, String?, String?>? = null
         var viewedRule: String? = null
         composeRule.setContent {
@@ -736,8 +739,11 @@ class CriticalFlowsComposeTest {
                     state = AppUiState(
                         activeProfile = NextDnsProfile("abc123", "Personal"),
                         privateDnsDeviceName = "Pixel",
-                        recentBlockedLogs = listOf(DnsLogEntry(domain, "blocked", null, deviceId = "pixel-id", deviceName = "Pixel")),
-                        allowlist = listOf(DomainRule(domain, active = false)),
+                        recentBlockedLogs = listOf(DnsLogEntry(
+                            domain, "blocked", null, deviceId = "pixel-id", deviceName = "Pixel",
+                            reasonDetails = listOf(LogReason(id = "blocklist:oisd", name = "OISD")),
+                        )),
+                        allowlist = listOf(DomainRule(parentDomain, active = false)),
                     ),
                     strings = strings,
                     onAllowDomain = {},
@@ -754,10 +760,48 @@ class CriticalFlowsComposeTest {
         }
 
         composeRule.onNodeWithText(domain).performScrollTo().performClick()
+        composeRule.onAllNodesWithText("OISD", substring = true).onLast().performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, domain))
+            .assertDoesNotExist()
         composeRule.onNodeWithText(strings.searchInLogsAction).performScrollTo().performClick()
         assertEquals(Triple(domain, "pixel-id", "Pixel"), openedLogs)
         composeRule.onNodeWithText(strings.viewInAllowlistAction).performScrollTo().performClick()
-        assertEquals(domain, viewedRule)
+        assertEquals(parentDomain, viewedRule)
+    }
+
+    @Test
+    fun troubleshooter_failedRecentLoadShowsRetryAndAllowsFullUrlSearch() {
+        val strings = AppStrings.En
+        var retries = 0
+        var openedQuery: String? = null
+        composeRule.setContent {
+            TestScreenHost {
+                TroubleshooterSheet(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile("abc123", "Personal"),
+                        recentBlockedLoadError = "Logs temporarily unavailable",
+                    ),
+                    strings = strings,
+                    onAllowDomain = {},
+                    onApplyDomainPack = { _, _ -> },
+                    onToggleSinglePackDomain = { _, _, _ -> },
+                    onCopyDomain = {},
+                    onResetToSetAndForget = {},
+                    onRefreshRecent = { retries++ },
+                    onDismiss = {},
+                    onOpenLogs = { query, _, _ -> openedQuery = query },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Logs temporarily unavailable").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(strings.noRecentBlocked).assertDoesNotExist()
+        composeRule.onNodeWithText(strings.retryAction).performScrollTo().performClick()
+        assertEquals(1, retries)
+        composeRule.onNode(hasSetTextAction()).performScrollTo()
+            .performTextInput("https://media.example.com/path")
+        composeRule.onNodeWithText(strings.openBlockedLogsAction).performScrollTo().performClick()
+        assertEquals("media.example.com", openedQuery)
     }
 
     @Test
