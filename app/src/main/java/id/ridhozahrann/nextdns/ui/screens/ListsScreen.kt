@@ -37,9 +37,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -92,6 +90,8 @@ import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainRule
 import id.ridhozahrann.nextdns.data.model.DomainSafetyLevel
 import id.ridhozahrann.nextdns.ui.components.DomainPackRow
+import id.ridhozahrann.nextdns.ui.components.ActionButton
+import id.ridhozahrann.nextdns.ui.components.ActionButtonStyle
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.GroupedListRow
 import id.ridhozahrann.nextdns.ui.components.SkeletonList
@@ -242,10 +242,11 @@ fun ListsScreen(
             if (canEdit) {
                 ExtendedFloatingActionButton(
                     onClick = { showAddDialog = true },
-                    text = { Text(addToListLabel) },
+                    text = { Text(addToListLabel, fontWeight = FontWeight.SemiBold) },
                     icon = { Icon(imageVector = Icons.Rounded.Add, contentDescription = null) },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.semantics { contentDescription = addToListLabel },
                 )
             }
@@ -532,14 +533,14 @@ fun ListsScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
-                                        FilledTonalButton(
+                                        ActionButton(
+                                            text = strings.clearFiltersAction,
                                             onClick = {
                                                 onSearchChange("")
                                                 activeFilter = ListRuleFilter.ALL
                                             },
-                                        ) {
-                                            Text(strings.clearFiltersAction)
-                                        }
+                                            style = ActionButtonStyle.TONAL,
+                                        )
                                     }
                                 }
                             }
@@ -1013,8 +1014,19 @@ private fun AddDomainDialog(
                 isBulkMode && bulkCritical.isNotEmpty() -> bulkUnderstand
                 else -> true
             }
-            Button(
+            ActionButton(
+                text = when {
+                    isSubmitting -> strings.savingChanges
+                    singleHardBlocked -> strings.domainNotAllowedAction
+                    isBulkMode && bulkHardBlocked.isNotEmpty() -> strings.addSafeOnlyAction
+                    isBulkMode && bulkCritical.isNotEmpty() -> strings.addAllAction
+                    singleNeedsConfirm -> strings.blockAnywayAction
+                    isBulkMode -> strings.addMultipleDomainsAction
+                    listType == DomainListType.DENYLIST -> strings.blockDomainAction
+                    else -> strings.allowDomainAction
+                },
                 enabled = canSubmit,
+                loading = isSubmitting,
                 onClick = {
                     when {
                         isBulkMode && bulkHardBlocked.isNotEmpty() -> submitDomains(
@@ -1031,26 +1043,7 @@ private fun AddDomainDialog(
                         else -> submitDomains(parsedBulk)
                     }
                 },
-            ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Text(
-                        when {
-                            singleHardBlocked -> strings.domainNotAllowedAction
-                            isBulkMode && bulkHardBlocked.isNotEmpty() -> strings.addSafeOnlyAction
-                            isBulkMode && bulkCritical.isNotEmpty() -> strings.addAllAction
-                            singleNeedsConfirm -> strings.blockAnywayAction
-                            isBulkMode -> strings.addMultipleDomainsAction
-                            listType == DomainListType.DENYLIST -> strings.blockDomainAction
-                            else -> strings.allowDomainAction
-                        }
-                    )
-                }
-            }
+            )
         },
         dismissButton = {
             TextButton(

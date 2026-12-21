@@ -2,6 +2,7 @@ package id.ridhozahrann.nextdns
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
@@ -63,6 +65,7 @@ import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import id.ridhozahrann.nextdns.data.model.SettingsConfig
 import id.ridhozahrann.nextdns.data.model.StatusSeriesBucket
 import id.ridhozahrann.nextdns.ui.components.OnboardingWizardSheet
+import id.ridhozahrann.nextdns.ui.components.ActionButton
 import id.ridhozahrann.nextdns.ui.components.ProfileCompareSheet
 import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
 import id.ridhozahrann.nextdns.ui.components.WhyBlockedSheet
@@ -93,6 +96,36 @@ import java.util.Locale
 class CriticalFlowsComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun primaryActionButtonSupportsLargeTextAndPreventsRepeatedLoadingActions() {
+        var loading by mutableStateOf(false)
+        var clicks = 0
+        val label = "Review selected protection settings"
+        composeRule.setContent {
+            CompactDarkHost {
+                ActionButton(
+                    text = if (loading) AppStrings.En.savingChanges else label,
+                    onClick = {
+                        clicks++
+                        loading = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    loading = loading,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(label)
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.onNodeWithText(AppStrings.En.savingChanges)
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotEnabled()
+        composeRule.runOnIdle { assertEquals(1, clicks) }
+    }
 
     @Composable
     private fun TestScreenHost(content: @Composable () -> Unit) {

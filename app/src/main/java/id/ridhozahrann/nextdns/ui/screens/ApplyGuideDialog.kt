@@ -14,8 +14,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +42,7 @@ import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.model.FeatureCatalog
 import id.ridhozahrann.nextdns.data.model.RiskLevel
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
+import id.ridhozahrann.nextdns.ui.components.ActionButton
 import java.util.Locale
 
 internal fun EvaluatedToggle.mayAffectAppAccess(): Boolean {
@@ -570,7 +571,8 @@ internal fun ApplyYokoffingDialog(
             }
         },
         confirmButton = {
-            Button(
+            ActionButton(
+                text = if (plannedChangeCount > 0) "${strings.applyNow} ($plannedChangeCount)" else strings.applyNow,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onConfirm(
@@ -581,15 +583,8 @@ internal fun ApplyYokoffingDialog(
                     )
                 },
                 enabled = plannedChangeCount > 0,
-            ) {
-                Text(
-                    if (plannedChangeCount > 0) {
-                        "${strings.applyNow} ($plannedChangeCount)"
-                    } else {
-                        strings.applyNow
-                    },
-                )
-            }
+                leadingIcon = Icons.Rounded.CheckCircleOutline,
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {

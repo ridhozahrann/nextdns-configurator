@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.storage.StoredAccountSummary
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
+import id.ridhozahrann.nextdns.ui.components.ActionButton
 import id.ridhozahrann.nextdns.ui.components.accountDisplayLabel
 import id.ridhozahrann.nextdns.ui.state.UiEvent
 import kotlinx.coroutines.flow.SharedFlow
@@ -352,26 +352,13 @@ fun AuthScreen(
                             }
                         }
 
-                        Button(
+                        ActionButton(
+                            text = if (isLoading) strings.connecting else strings.connectAccount,
                             onClick = { submitKey() },
-                            enabled = apiKeyInput.filterNot { it.isWhitespace() }.length >= MIN_API_KEY_LENGTH && !isLoading,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                        ) {
-                            if (isLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                )
-                                Spacer(modifier = Modifier.size(10.dp))
-                                Text(strings.connecting)
-                            } else {
-                                Text(strings.connectAccount)
-                            }
-                        }
+                            enabled = apiKeyInput.filterNot { it.isWhitespace() }.length >= MIN_API_KEY_LENGTH,
+                            loading = isLoading,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
 

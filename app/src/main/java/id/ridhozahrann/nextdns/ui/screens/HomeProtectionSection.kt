@@ -9,12 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -29,9 +26,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +57,7 @@ import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
 import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
+import id.ridhozahrann.nextdns.ui.components.ActionButton
 import id.ridhozahrann.nextdns.ui.components.ProtectionReferences
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.state.AppUiState
@@ -309,21 +305,12 @@ internal fun ProtectionLevelSection(
                 val diffCount = evaluation.totalDiffCount
                 when {
                     state.isApplyingGuidePreset -> {
-                        Button(
+                        ActionButton(
+                            text = state.applyProgressLabel ?: strings.applyingPreset,
                             onClick = {},
-                            enabled = false,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 46.dp),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(state.applyProgressLabel ?: strings.applyingPreset)
-                        }
+                            loading = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
 
                     diffCount == 0 -> {
@@ -372,25 +359,17 @@ internal fun ProtectionLevelSection(
                                 textAlign = TextAlign.Center,
                             )
                         }
-                        Button(
+                        ActionButton(
+                            text = String.format(
+                                Locale.ROOT,
+                                strings.presetReviewFormat,
+                                previewTier.localizedLabel(isEnglish, selectedRepo),
+                            ),
                             onClick = onApplyClick,
                             enabled = canEdit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 46.dp),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Text(
-                                text = String.format(
-                                    Locale.ROOT,
-                                    strings.presetReviewFormat,
-                                    previewTier.localizedLabel(isEnglish, selectedRepo),
-                                ),
-                                maxLines = 2,
-                                textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                            leadingIcon = Icons.Rounded.Tune,
+                        )
                     }
                 }
             }

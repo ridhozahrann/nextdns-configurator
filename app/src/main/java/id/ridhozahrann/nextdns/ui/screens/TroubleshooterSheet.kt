@@ -18,16 +18,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +61,8 @@ import id.ridhozahrann.nextdns.data.guide.YokoffingDomainPack
 import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.DomainSafetyHint
 import id.ridhozahrann.nextdns.ui.components.DomainPackRow
+import id.ridhozahrann.nextdns.ui.components.ActionButton
+import id.ridhozahrann.nextdns.ui.components.ActionButtonStyle
 import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.SectionHeader
 import id.ridhozahrann.nextdns.ui.components.TonalGroup
@@ -200,7 +202,7 @@ internal fun TroubleshooterSheet(
                         subtitle = if (state.recentBlockedLogs.isNotEmpty()) strings.tapToExpandOrCopyHint else null,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = onRefreshRecent, enabled = !state.isLoadingRecentBlocked && !logsDisabled) {
+                    FilledTonalIconButton(onClick = onRefreshRecent, enabled = !state.isLoadingRecentBlocked && !logsDisabled) {
                         if (state.isLoadingRecentBlocked) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
@@ -275,12 +277,17 @@ internal fun TroubleshooterSheet(
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
-                FilledTonalButton(
+                ActionButton(
+                    text = strings.openBlockedLogsAction,
                     onClick = { openLogs(normalizeDomainInput(searchQuery)) },
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(strings.openBlockedLogsAction)
-                }
+                    leadingIcon = Icons.Rounded.Search,
+                    style = if (recentBlocked.any { it.domain.trim().trimEnd('.').lowercase(Locale.ROOT) == expandedDomainKey }) {
+                        ActionButtonStyle.TONAL
+                    } else {
+                        ActionButtonStyle.PRIMARY
+                    },
+                )
                 if (selectedDeviceName != null && selectedDeviceId == null) {
                     Text(
                         text = strings.troubleshooterLogsAllDevicesHint,
@@ -454,14 +461,16 @@ internal fun TroubleshooterSheet(
                                         }
                                     }
                                     if (relatedRule != null) {
-                                        FilledTonalButton(
+                                        ActionButton(
+                                            text = strings.viewInAllowlistAction,
                                             onClick = { onViewAllowlistRule(relatedRule.id) },
                                             modifier = Modifier.fillMaxWidth(),
-                                        ) { Text(strings.viewInAllowlistAction) }
+                                        )
                                     } else if (canEdit) {
                                         Text(strings.whyBlockedAllowExactHint, style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        FilledTonalButton(
+                                        ActionButton(
+                                            text = String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain),
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 val hint = ProfileHealthAuditor.analyzeDomainInput(
@@ -477,18 +486,21 @@ internal fun TroubleshooterSheet(
                                                 }
                                             },
                                             modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            Text(String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain))
-                                        }
+                                            leadingIcon = Icons.Rounded.CheckCircleOutline,
+                                        )
                                     }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
-                                        TextButton(onClick = { openLogs(entry.domain) }) {
-                                            Text(strings.searchInLogsAction)
-                                        }
+                                        ActionButton(
+                                            text = strings.searchInLogsAction,
+                                            onClick = { openLogs(entry.domain) },
+                                            modifier = Modifier.weight(1f),
+                                            leadingIcon = Icons.Rounded.Search,
+                                            style = ActionButtonStyle.OUTLINED,
+                                        )
                                         IconButton(onClick = { onCopyDomain(entry.domain) }) {
                                             Icon(Icons.Rounded.ContentCopy, contentDescription = strings.copy)
                                         }
@@ -529,14 +541,13 @@ internal fun TroubleshooterSheet(
 
             if (!state.isCustomProtection) item {
                 TonalGroup {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = strings.resetToSetAndForgetTitle,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -548,12 +559,13 @@ internal fun TroubleshooterSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        FilledTonalButton(
+                        ActionButton(
+                            text = strings.resetAction,
                             onClick = onResetToSetAndForget,
                             enabled = canEdit,
-                        ) {
-                            Text(strings.resetAction)
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                            style = ActionButtonStyle.OUTLINED,
+                        )
                     }
                 }
             }
@@ -580,14 +592,13 @@ internal fun TroubleshooterSheet(
                 }
             },
             confirmButton = {
-                Button(
+                ActionButton(
+                    text = strings.allowAnywayAction,
                     onClick = {
                         onAllowDomain(domain)
                         pendingGuardedDomain = null
                     },
-                ) {
-                    Text(strings.allowAnywayAction)
-                }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { pendingGuardedDomain = null }) {
