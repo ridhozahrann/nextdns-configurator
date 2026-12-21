@@ -759,8 +759,11 @@ class CriticalFlowsComposeTest {
             }
         }
 
-        composeRule.onNodeWithText(domain).performScrollTo().performClick()
+        val list = composeRule.onNodeWithTag("troubleshooter-list")
+        list.performScrollToNode(hasText(domain))
+        composeRule.onNodeWithText(domain).performClick()
         composeRule.waitForIdle()
+        list.performScrollToNode(hasText("OISD"))
         composeRule.onNodeWithText("OISD").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, domain))
             .assertDoesNotExist()
