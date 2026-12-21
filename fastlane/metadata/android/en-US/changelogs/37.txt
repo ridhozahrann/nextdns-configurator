@@ -1,0 +1,5 @@
+- Review settings that may affect access to apps and websites before applying a preset.
+- Troubleshoot blocked domains with clearer reasons, relevant Logs, and existing Allowlist rules.
+- More consistent buttons, dialogs, and feedback, including accessible loading and Undo.
+- Keep scroll positions and filters when switching tabs. Find profiles faster with active-profile labels and search.
+- Improved readability in dark mode and with large text.

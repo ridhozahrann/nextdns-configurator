@@ -1,0 +1,5 @@
+- Tinjau pengaturan yang dapat memengaruhi akses aplikasi dan situs sebelum menerapkan preset.
+- Atasi domain terblokir dengan alasan yang jelas, Logs terkait, dan aturan Allowlist yang sudah ada.
+- Tombol, dialog, status penyimpanan, dan Undo lebih konsisten.
+- Posisi scroll dan filter tersimpan saat berpindah tab. Cari profil lebih mudah dengan penanda profil aktif.
+- Teks lebih mudah dibaca di dark mode dan saat ukuran font besar.
