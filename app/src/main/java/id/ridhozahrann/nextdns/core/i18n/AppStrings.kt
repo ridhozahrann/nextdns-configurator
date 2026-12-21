@@ -362,6 +362,11 @@ interface AppStrings {
     val analyticsDetailsShow: String
     val analyticsDetailsHide: String
     val analyticsTimelineTitle: String
+    val analyticsIntervalFormat: String
+    val analyticsPreviousInterval: String
+    val analyticsNextInterval: String
+    val analyticsOldest: String
+    val analyticsLatest: String
     val analyticsMonthlyQuotaLabel: String
     val analyticsEncryptedLabel: String
     val analyticsDnssecLabel: String
@@ -1063,6 +1068,11 @@ interface AppStrings {
             override val analyticsDetailsShow = "Details"
             override val analyticsDetailsHide = "Hide"
             override val analyticsTimelineTitle = "Query activity"
+            override val analyticsIntervalFormat = "Interval %d of %d · %s"
+            override val analyticsPreviousInterval = "Previous interval"
+            override val analyticsNextInterval = "Next interval"
+            override val analyticsOldest = "Oldest"
+            override val analyticsLatest = "Latest"
             override val analyticsMonthlyQuotaLabel = "Free-tier monthly quota"
             override val analyticsEncryptedLabel = "Encrypted DNS"
             override val analyticsDnssecLabel = "DNSSEC Validated"
