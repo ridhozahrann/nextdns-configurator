@@ -71,6 +71,7 @@ import id.ridhozahrann.nextdns.ui.components.findRelatedAllowlistRule
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import java.util.Locale
+import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -173,7 +174,11 @@ internal fun TroubleshooterSheet(
                 .fillMaxWidth()
                 .testTag("troubleshooter-list")
                 .verticalLazyScrollbar(listState),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(
+                start = NextDnsThemeTokens.screenHorizontal,
+                end = NextDnsThemeTokens.screenHorizontal,
+                bottom = NextDnsThemeTokens.sheetBottom,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {

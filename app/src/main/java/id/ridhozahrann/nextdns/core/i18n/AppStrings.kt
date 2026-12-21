@@ -56,6 +56,9 @@ interface AppStrings {
     val switchProfileDesc: String
     val selectProfileTitle: String
     val selectProfileSubtitle: String
+    val activeProfileLabel: String
+    val searchProfilesLabel: String
+    val noMatchingProfiles: String
     val openPhoneDnsSettings: String
     val copiedPrefix: String
     // Home Screen & Troubleshooter
@@ -779,6 +782,9 @@ interface AppStrings {
             override val switchProfileDesc = "Switch profile"
             override val selectProfileTitle = "Select NextDNS Profile"
             override val selectProfileSubtitle = "Changes apply directly to the selected cloud profile."
+            override val activeProfileLabel = "Active profile"
+            override val searchProfilesLabel = "Search profiles"
+            override val noMatchingProfiles = "No matching profiles"
             override val openPhoneDnsSettings = "Open Android Network Settings"
             override val copiedPrefix = "Copied"
             override val statusProtected = "Matches preset"

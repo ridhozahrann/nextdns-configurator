@@ -171,6 +171,9 @@ class ProfileJourneyTest {
                     state.logDeviceFilterId == repository.deviceId
             }
             composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(strings.whyBlockedAction))
+            composeRule.onNodeWithText(strings.navHome).performClick()
+            composeRule.onNodeWithText(strings.navLogs).performClick()
+            composeRule.onNodeWithText(strings.whyBlockedAction).assertIsDisplayed()
             composeRule.onNodeWithText(strings.whyBlockedAction).performClick()
             composeRule.onNodeWithText(strings.whyBlockedReasonsTitle).performScrollTo().assertIsDisplayed()
             val allowLabel = String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, repository.blockedDomain)
@@ -204,6 +207,9 @@ class ProfileJourneyTest {
             composeRule.onNodeWithText(strings.sectionProfileControls).assertIsDisplayed()
             composeRule.onNodeWithText(strings.sectionBackupAndHistory).performClick()
             composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(strings.restoreBackupRowTitle))
+            composeRule.onNodeWithText(strings.navHome).performClick()
+            composeRule.onNodeWithText(strings.navSettings).performClick()
+            composeRule.onNodeWithText(strings.restoreBackupRowTitle).assertIsDisplayed()
             composeRule.onNodeWithText(strings.restoreBackupRowTitle).performClick()
             composeRule.onNodeWithText(strings.pasteJsonDialogTitle).performClick()
             composeRule.onNode(hasSetTextAction() and hasText(strings.pasteJsonHint)).performTextReplacement(backup)
