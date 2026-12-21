@@ -131,15 +131,7 @@ For detailed feature guides, see the [project wiki](https://ridhozahrann.github.
 
 ## Reference Guides
 
-Choose a protection approach during setup or change it later from Home.
-
-| Protection | Scenarios / Tiers | Focus |
-| :--- | :--- | :--- |
-| **[Yokoffing](https://github.com/yokoffing/NextDNS-Config)** | Set & Forget · Balanced (PRO) · Strict (PRO++) | Tiered protection with optional stricter blocklists and security settings. |
-| **[Khanh](https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget)** | Phone & Laptop · Home & PC · Office | Everyday protection focused on compatibility and straightforward settings. |
-| **Custom** | Your own settings | Keep your configuration and use the two guides as optional references. |
-
-With Custom selected, tap **Protection mode** on Home to open **Compare your setup**. See how your profile differs from each guide's everyday preset. The comparison is read-only, with a shortcut to Settings for editing.
+Choose a community guide from [Yokoffing](https://github.com/yokoffing/NextDNS-Config) or [Khanh](https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget) during setup, or select **Custom** to keep your own profile settings. You can change your protection choice from Home.
 
 Before applying a community preset, review settings that could affect access to apps or websites. Existing Allowlist and Denylist entries are preserved by default. Optional cleanup, Undo, and recovery are available. Guides are cached for offline use.
 
