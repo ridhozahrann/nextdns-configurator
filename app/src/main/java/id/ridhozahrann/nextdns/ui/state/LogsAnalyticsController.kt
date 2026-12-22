@@ -4,7 +4,6 @@ import id.ridhozahrann.nextdns.core.errors.NextDnsException
 import id.ridhozahrann.nextdns.data.model.AnalyticsRange
 import id.ridhozahrann.nextdns.data.model.AnalyticsStatusSummary
 import id.ridhozahrann.nextdns.data.model.DetailedAnalytics
-import id.ridhozahrann.nextdns.data.model.DnsLogEntry
 import id.ridhozahrann.nextdns.data.model.HomeQueryRange
 import id.ridhozahrann.nextdns.data.model.LogReason
 import id.ridhozahrann.nextdns.data.model.LogStatusFilter
@@ -465,6 +464,8 @@ internal class LogsAnalyticsController(
                 isLoadingMoreLogs = false,
                 isLoadingHomeAnalytics = false,
                 isLoadingDetailedAnalytics = false,
+                isLoadingTopDomainsByReason = false,
+                isLoadingRecentBlocked = false,
             )
         }
         host.markSaving()
@@ -609,17 +610,18 @@ internal class LogsAnalyticsController(
 
                 val previous = host.uiStateFlow.value
                 // Reuse the older cursor only if the refreshed page connects to the loaded history.
-                val oldestIncomingKey = page.entries.lastOrNull()?.let(::logEntryDedupeKey)
+                val oldestIncomingEntry = page.entries.lastOrNull()
                 val overlapIndex = if (
-                    silent && hasLoadedMoreLogs && page.nextCursor != null && oldestIncomingKey != null
+                    silent && hasLoadedMoreLogs && page.nextCursor != null && oldestIncomingEntry != null
                 ) {
-                    previous.logs.indexOfFirst { logEntryDedupeKey(it) == oldestIncomingKey }
+                    previous.logs.indexOf(oldestIncomingEntry)
                 } else {
                     -1
                 }
                 val keepHistory = overlapIndex >= 0
                 val entries = if (keepHistory) page.entries + previous.logs.drop(overlapIndex + 1) else page.entries
-                val deduped = entries.distinctBy(::logEntryDedupeKey)
+                // Exact copies can overlap across pages; query type and client remain significant.
+                val deduped = entries.distinct()
                 val nextCursor = if (keepHistory) previous.nextCursor else page.nextCursor
                 val capped = deduped.size > MainViewModel.MAX_LOADED_LOGS ||
                     (deduped.size == MainViewModel.MAX_LOADED_LOGS && nextCursor != null) ||
@@ -678,15 +680,16 @@ internal class LogsAnalyticsController(
                 }
                 hasLoadedMoreLogs = true
                 host.uiStateFlow.update { current ->
-                    val merged = (current.logs + page.entries).distinctBy(::logEntryDedupeKey)
-                    val capped = merged.size >= MainViewModel.MAX_LOADED_LOGS
+                    val merged = (current.logs + page.entries).distinct()
+                    val capped = merged.size > MainViewModel.MAX_LOADED_LOGS ||
+                        (merged.size == MainViewModel.MAX_LOADED_LOGS && page.nextCursor != null)
                     val bounded = if (capped) merged.take(MainViewModel.MAX_LOADED_LOGS) else merged
                     current.copy(
                         isLoadingMoreLogs = false,
                         logsLoadMoreError = null,
                         logs = bounded,
                         nextCursor = if (capped) null else page.nextCursor,
-                        logsCapReached = capped && page.nextCursor != null,
+                        logsCapReached = capped,
                     )
                 }
             } catch (e: CancellationException) {
@@ -715,9 +718,6 @@ internal class LogsAnalyticsController(
             }
         }
     }
-
-    fun logEntryDedupeKey(entry: DnsLogEntry): String =
-        "${entry.timestamp}|${entry.domain}|${entry.status}|${entry.deviceId.orEmpty()}|${entry.protocol.orEmpty()}"
 
     companion object {
         private const val CACHE_FRESHNESS_MILLIS = 60_000L
