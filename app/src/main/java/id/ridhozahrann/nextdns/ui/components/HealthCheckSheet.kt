@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -74,6 +75,7 @@ internal fun HealthCheckSheet(
     onResetToSetAndForget: () -> Unit,
     onDismiss: () -> Unit,
     activeGuideLabel: String? = null,
+    onOpenProtectionMode: (() -> Unit)? = null,
 ) {
     val semantic = NextDnsThemeTokens.semantic
     val context = LocalContext.current
@@ -135,22 +137,51 @@ internal fun HealthCheckSheet(
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.semantics { heading() },
                         )
-                        if (section == HealthCheckSection.PROFILE) Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
+                        if (section == HealthCheckSection.PROFILE) {
                             val activeGuideLabelValue = activeGuideLabel
                                 ?: "${state.selectedGuideRepo.displayName} · ${state.selectedYokoffingTier.localizedLabel(isEnglish, state.selectedGuideRepo)}"
-                            Text(
-                                text = if (state.isCustomProtection) {
-                                    "${strings.protectionModeLabel} · $activeGuideLabelValue"
-                                } else {
-                                    "${strings.guideReferenceLabel}: $activeGuideLabelValue"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
+                            val pillText = if (state.isCustomProtection) {
+                                "${strings.protectionModeLabel} · $activeGuideLabelValue"
+                            } else {
+                                "${strings.guideReferenceLabel}: $activeGuideLabelValue"
+                            }
+                            if (onOpenProtectionMode != null) {
+                                Surface(
+                                    onClick = onOpenProtectionMode,
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = pillText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {
+                                    Text(
+                                        text = pillText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                     if (section == HealthCheckSection.PROFILE) Surface(

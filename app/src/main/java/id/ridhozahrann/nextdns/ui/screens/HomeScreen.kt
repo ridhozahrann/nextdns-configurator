@@ -34,9 +34,13 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +72,7 @@ import id.ridhozahrann.nextdns.data.model.DomainListType
 import id.ridhozahrann.nextdns.data.model.HealthFixAction
 import id.ridhozahrann.nextdns.data.model.HomeQueryRange
 import id.ridhozahrann.nextdns.data.model.resolveDeviceDnsVerificationState
+import id.ridhozahrann.nextdns.ui.components.GroupDivider
 import id.ridhozahrann.nextdns.ui.components.HealthCheckSection
 import id.ridhozahrann.nextdns.ui.components.HealthCheckSheet
 import id.ridhozahrann.nextdns.ui.components.RollbackSnapshotsSheet
@@ -117,6 +122,9 @@ fun HomeScreen(
     onOpenTroubleshooterLogs: (String, String?, String?) -> Unit = { _, _, _ -> },
     onViewAllowlistRule: (String) -> Unit = {},
     onConsumeTroubleshooterToken: () -> Unit = {},
+    onSetShowHomeQuerySummary: (Boolean) -> Unit = {},
+    onSetShowHomeProtectionMode: (Boolean) -> Unit = {},
+    onSetShowHomeTroubleshooter: (Boolean) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -130,6 +138,7 @@ fun HomeScreen(
     var showGuideDetailsSheet by remember { mutableStateOf(false) }
     var healthCheckSection by remember(state.activeProfile?.id) { mutableStateOf<HealthCheckSection?>(null) }
     var showRollbackSheet by remember { mutableStateOf(false) }
+    var showCustomizeHomeSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(openTroubleshooterToken) {
         if (openTroubleshooterToken > 0) {
@@ -276,37 +285,63 @@ fun HomeScreen(
             }
 
             if (state.hasLoadedProfileData) {
-                item(key = "home_queries") {
-                    HomeQuerySummary(
-                        state = state,
-                        strings = strings,
-                        onSelectHomeQueryRange = onSelectHomeQueryRange,
-                        onOpenLogs = onOpenLogs,
-                    )
+                if (state.showHomeQuerySummary) {
+                    item(key = "home_queries") {
+                        HomeQuerySummary(
+                            state = state,
+                            strings = strings,
+                            onSelectHomeQueryRange = onSelectHomeQueryRange,
+                            onOpenLogs = onOpenLogs,
+                        )
+                    }
                 }
 
-                item(key = "home_protection_mode") {
-                    ProtectionModeRow(
-                        detected = detected,
-                        repo = state.selectedGuideRepo,
-                        isCustomProtection = state.isCustomProtection,
-                        isEnglish = isEnglish,
-                        strings = strings,
-                        onClick = {
-                            previewTier = detected.tier
-                            showProtectionSheet = true
-                        },
-                    )
+                if (state.showHomeProtectionMode) {
+                    item(key = "home_protection_mode") {
+                        ProtectionModeRow(
+                            detected = detected,
+                            repo = state.selectedGuideRepo,
+                            isCustomProtection = state.isCustomProtection,
+                            isEnglish = isEnglish,
+                            strings = strings,
+                            onClick = {
+                                previewTier = detected.tier
+                                showProtectionSheet = true
+                            },
+                        )
+                    }
                 }
 
-                item(key = "home_troubleshooter") {
-                    TroubleshooterEntryCard(
-                        strings = strings,
-                        onClick = {
-                            onOpenTroubleshooter()
-                            showTroubleshooterSheet = true
-                        },
-                    )
+                if (state.showHomeTroubleshooter) {
+                    item(key = "home_troubleshooter") {
+                        TroubleshooterEntryCard(
+                            strings = strings,
+                            onClick = {
+                                onOpenTroubleshooter()
+                                showTroubleshooterSheet = true
+                            },
+                        )
+                    }
+                }
+
+                item(key = "home_customize") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        TextButton(
+                            onClick = { showCustomizeHomeSheet = true },
+                            modifier = Modifier.alpha(0.75f),
+                        ) {
+                            Text(
+                                text = strings.customizeHomeAction,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             } else if (state.isLoadingConfig) {
                 item(key = "home_loading") { SkeletonList(count = 2) }
@@ -474,6 +509,11 @@ fun HomeScreen(
             } else {
                 "${state.selectedGuideRepo.displayName} · $detectedLabel"
             },
+            onOpenProtectionMode = {
+                healthCheckSection = null
+                previewTier = detected.tier
+                showProtectionSheet = true
+            },
         )
     }
 
@@ -486,6 +526,19 @@ fun HomeScreen(
             onRestoreSnapshot = onRestoreSnapshot,
             onDeleteSnapshot = onDeleteSnapshot,
             onDismiss = { showRollbackSheet = false },
+        )
+    }
+
+    if (showCustomizeHomeSheet) {
+        CustomizeHomeSheet(
+            showQuerySummary = state.showHomeQuerySummary,
+            showProtectionMode = state.showHomeProtectionMode,
+            showTroubleshooter = state.showHomeTroubleshooter,
+            strings = strings,
+            onToggleQuerySummary = onSetShowHomeQuerySummary,
+            onToggleProtectionMode = onSetShowHomeProtectionMode,
+            onToggleTroubleshooter = onSetShowHomeTroubleshooter,
+            onDismiss = { showCustomizeHomeSheet = false },
         )
     }
 }
@@ -700,7 +753,7 @@ private fun ProtectionModeRow(
     val tierShortLabel = detected.tier.localizedShortLabel(isEnglish, repo)
     val valueText = when {
         isCustomProtection -> strings.customProtectionTitle
-        detected.isCustom -> "${repo.displayName} · ${String.format(Locale.ROOT, strings.customModeFormat, tierShortLabel)}"
+        detected.isCustom -> "${repo.displayName} · ${strings.customProtectionTitle}"
         else -> "${repo.displayName} · $tierShortLabel"
     }
 
@@ -757,12 +810,6 @@ private fun ProtectionModeRow(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
-            } else {
-                Text(
-                    text = strings.changeAction,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -771,6 +818,126 @@ private fun ProtectionModeRow(
                 modifier = Modifier.size(18.dp),
             )
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomizeHomeSheet(
+    showQuerySummary: Boolean,
+    showProtectionMode: Boolean,
+    showTroubleshooter: Boolean,
+    strings: AppStrings,
+    onToggleQuerySummary: (Boolean) -> Unit,
+    onToggleProtectionMode: (Boolean) -> Unit,
+    onToggleTroubleshooter: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = NextDnsThemeTokens.screenHorizontal)
+                .padding(bottom = NextDnsThemeTokens.sheetBottom),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = strings.customizeHomeTitle,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = strings.customizeHomeSubtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            TonalGroup {
+                CustomizeHomeToggleRow(
+                    title = "${strings.devicePrivateDnsTitle} & ${strings.profileHealthTitle}",
+                    subtitle = strings.customizeHomeStatusPinned,
+                    checked = true,
+                    enabled = false,
+                    onCheckedChange = {},
+                )
+                GroupDivider()
+                CustomizeHomeToggleRow(
+                    title = strings.querySummaryTitle,
+                    subtitle = strings.customizeHomeQuerySummaryDesc,
+                    checked = showQuerySummary,
+                    enabled = true,
+                    onCheckedChange = onToggleQuerySummary,
+                )
+                GroupDivider()
+                CustomizeHomeToggleRow(
+                    title = strings.protectionModeLabel,
+                    subtitle = strings.customizeHomeProtectionModeDesc,
+                    checked = showProtectionMode,
+                    enabled = true,
+                    onCheckedChange = onToggleProtectionMode,
+                )
+                GroupDivider()
+                CustomizeHomeToggleRow(
+                    title = strings.troubleshooterTitle,
+                    subtitle = strings.customizeHomeTroubleshooterDesc,
+                    checked = showTroubleshooter,
+                    enabled = true,
+                    onCheckedChange = onToggleTroubleshooter,
+                )
+            }
+
+            if (!showProtectionMode) {
+                Text(
+                    text = strings.customizeHomeProtectionHiddenHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomizeHomeToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+        )
     }
 }
 

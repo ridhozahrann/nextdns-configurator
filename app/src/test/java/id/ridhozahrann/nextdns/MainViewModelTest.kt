@@ -48,7 +48,9 @@ import id.ridhozahrann.nextdns.data.model.SettingsConfig
 import id.ridhozahrann.nextdns.ui.state.AuthStage
 import id.ridhozahrann.nextdns.ui.state.LastChangeRecord
 import id.ridhozahrann.nextdns.ui.state.MainViewModel
+import id.ridhozahrann.nextdns.ui.state.decodeDomainChangeId
 import id.ridhozahrann.nextdns.ui.state.decodeLastChange
+import id.ridhozahrann.nextdns.ui.state.encodeDomainChangeId
 import id.ridhozahrann.nextdns.ui.state.encodeLastChange
 import id.ridhozahrann.nextdns.ui.state.SyncStatus
 import id.ridhozahrann.nextdns.ui.state.UiEvent
@@ -106,6 +108,316 @@ class MainViewModelTest {
         assertNull(decodeLastChange(""))
         assertNull(decodeLastChange("not-a-record"))
         assertNull(decodeLastChange("section|security:csam|maybe|123|Title"))
+    }
+
+    @Test
+    fun `domain change id codec round-trips list type and domain`() {
+        assertEquals(
+            DomainListType.ALLOWLIST to "api.example.com",
+            decodeDomainChangeId(encodeDomainChangeId(DomainListType.ALLOWLIST, "api.example.com")),
+        )
+        assertNull(decodeDomainChangeId(""))
+        assertNull(decodeDomainChangeId("DENYLIST:"))
+        assertNull(decodeDomainChangeId("UNKNOWN:example.com"))
+    }
+
+    @Test
+    fun `domain add, toggle, and delete actions support undo`() = runTest {
+        val repo = FakeRepository().apply {
+            initialDenylist = listOf(
+                DomainRule("keep.test", active = true),
+                DomainRule("paused.test", active = false),
+            )
+        }
+        val prefs = InMemoryPreferencesStore()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.addDomain(DomainListType.DENYLIST, "new.test")
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.denylist.any { it.id == "new.test" && it.active })
+        assertEquals("new.test", vm.uiState.value.lastChangeTitle)
+        vm.undoLastChange()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.denylist.any { it.id == "new.test" })
+        assertTrue((DomainListType.DENYLIST to "new.test") in repo.deletedDomains)
+        assertNull(vm.uiState.value.lastChangeTitle)
+
+        vm.toggleDomainActive(DomainListType.DENYLIST, "keep.test", false)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.denylist.first { it.id == "keep.test" }.active)
+        assertEquals("keep.test", vm.uiState.value.lastChangeTitle)
+        assertTrue(Triple(DomainListType.DENYLIST, "keep.test", false) in repo.patchedDomainActives)
+        vm.undoLastChange()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.denylist.first { it.id == "keep.test" }.active)
+        assertTrue(Triple(DomainListType.DENYLIST, "keep.test", true) in repo.patchedDomainActives)
+
+        vm.deleteDomain(DomainListType.DENYLIST, "keep.test")
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.denylist.any { it.id == "keep.test" })
+        assertEquals("keep.test", vm.uiState.value.lastChangeTitle)
+        vm.undoLastChange()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.denylist.any { it.id == "keep.test" && it.active })
+        assertTrue((DomainListType.DENYLIST to "keep.test") in repo.addedDomains)
+
+        vm.deleteDomain(DomainListType.DENYLIST, "paused.test")
+        advanceUntilIdle()
+        assertEquals("paused.test", vm.uiState.value.lastChangeTitle)
+        vm.undoLastChange()
+        advanceUntilIdle()
+        val restoredPaused = vm.uiState.value.denylist.first { it.id == "paused.test" }
+        assertFalse(restoredPaused.active)
+        assertTrue((DomainListType.DENYLIST to "paused.test") in repo.addedDomains)
+        assertTrue(Triple(DomainListType.DENYLIST, "paused.test", false) in repo.patchedDomainActives)
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `domain undo via snackbar does not re-record last change or loop undo`() = runTest {
+        val repo = FakeRepository().apply {
+            initialDenylist = listOf(DomainRule("keep.test", active = true))
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        val events = mutableListOf<UiEvent>()
+        val collectJob = launch { vm.events.collect { events.add(it) } }
+        advanceUntilIdle()
+
+        // 1. Add domain with snackbar Undo -> clicking Undo removes it without recording a new lastChange
+        //    and without showing another Undo action on the resulting snackbar.
+        vm.allowDomainQuick("loop.test")
+        advanceUntilIdle()
+        assertEquals("loop.test", vm.uiState.value.lastChangeTitle)
+        val addSnackbar = events.filterIsInstance<UiEvent.ShowSnackbar>().last()
+        assertEquals("Undo", addSnackbar.actionLabel)
+        events.clear()
+        addSnackbar.onAction?.invoke()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.allowlist.any { it.id == "loop.test" })
+        assertNull(vm.uiState.value.lastChangeTitle)
+        val undoAddSnackbar = events.filterIsInstance<UiEvent.ShowSnackbar>().last()
+        assertNull(undoAddSnackbar.actionLabel)
+        assertNull(undoAddSnackbar.onAction)
+
+        // 2. Delete domain -> clicking snackbar Undo restores it without re-recording lastChange.
+        events.clear()
+        vm.deleteDomain(DomainListType.DENYLIST, "keep.test")
+        advanceUntilIdle()
+        assertEquals("keep.test", vm.uiState.value.lastChangeTitle)
+        val deleteSnackbar = events.filterIsInstance<UiEvent.ShowSnackbar>().last()
+        assertEquals("Undo", deleteSnackbar.actionLabel)
+        deleteSnackbar.onAction?.invoke()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.denylist.any { it.id == "keep.test" && it.active })
+        assertNull(vm.uiState.value.lastChangeTitle)
+
+        // 3. undoLastChange() on domainAdd emits a snackbar with no Undo action.
+        events.clear()
+        vm.addDomain(DomainListType.DENYLIST, "added.test")
+        advanceUntilIdle()
+        assertEquals("added.test", vm.uiState.value.lastChangeTitle)
+        events.clear()
+        vm.undoLastChange()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.denylist.any { it.id == "added.test" })
+        assertNull(vm.uiState.value.lastChangeTitle)
+        val lastUndoSnackbar = events.filterIsInstance<UiEvent.ShowSnackbar>().last()
+        assertNull(lastUndoSnackbar.actionLabel)
+        assertNull(lastUndoSnackbar.onAction)
+
+        collectJob.cancel()
+        vm.dispose()
+    }
+
+    @Test
+    fun `bulk domain add and rewrite changes clear stale last change`() = runTest {
+        val repo = FakeRepository()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.addDomain(DomainListType.DENYLIST, "first.test")
+        advanceUntilIdle()
+        assertEquals("first.test", vm.uiState.value.lastChangeTitle)
+
+        vm.addDomainsBulk(DomainListType.DENYLIST, "second.test\nthird.test")
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.lastChangeTitle)
+
+        vm.addDomain(DomainListType.DENYLIST, "fourth.test")
+        advanceUntilIdle()
+        assertEquals("fourth.test", vm.uiState.value.lastChangeTitle)
+
+        vm.addRewrite("nas.local", "192.168.1.10")
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.lastChangeTitle)
+
+        vm.addDomain(DomainListType.DENYLIST, "fifth.test")
+        advanceUntilIdle()
+        assertEquals("fifth.test", vm.uiState.value.lastChangeTitle)
+        val rewrite = vm.uiState.value.rewrites.first()
+        vm.deleteRewrite(rewrite)
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.lastChangeTitle)
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `active profile id and name follow select and rename for the tile`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(NextDnsProfile("prof1", "Home"), NextDnsProfile("prof2", "Work"))
+        }
+        val prefs = InMemoryPreferencesStore()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertEquals("prof1", prefs.activeProfileId)
+        assertEquals("Home", prefs.activeProfileName)
+
+        vm.selectProfile(repo.profiles[1])
+        advanceUntilIdle()
+        assertEquals("prof2", prefs.activeProfileId)
+        assertEquals("Work", prefs.activeProfileName)
+
+        vm.renameProfile(repo.profiles[1], "Office")
+        advanceUntilIdle()
+        assertEquals("prof2", prefs.activeProfileId)
+        assertEquals("Office", prefs.activeProfileName)
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `home section visibility preferences persist and survive logout`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(NextDnsProfile("prof1", "Home"))
+        }
+        val prefs = InMemoryPreferencesStore()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.showHomeQuerySummary)
+        assertTrue(vm.uiState.value.showHomeProtectionMode)
+        assertTrue(vm.uiState.value.showHomeTroubleshooter)
+
+        vm.setShowHomeQuerySummary(false)
+        vm.setShowHomeProtectionMode(false)
+        vm.setShowHomeTroubleshooter(false)
+        assertFalse(prefs.showHomeQuerySummary)
+        assertFalse(prefs.showHomeProtectionMode)
+        assertFalse(prefs.showHomeTroubleshooter)
+        assertFalse(vm.uiState.value.showHomeQuerySummary)
+        assertFalse(vm.uiState.value.showHomeProtectionMode)
+        assertFalse(vm.uiState.value.showHomeTroubleshooter)
+
+        vm.logout()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.showHomeQuerySummary)
+        assertFalse(vm.uiState.value.showHomeProtectionMode)
+        assertFalse(vm.uiState.value.showHomeTroubleshooter)
+
+        vm.dispose()
+    }
+
+    @Test
+    fun `hidden Home summary skips startup refresh and profile switch but Logs still loads analytics`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(NextDnsProfile("prof1", "Home"), NextDnsProfile("prof2", "Work"))
+        }
+        val prefs = InMemoryPreferencesStore().apply { showHomeQuerySummary = false }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), prefs,
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasLoadedProfileData)
+        assertTrue(repo.analyticsSummaryFromCalls.isEmpty())
+
+        vm.refreshProfileData()
+        vm.ensureHomeAnalyticsLoaded()
+        advanceUntilIdle()
+        assertTrue(repo.analyticsSummaryFromCalls.isEmpty())
+
+        vm.selectProfile(repo.profiles[1])
+        advanceUntilIdle()
+        assertTrue(repo.analyticsSummaryFromCalls.isEmpty())
+
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        assertEquals(1, repo.analyticsSummaryFromCalls.size)
+
+        vm.setShowHomeQuerySummary(true)
+        vm.refreshProfileData()
+        advanceUntilIdle()
+        assertEquals(2, repo.analyticsSummaryFromCalls.size)
+        vm.dispose()
+    }
+
+    @Test
+    fun `profile switch does not reuse a previous profile's domain searches or status filter`() = runTest {
+        val requests = mutableListOf<Triple<String, String?, String?>>()
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String, profileId: String, status: String?, search: String?, device: String?,
+                cursor: String?, limit: Int, locale: String?,
+            ): LogsPage {
+                requests += Triple(profileId, status, search)
+                return LogsPage(emptyList(), null)
+            }
+        }.apply {
+            profiles = listOf(NextDnsProfile("prof1", "Home"), NextDnsProfile("prof2", "Work"))
+        }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), InMemoryPreferencesStore(),
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        vm.openTroubleshooterLogs("private.example", null, null)
+        vm.showAllowlistRule("private.example")
+        advanceUntilIdle()
+        assertEquals("private.example", vm.uiState.value.logSearchQuery)
+        assertEquals("private.example", vm.uiState.value.listSearchQuery)
+
+        vm.selectProfile(repo.profiles[1])
+        advanceUntilIdle()
+        assertEquals(LogStatusFilter.ALL, vm.uiState.value.logStatusFilter)
+        assertEquals("", vm.uiState.value.logSearchQuery)
+        assertEquals("", vm.uiState.value.listSearchQuery)
+        assertEquals(DomainListType.DENYLIST, vm.uiState.value.activeListType)
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        assertEquals(Triple("prof2", null, ""), requests.last())
+        assertTrue(requests.none { it.first == "prof2" && it.third == "private.example" })
+        vm.dispose()
     }
 
     @Test
@@ -1012,6 +1324,61 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `failed log clear stops canceled troubleshooting and reason loading indicators`() = runTest {
+        val blocked = DnsLogEntry("media.example", "blocked", "2026-12-01T00:00:00Z")
+        var slowReads = false
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String, profileId: String, status: String?, search: String?, device: String?,
+                cursor: String?, limit: Int, locale: String?,
+            ): LogsPage {
+                if (slowReads) delay(5000)
+                return LogsPage(listOf(blocked), null)
+            }
+
+            override suspend fun getTopDomainsByReason(
+                apiKey: String, profileId: String, reasonId: String, from: String?, device: String?,
+                limit: Int, locale: String?,
+            ): List<id.ridhozahrann.nextdns.data.model.TopDomainStat> {
+                if (slowReads) delay(5000)
+                return super.getTopDomainsByReason(apiKey, profileId, reasonId, from, device, limit, locale)
+            }
+
+            override suspend fun clearLogs(apiKey: String, profileId: String) {
+                throw NextDnsException(statusCode = 503, userMessage = "Unavailable")
+            }
+        }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), InMemoryPreferencesStore(),
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        vm.loadRecentBlockedForTroubleshooter()
+        advanceUntilIdle()
+        assertEquals(listOf(blocked), vm.uiState.value.recentBlockedLogs)
+        slowReads = true
+        val reason = LogReason("blocklist:oisd", "OISD")
+        vm.setLogReasonFilter(reason)
+        vm.loadRecentBlockedForTroubleshooter()
+        runCurrent()
+        assertTrue(vm.uiState.value.isLoadingTopDomainsByReason)
+        assertTrue(vm.uiState.value.isLoadingRecentBlocked)
+
+        vm.clearProfileLogs()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isLoadingRecentBlocked)
+        assertFalse(vm.uiState.value.isLoadingTopDomainsByReason)
+        assertFalse(vm.uiState.value.isLoadingLogs)
+        assertEquals(listOf(blocked), vm.uiState.value.recentBlockedLogs)
+
+        slowReads = false
+        vm.setLogReasonFilter(reason)
+        vm.loadRecentBlockedForTroubleshooter()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.topDomainsByReason.isNotEmpty())
+        assertEquals(listOf(blocked), vm.uiState.value.recentBlockedLogs)
+        vm.dispose()
+    }
+
+    @Test
     fun `setGuideReferenceRepo persists selection, switches guide, and syncs if stale`() = runTest {
         val prefs = InMemoryPreferencesStore()
         val yokoffingGuide = YokoffingGuideData(repo = GuideReferenceRepo.YOKOFFING, repoUrl = GuideReferenceRepo.YOKOFFING.repoUrl)
@@ -1730,6 +2097,59 @@ class MainViewModelTest {
         vm.ensureLogsLoaded()
         advanceUntilIdle()
         assertEquals(beforeRetention + 1, logProfiles.size)
+        vm.dispose()
+    }
+
+    @Test
+    fun `logs retain distinct query types and clients while deduplicating exact overlaps`() = runTest {
+        val original = DnsLogEntry("media.example", "allowed", "2026-12-01T00:00:00Z",
+            clientIp = "192.0.2.1", queryType = "A")
+        val ipv6Query = original.copy(queryType = "AAAA")
+        val otherClient = original.copy(clientIp = "192.0.2.2")
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String, profileId: String, status: String?, search: String?, device: String?,
+                cursor: String?, limit: Int, locale: String?,
+            ): LogsPage = if (cursor == null) {
+                LogsPage(listOf(original, ipv6Query), "next")
+            } else {
+                LogsPage(listOf(ipv6Query, otherClient), null)
+            }
+        }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), InMemoryPreferencesStore(),
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        vm.loadMoreLogs()
+        advanceUntilIdle()
+        assertEquals(listOf(original, ipv6Query, otherClient), vm.uiState.value.logs)
+        vm.dispose()
+    }
+
+    @Test
+    fun `final oversized log page reports cap even when server has no further cursor`() = runTest {
+        val firstPage = List(MainViewModel.MAX_LOADED_LOGS - 1) {
+            DnsLogEntry("domain$it.example", "allowed", null)
+        }
+        val lastPage = listOf(DnsLogEntry("final1.example", "allowed", null),
+            DnsLogEntry("final2.example", "allowed", null))
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String, profileId: String, status: String?, search: String?, device: String?,
+                cursor: String?, limit: Int, locale: String?,
+            ): LogsPage = if (cursor == null) LogsPage(firstPage, "next") else LogsPage(lastPage, null)
+        }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), InMemoryPreferencesStore(),
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        vm.loadMoreLogs()
+        advanceUntilIdle()
+        assertEquals(MainViewModel.MAX_LOADED_LOGS, vm.uiState.value.logs.size)
+        assertTrue(vm.uiState.value.logsCapReached)
+        assertNull(vm.uiState.value.nextCursor)
         vm.dispose()
     }
 

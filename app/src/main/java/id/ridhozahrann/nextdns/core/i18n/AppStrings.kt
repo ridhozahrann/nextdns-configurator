@@ -1,4 +1,4 @@
-﻿package id.ridhozahrann.nextdns.core.i18n
+package id.ridhozahrann.nextdns.core.i18n
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -147,6 +147,14 @@ interface AppStrings {
     val resetToSetAndForgetTitle: String
     val resetToSetAndForgetSubtitle: String
     val resetAction: String
+    val customizeHomeAction: String
+    val customizeHomeTitle: String
+    val customizeHomeSubtitle: String
+    val customizeHomeStatusPinned: String
+    val customizeHomeQuerySummaryDesc: String
+    val customizeHomeProtectionModeDesc: String
+    val customizeHomeTroubleshooterDesc: String
+    val customizeHomeProtectionHiddenHint: String
     // Guide Details Sheet
     val guideDetailsTitle: String
     val guideDetailsFilterAll: String
@@ -201,6 +209,7 @@ interface AppStrings {
     val showingLastLoadedLogs: String
     val loadMore: String
     val loadingMore: String
+    val loadingState: String
     val logStatusBlocked: String
     val logStatusAllowed: String
     val logStatusNormal: String
@@ -634,6 +643,10 @@ interface AppStrings {
     val deviceStatusNotUsingNextDns: String
     val deviceStatusCheckFailed: String
     val deviceStatusUnverified: String
+    val guideDetailsSearchPlaceholder: String
+    val profileControlsSearchPlaceholder: String
+    val tileStatusActive: String
+    val tileStatusNotActive: String
     val checkedTimePrefix: String
     val lastUpdatedTimeFormat: String // %s = clock time
     val staleRefreshBannerPrefix: String
@@ -872,6 +885,14 @@ interface AppStrings {
             override val resetToSetAndForgetTitle = "Reset to Safe Baseline"
             override val resetToSetAndForgetSubtitle = "Restore the safest baseline tier of the selected reference guide."
             override val resetAction = "Reset"
+            override val customizeHomeAction = "Customize Home"
+            override val customizeHomeTitle = "Customize Home"
+            override val customizeHomeSubtitle = "Choose which cards appear on Home. Connection and profile health status stay pinned at the top."
+            override val customizeHomeStatusPinned = "Always shown so connection issues are never missed"
+            override val customizeHomeQuerySummaryDesc = "Total queries, blocked count, and block rate"
+            override val customizeHomeProtectionModeDesc = "Active preset and quick access to protection settings"
+            override val customizeHomeTroubleshooterDesc = "Quick entry to inspect recently blocked domains"
+            override val customizeHomeProtectionHiddenHint = "You can still open Protection mode from the Profile health sheet."
             override val guideDetailsTitle = "Reference Guide Details"
             override val guideDetailsFilterAll = "All"
             override val guideDetailsFilterDiff = "Not matched"
@@ -924,6 +945,7 @@ interface AppStrings {
             override val showingLastLoadedLogs = "Showing the last loaded results."
             override val loadMore = "Load more"
             override val loadingMore = "Loading..."
+            override val loadingState = "Loading..."
             override val logStatusBlocked = "Blocked"
             override val logStatusAllowed = "Allowed"
             override val logStatusNormal = "Normal"
@@ -1341,6 +1363,10 @@ interface AppStrings {
             override val deviceStatusNotUsingNextDns = "Not using NextDNS"
             override val deviceStatusCheckFailed = "Could not verify the connection"
             override val deviceStatusUnverified = "Connection not verified yet"
+            override val guideDetailsSearchPlaceholder = "Search guide toggles..."
+            override val profileControlsSearchPlaceholder = "Search controls..."
+            override val tileStatusActive = "NextDNS active"
+            override val tileStatusNotActive = "Not active"
             override val checkedTimePrefix = "Checked"
             override val lastUpdatedTimeFormat = "Updated %s"
             override val staleRefreshBannerPrefix = "Refresh failed."

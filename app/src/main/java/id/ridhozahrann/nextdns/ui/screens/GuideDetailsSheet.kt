@@ -23,9 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -117,15 +120,52 @@ internal fun GuideDetailsSheet(
         sheetState.expand()
     }
     var filter by remember { mutableStateOf(GuideDetailsFilter.ALL) }
+    var searchQuery by remember { mutableStateOf("") }
 
-    val filteredToggles = remember(evaluation.evaluatedToggles, filter) {
+    val visibleToggles = remember(
+        evaluation.evaluatedToggles,
+        state.catalog,
+        state.isAdvancedMode,
+        state.showBetaFeatures,
+    ) {
+        evaluation.evaluatedToggles.filter { eval ->
+            val keys = buildList {
+                eval.resolvedKey?.let(::add)
+                eval.item.apiKey?.let(::add)
+                addAll(eval.item.candidateApiKeys)
+            }
+            val metadata = keys.firstNotNullOfOrNull { key ->
+                state.catalog.features.firstOrNull { it.key == key }
+            }
+            metadata == null || metadata.isVisibleInCurrentMode(
+                isAdvancedMode = state.isAdvancedMode,
+                betaEnabled = state.showBetaFeatures,
+            )
+        }
+    }
+
+    val filteredToggles = remember(visibleToggles, filter, searchQuery) {
+        val query = searchQuery.trim()
+        val matching = if (query.isEmpty()) {
+            visibleToggles
+        } else {
+            visibleToggles.filter { eval ->
+                eval.item.title.contains(query, ignoreCase = true) ||
+                    eval.item.heading.contains(query, ignoreCase = true) ||
+                    eval.item.localizedRationale(isEnglish).contains(query, ignoreCase = true)
+            }
+        }
         when (filter) {
-            GuideDetailsFilter.ALL -> evaluation.evaluatedToggles
-            GuideDetailsFilter.DIFFERS -> evaluation.evaluatedToggles.filter {
+            GuideDetailsFilter.ALL -> matching
+            GuideDetailsFilter.DIFFERS -> matching.filter {
                 it.isSupportedByApi && !it.isMatched
             }
             GuideDetailsFilter.LISTS -> emptyList()
         }
+    }
+    val visibleNotMatchedCount = remember(visibleToggles, evaluation) {
+        visibleToggles.count { it.isSupportedByApi && !it.isMatched } +
+            (evaluation.notMatchedItemCount - evaluation.toggleDiffCount).coerceAtLeast(0)
     }
 
     ModalBottomSheet(
@@ -247,7 +287,7 @@ internal fun GuideDetailsSheet(
                     FilterChip(
                         selected = filter == GuideDetailsFilter.DIFFERS,
                         onClick = { filter = GuideDetailsFilter.DIFFERS },
-                        label = { Text("${strings.guideDetailsFilterDiff} (${evaluation.notMatchedItemCount})") },
+                        label = { Text("${strings.guideDetailsFilterDiff} ($visibleNotMatchedCount)") },
                     )
                     FilterChip(
                         selected = filter == GuideDetailsFilter.LISTS,
@@ -258,7 +298,33 @@ internal fun GuideDetailsSheet(
             }
 
             if (filter != GuideDetailsFilter.LISTS) {
-                if (filter == GuideDetailsFilter.DIFFERS && evaluation.notMatchedItemCount == 0) {
+                item {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text(strings.guideDetailsSearchPlaceholder) },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = strings.clearSearchDesc,
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            if (filter != GuideDetailsFilter.LISTS) {
+                if (filter == GuideDetailsFilter.DIFFERS && visibleNotMatchedCount == 0) {
                     item {
                         TonalGroup {
                             Row(
@@ -299,6 +365,17 @@ internal fun GuideDetailsSheet(
                                     GroupDivider()
                                 }
                             }
+                        }
+                    }
+                } else if (searchQuery.isNotBlank() && !(filter == GuideDetailsFilter.DIFFERS && visibleNotMatchedCount == 0)) {
+                    item {
+                        TonalGroup {
+                            Text(
+                                text = strings.listNoMatchingRulesHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp),
+                            )
                         }
                     }
                 }

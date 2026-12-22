@@ -208,9 +208,23 @@ data class AppUiState(
     val compareRightConfig: ProfileFullConfig? = null,
     val isLoadingProfileComparison: Boolean = false,
     val profileComparisonError: String? = null,
+    val showHomeQuerySummary: Boolean = true,
+    val showHomeProtectionMode: Boolean = true,
+    val showHomeTroubleshooter: Boolean = true,
 ) {
     val activeAccount: StoredAccountSummary?
         get() = accounts.firstOrNull { it.id == activeAccountId } ?: accounts.firstOrNull()
+}
+
+internal fun encodeDomainChangeId(type: DomainListType, domain: String): String =
+    "${type.name}:$domain"
+
+internal fun decodeDomainChangeId(id: String): Pair<DomainListType, String>? {
+    val typeName = id.substringBefore(":", missingDelimiterValue = "")
+    val domain = id.substringAfter(":", missingDelimiterValue = "")
+    if (typeName.isEmpty() || domain.isEmpty()) return null
+    val type = DomainListType.entries.firstOrNull { it.name == typeName } ?: return null
+    return type to domain
 }
 
 internal data class LastChangeRecord(
@@ -302,6 +316,9 @@ class MainViewModel(
             appLockTimeout = AppLockTimeout.fromId(prefsStore.appLockTimeoutId),
             hideAppPreview = prefsStore.hideAppPreview,
             isAppLocked = prefsStore.appLockEnabled,
+            showHomeQuerySummary = prefsStore.showHomeQuerySummary,
+            showHomeProtectionMode = prefsStore.showHomeProtectionMode,
+            showHomeTroubleshooter = prefsStore.showHomeTroubleshooter,
         ),
     )
     override val uiStateFlow: MutableStateFlow<AppUiState> get() = _uiState
@@ -672,6 +689,7 @@ class MainViewModel(
         val remaining = storedAccounts.filterNot { it.id == accountId }
         val wasActive = _uiState.value.activeAccountId == accountId
         prefsStore.writeActiveProfileIdForAccount(accountId, null)
+        if (wasActive) rememberActiveProfileForTile(null)
 
         if (remaining.isEmpty()) {
             onDone()
@@ -827,6 +845,7 @@ class MainViewModel(
 
         if (profiles.isEmpty()) {
             prefsStore.writeActiveProfileIdForAccount(account.id, null)
+            rememberActiveProfileForTile(null)
             _uiState.update {
                 it.copy(
                     authStage = AuthStage.NO_PROFILES,
@@ -856,6 +875,10 @@ class MainViewModel(
                     denylist = emptyList(),
                     allowlist = emptyList(),
                     rewrites = emptyList(),
+                    activeListType = DomainListType.DENYLIST,
+                    listSearchQuery = "",
+                    logStatusFilter = LogStatusFilter.ALL,
+                    logSearchQuery = "",
                     logs = emptyList(),
                     nextCursor = null,
                     lastLogsLoadedAtMillis = null,
@@ -902,6 +925,7 @@ class MainViewModel(
         val savedProfileId = prefsStore.readActiveProfileIdForAccount(account.id)
         val selected = profiles.firstOrNull { it.id == savedProfileId } ?: profiles.first()
         prefsStore.writeActiveProfileIdForAccount(account.id, selected.id)
+        rememberActiveProfileForTile(selected)
         val nextSnapshots = backupCoordinator.loadSnapshotSummariesFor(selected.id)
         val lastChange = lastChangeFor(account.id, selected.id)
 
@@ -934,6 +958,10 @@ class MainViewModel(
                 denylist = emptyList(),
                 allowlist = emptyList(),
                 rewrites = emptyList(),
+                activeListType = DomainListType.DENYLIST,
+                listSearchQuery = "",
+                logStatusFilter = LogStatusFilter.ALL,
+                logSearchQuery = "",
                 logs = emptyList(),
                 nextCursor = null,
                 lastLogsLoadedAtMillis = null,
@@ -973,7 +1001,7 @@ class MainViewModel(
             )
         }
         loadAllForActiveProfile()
-        logsController.loadHomeAnalytics()
+        ensureHomeAnalyticsLoaded()
         if (isInitialLoad) {
             syncYokoffingGuideIfStale()
             checkForAppUpdatesIfStale()
@@ -993,6 +1021,7 @@ class MainViewModel(
         } else {
             prefsStore.activeProfileId = profile.id
         }
+        rememberActiveProfileForTile(profile)
         val nextSnapshots = backupCoordinator.loadSnapshotSummariesFor(profile.id)
         val lastChange = lastChangeFor(currentAccId, profile.id)
         _uiState.update {
@@ -1017,6 +1046,10 @@ class MainViewModel(
                 denylist = emptyList(),
                 allowlist = emptyList(),
                 rewrites = emptyList(),
+                activeListType = DomainListType.DENYLIST,
+                listSearchQuery = "",
+                logStatusFilter = LogStatusFilter.ALL,
+                logSearchQuery = "",
                 logs = emptyList(),
                 nextCursor = null,
                 lastLogsLoadedAtMillis = null,
@@ -1053,7 +1086,7 @@ class MainViewModel(
             )
         }
         loadAllForActiveProfile()
-        logsController.loadHomeAnalytics()
+        ensureHomeAnalyticsLoaded()
     }
 
     fun createProfile(
@@ -1141,6 +1174,9 @@ class MainViewModel(
                 repository.renameProfile(apiKey, profile.id, name)
                 if (!isActive) return@launch
                 val renamed = profile.copy(name = name)
+                if (_uiState.value.activeProfile?.id == profile.id) {
+                    prefsStore.activeProfileName = name
+                }
                 _uiState.update { state ->
                     state.copy(
                         isMutatingProfile = false,
@@ -1206,6 +1242,7 @@ class MainViewModel(
                     } else {
                         prefsStore.activeProfileId = null
                     }
+                    rememberActiveProfileForTile(null)
                     onSuccess()
                     _uiState.update {
                         AppUiState(
@@ -1232,6 +1269,9 @@ class MainViewModel(
                             appLockEnabled = it.appLockEnabled,
                             appLockTimeout = it.appLockTimeout,
                             hideAppPreview = it.hideAppPreview,
+                            showHomeQuerySummary = it.showHomeQuerySummary,
+                            showHomeProtectionMode = it.showHomeProtectionMode,
+                            showHomeTroubleshooter = it.showHomeTroubleshooter,
                         )
                     }
                     return@launch
@@ -1303,7 +1343,7 @@ class MainViewModel(
         scope.launch {
             keyStore.deleteApiKey()
             accountsToClear.forEach { prefsStore.writeActiveProfileIdForAccount(it.id, null) }
-            prefsStore.activeProfileId = null
+            rememberActiveProfileForTile(null)
             _uiState.update {
                 AppUiState(
                     authStage = AuthStage.UNAUTHENTICATED,
@@ -1323,6 +1363,9 @@ class MainViewModel(
                     appLockTimeout = it.appLockTimeout,
                     hideAppPreview = it.hideAppPreview,
                     isAppLocked = false,
+                    showHomeQuerySummary = it.showHomeQuerySummary,
+                    showHomeProtectionMode = it.showHomeProtectionMode,
+                    showHomeTroubleshooter = it.showHomeTroubleshooter,
                 )
             }
         }
@@ -1337,6 +1380,26 @@ class MainViewModel(
     fun setAdvancedMode(enabled: Boolean) {
         prefsStore.isAdvancedMode = enabled
         _uiState.update { it.copy(isAdvancedMode = enabled) }
+    }
+
+    fun setShowHomeQuerySummary(visible: Boolean) {
+        prefsStore.showHomeQuerySummary = visible
+        _uiState.update { it.copy(showHomeQuerySummary = visible) }
+    }
+
+    fun setShowHomeProtectionMode(visible: Boolean) {
+        prefsStore.showHomeProtectionMode = visible
+        _uiState.update { it.copy(showHomeProtectionMode = visible) }
+    }
+
+    fun setShowHomeTroubleshooter(visible: Boolean) {
+        prefsStore.showHomeTroubleshooter = visible
+        _uiState.update { it.copy(showHomeTroubleshooter = visible) }
+    }
+
+    private fun rememberActiveProfileForTile(profile: NextDnsProfile?) {
+        prefsStore.activeProfileId = profile?.id
+        prefsStore.activeProfileName = profile?.name
     }
 
     private fun lastChangeFor(accountId: String?, profileId: String?): LastChangeRecord? {
@@ -1355,6 +1418,13 @@ class MainViewModel(
         )
         _uiState.update {
             it.copy(lastChangeTitle = title, lastChangeEnabled = enabled, lastChangeAtMillis = now)
+        }
+    }
+
+    override fun clearLastChange() {
+        prefsStore.lastChangeEncoded = null
+        _uiState.update {
+            it.copy(lastChangeTitle = null, lastChangeEnabled = null, lastChangeAtMillis = null)
         }
     }
 
@@ -1379,6 +1449,15 @@ class MainViewModel(
             "parentalCategory" -> toggleParentalCategory(record.id, inverse, record.title, fromUndo = true)
             "parentalService" -> toggleParentalService(record.id, inverse, record.title, fromUndo = true)
             "tld" -> toggleTld(record.id, inverse, fromUndo = true)
+            "domainAdd" -> decodeDomainChangeId(record.id)?.let { (type, domain) ->
+                domainListController.deleteDomain(type, domain, fromUndo = true)
+            }
+            "domainDelete" -> decodeDomainChangeId(record.id)?.let { (type, domain) ->
+                domainListController.restoreDomain(type, domain, record.enabled)
+            }
+            "domainActive" -> decodeDomainChangeId(record.id)?.let { (type, domain) ->
+                domainListController.toggleDomainActive(type, domain, inverse, fromUndo = true)
+            }
         }
     }
 
@@ -1539,12 +1618,16 @@ class MainViewModel(
 
     fun refreshProfileData() {
         loadAllForActiveProfile()
-        logsController.loadHomeAnalytics(force = true)
+        ensureHomeAnalyticsLoaded(force = true)
     }
 
     fun refreshProfileConfig() = loadAllForActiveProfile()
 
-    fun ensureHomeAnalyticsLoaded() = logsController.loadHomeAnalytics()
+    fun ensureHomeAnalyticsLoaded(force: Boolean = false) {
+        if (_uiState.value.showHomeQuerySummary) {
+            logsController.loadHomeAnalytics(force = force)
+        }
+    }
 
     fun ensureLogsLoaded() = logsController.ensureLogsLoaded()
 
@@ -2004,6 +2087,7 @@ class MainViewModel(
                 repository.patchRecreation(apiKey, profileId, nextRec)
                 if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markSaved()
+                clearLastChange()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -2037,6 +2121,7 @@ class MainViewModel(
                 repository.patchRecreation(apiKey, profileId, nextRec)
                 if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markSaved()
+                clearLastChange()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -2077,6 +2162,7 @@ class MainViewModel(
                 repository.patchRecreation(apiKey, profileId, nextRec)
                 if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 markSaved()
+                clearLastChange()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -2107,6 +2193,7 @@ class MainViewModel(
                 if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 invalidateLogData()
                 markSaved()
+                clearLastChange()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -2139,6 +2226,7 @@ class MainViewModel(
                 if (!isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 invalidateLogData()
                 markSaved()
+                clearLastChange()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
