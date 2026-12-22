@@ -112,6 +112,15 @@ interface PreferencesStore {
     var lastChangeEncoded: String?
         get() = null
         set(_) {}
+    var showHomeQuerySummary: Boolean
+        get() = true
+        set(_) {}
+    var showHomeProtectionMode: Boolean
+        get() = true
+        set(_) {}
+    var showHomeTroubleshooter: Boolean
+        get() = true
+        set(_) {}
     fun readProfileSnapshotsJson(profileId: String): String? = null
     fun writeProfileSnapshotsJson(profileId: String, json: String?) {}
     fun readActiveProfileIdForAccount(accountId: String): String? = activeProfileId
@@ -308,6 +317,18 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
         get() = prefs.getBoolean("onboarding_completed", false)
         set(value) = prefs.edit().putBoolean("onboarding_completed", value).apply()
 
+    override var showHomeQuerySummary: Boolean
+        get() = prefs.getBoolean("show_home_query_summary", true)
+        set(value) = prefs.edit().putBoolean("show_home_query_summary", value).apply()
+
+    override var showHomeProtectionMode: Boolean
+        get() = prefs.getBoolean("show_home_protection_mode", true)
+        set(value) = prefs.edit().putBoolean("show_home_protection_mode", value).apply()
+
+    override var showHomeTroubleshooter: Boolean
+        get() = prefs.getBoolean("show_home_troubleshooter", true)
+        set(value) = prefs.edit().putBoolean("show_home_troubleshooter", value).apply()
+
     override fun readProfileSnapshotsJson(profileId: String): String? =
         prefs.getString("profile_snapshots_$profileId", null)
 
@@ -358,6 +379,9 @@ class InMemoryPreferencesStore(
     override var hideAppPreview: Boolean = true,
     override var onboardingCompleted: Boolean = true,
     override var lastChangeEncoded: String? = null,
+    override var showHomeQuerySummary: Boolean = true,
+    override var showHomeProtectionMode: Boolean = true,
+    override var showHomeTroubleshooter: Boolean = true,
 ) : PreferencesStore {
     private val snapshotsByProfile = mutableMapOf<String, String>()
     private val activeProfileByAccount = mutableMapOf<String, String>()

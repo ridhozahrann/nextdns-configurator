@@ -1,4 +1,4 @@
-﻿package id.ridhozahrann.nextdns.core.i18n
+package id.ridhozahrann.nextdns.core.i18n
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -147,6 +147,14 @@ interface AppStrings {
     val resetToSetAndForgetTitle: String
     val resetToSetAndForgetSubtitle: String
     val resetAction: String
+    val customizeHomeAction: String
+    val customizeHomeTitle: String
+    val customizeHomeSubtitle: String
+    val customizeHomeStatusPinned: String
+    val customizeHomeQuerySummaryDesc: String
+    val customizeHomeProtectionModeDesc: String
+    val customizeHomeTroubleshooterDesc: String
+    val customizeHomeProtectionHiddenHint: String
     // Guide Details Sheet
     val guideDetailsTitle: String
     val guideDetailsFilterAll: String
@@ -877,6 +885,14 @@ interface AppStrings {
             override val resetToSetAndForgetTitle = "Reset to Safe Baseline"
             override val resetToSetAndForgetSubtitle = "Restore the safest baseline tier of the selected reference guide."
             override val resetAction = "Reset"
+            override val customizeHomeAction = "Customize Home"
+            override val customizeHomeTitle = "Customize Home"
+            override val customizeHomeSubtitle = "Choose which cards appear on Home. Connection and profile health status stay pinned at the top."
+            override val customizeHomeStatusPinned = "Always shown so connection issues are never missed"
+            override val customizeHomeQuerySummaryDesc = "Total queries, blocked count, and block rate"
+            override val customizeHomeProtectionModeDesc = "Active preset and quick access to protection settings"
+            override val customizeHomeTroubleshooterDesc = "Quick entry to inspect recently blocked domains"
+            override val customizeHomeProtectionHiddenHint = "You can still open Protection mode from the Profile health sheet."
             override val guideDetailsTitle = "Reference Guide Details"
             override val guideDetailsFilterAll = "All"
             override val guideDetailsFilterDiff = "Not matched"

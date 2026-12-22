@@ -316,6 +316,43 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `home section visibility preferences persist and survive logout`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(NextDnsProfile("prof1", "Home"))
+        }
+        val prefs = InMemoryPreferencesStore()
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.showHomeQuerySummary)
+        assertTrue(vm.uiState.value.showHomeProtectionMode)
+        assertTrue(vm.uiState.value.showHomeTroubleshooter)
+
+        vm.setShowHomeQuerySummary(false)
+        vm.setShowHomeProtectionMode(false)
+        vm.setShowHomeTroubleshooter(false)
+        assertFalse(prefs.showHomeQuerySummary)
+        assertFalse(prefs.showHomeProtectionMode)
+        assertFalse(prefs.showHomeTroubleshooter)
+        assertFalse(vm.uiState.value.showHomeQuerySummary)
+        assertFalse(vm.uiState.value.showHomeProtectionMode)
+        assertFalse(vm.uiState.value.showHomeTroubleshooter)
+
+        vm.logout()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.showHomeQuerySummary)
+        assertFalse(vm.uiState.value.showHomeProtectionMode)
+        assertFalse(vm.uiState.value.showHomeTroubleshooter)
+
+        vm.dispose()
+    }
+
+    @Test
     fun `undo actions and persisted last change belong to their original profile`() = runTest {
         val repo = FakeRepository().apply {
             profiles = listOf(NextDnsProfile("prof1", "Home"), NextDnsProfile("prof2", "Work"))

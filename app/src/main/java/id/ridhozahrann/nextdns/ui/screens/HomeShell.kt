@@ -581,6 +581,9 @@ fun HomeShell(
                                 onDeleteSnapshot = viewModel::deleteSnapshot,
                                 listState = homeListState,
                                 onSelectRegionalBlocklistCode = viewModel::setRegionalBlocklistCode,
+                                onSetShowHomeQuerySummary = viewModel::setShowHomeQuerySummary,
+                                onSetShowHomeProtectionMode = viewModel::setShowHomeProtectionMode,
+                                onSetShowHomeTroubleshooter = viewModel::setShowHomeTroubleshooter,
                             )
 
                             HomeTab.LOGS -> LogsScreen(
