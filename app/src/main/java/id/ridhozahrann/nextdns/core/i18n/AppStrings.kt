@@ -201,6 +201,7 @@ interface AppStrings {
     val showingLastLoadedLogs: String
     val loadMore: String
     val loadingMore: String
+    val loadingState: String
     val logStatusBlocked: String
     val logStatusAllowed: String
     val logStatusNormal: String
@@ -928,6 +929,7 @@ interface AppStrings {
             override val showingLastLoadedLogs = "Showing the last loaded results."
             override val loadMore = "Load more"
             override val loadingMore = "Loading..."
+            override val loadingState = "Loading..."
             override val logStatusBlocked = "Blocked"
             override val logStatusAllowed = "Allowed"
             override val logStatusNormal = "Normal"

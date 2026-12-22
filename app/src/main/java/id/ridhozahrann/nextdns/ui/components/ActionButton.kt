@@ -41,7 +41,7 @@ internal fun ActionButton(
     leadingIcon: ImageVector? = null,
     style: ActionButtonStyle = ActionButtonStyle.PRIMARY,
 ) {
-    val loadingDescription = LocalStrings.current.loadingMore
+    val loadingDescription = LocalStrings.current.loadingState
     val layout = modifier
         .heightIn(min = 48.dp)
         .then(

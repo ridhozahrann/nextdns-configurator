@@ -565,6 +565,8 @@ internal class DomainListController(
                 host.markSaved()
                 if (!fromUndo) {
                     host.recordLastChange("domainAdd", encodeDomainChangeId(type, domain), active, domain)
+                } else {
+                    host.clearLastChange()
                 }
                 onSuccess()
                 val label = type.localizedLabel(host.isEn())
@@ -572,7 +574,7 @@ internal class DomainListController(
                     UiEvent.ShowSnackbar(
                         message = if (host.isEn()) "Added $domain to $label" else "$domain ditambahkan ke $label",
                         actionLabel = if (showUndo) (if (host.isEn()) "Undo" else "Urungkan") else null,
-                        onAction = if (showUndo) host.profileAction(profileId, sessionId) { deleteDomain(type, domain) } else null,
+                        onAction = if (showUndo) host.profileAction(profileId, sessionId) { deleteDomain(type, domain, fromUndo = true) } else null,
                     ),
                 )
             } catch (e: CancellationException) {
@@ -637,6 +639,8 @@ internal class DomainListController(
                 host.markSaved()
                 if (!fromUndo) {
                     host.recordLastChange("domainActive", encodeDomainChangeId(type, domain), active, domain)
+                } else {
+                    host.clearLastChange()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -676,6 +680,8 @@ internal class DomainListController(
                         removedRule.active,
                         removedRule.id,
                     )
+                } else {
+                    host.clearLastChange()
                 }
                 val label = type.localizedLabel(host.isEn())
                 host.eventsFlow.tryEmit(
@@ -685,13 +691,18 @@ internal class DomainListController(
                         } else {
                             "$domain dihapus dari $label"
                         },
-                        actionLabel = host.s().undo,
-                        onAction = host.profileAction(profileId, sessionId) {
-                            addDomainInternal(
-                                type = type,
-                                domain = removedRule.id,
-                                active = removedRule.active,
-                            )
+                        actionLabel = if (fromUndo) null else host.s().undo,
+                        onAction = if (fromUndo) {
+                            null
+                        } else {
+                            host.profileAction(profileId, sessionId) {
+                                addDomainInternal(
+                                    type = type,
+                                    domain = removedRule.id,
+                                    active = removedRule.active,
+                                    fromUndo = true,
+                                )
+                            }
                         },
                     ),
                 )

@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.DARK -> true
             }
 
-            LaunchedEffect(state.activeProfile?.id) {
+            LaunchedEffect(state.activeProfile?.id, state.activeProfile?.name) {
                 NextDnsTileService.requestRefresh(applicationContext)
             }
 

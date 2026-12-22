@@ -366,7 +366,17 @@ fun ProfileControlsSheet(
                         }
 
                         val tlds = state.security.tlds
-                        if (advancedMode) {
+                        val visibleTlds = if (query.isEmpty()) {
+                            tlds
+                        } else {
+                            tlds.filter { matchesQuery(it, ".$it") }
+                        }
+                        val showTldsSection = advancedMode && (
+                            query.isEmpty() ||
+                                visibleTlds.isNotEmpty() ||
+                                matchesQuery(strings.customTldsHeader)
+                        )
+                        if (showTldsSection) {
                         item {
                             SectionHeader(title = "${strings.customTldsHeader} (${tlds.size})")
                             Spacer(modifier = Modifier.height(6.dp))
@@ -445,7 +455,7 @@ fun ProfileControlsSheet(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            tlds.forEach { tld ->
+                                            visibleTlds.forEach { tld ->
                                                 InputChip(
                                                     selected = true,
                                                     enabled = canEdit,
@@ -488,6 +498,18 @@ fun ProfileControlsSheet(
                                 enabled = canEdit,
                             )
                             Spacer(modifier = Modifier.height(16.dp))
+                        }
+                    }
+                    if (query.isNotEmpty() && features.isEmpty() && !showTldsSection && !(advancedMode && unknown.isNotEmpty())) {
+                        item {
+                            TonalGroup {
+                                Text(
+                                    text = strings.listNoMatchingRulesHint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -702,6 +724,18 @@ fun ProfileControlsSheet(
                                 enabled = canEdit,
                             )
                             Spacer(modifier = Modifier.height(16.dp))
+                        }
+                    }
+                    if (query.isNotEmpty() && features.isEmpty() && blocklists.isEmpty() && (!advancedOnly || natives.isEmpty())) {
+                        item {
+                            TonalGroup {
+                                Text(
+                                    text = strings.listNoMatchingRulesHint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -1091,6 +1125,18 @@ fun ProfileControlsSheet(
                                 },
                                 enabled = canEdit,
                             )
+                        }
+                    }
+                    if (query.isNotEmpty() && features.isEmpty() && !advancedMode && !(advancedOnly && canEdit) && !(advancedMode && unknown.isNotEmpty())) {
+                        item {
+                            TonalGroup {
+                                Text(
+                                    text = strings.listNoMatchingRulesHint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
                         }
                     }
                 }

@@ -183,6 +183,69 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `domain undo via snackbar does not re-record last change or loop undo`() = runTest {
+        val repo = FakeRepository().apply {
+            initialDenylist = listOf(DomainRule("keep.test", active = true))
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        val events = mutableListOf<UiEvent>()
+        val collectJob = launch { vm.events.collect { events.add(it) } }
+        advanceUntilIdle()
+
+        // 1. Add domain with snackbar Undo -> clicking Undo removes it without recording a new lastChange
+        //    and without showing another Undo action on the resulting snackbar.
+        vm.addDomain(DomainListType.DENYLIST, "loop.test", showUndo = true)
+        advanceUntilIdle()
+        assertEquals("loop.test", vm.uiState.value.lastChangeTitle)
+        val addSnackbar = events.filterIsInstance<UiEvent.ShowSnackbar>().last()
+        assertEquals("Undo", addSnackbar.actionLabel)
+        events.clear()
+        addSnackbar.onAction?.invoke()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.denylist.any { it.id == "loop.test" })
+        assertNull(vm.uiState.value.lastChangeTitle)
+        val undoAddSnackbar = events.filterIsInstance<UiEvent.ShowSnackbar>().last()
+        assertNull(undoAddSnackbar.actionLabel)
+        assertNull(undoAddSnackbar.onAction)
+
+        // 2. Delete domain -> clicking snackbar Undo restores it without re-recording lastChange.
+        events.clear()
+        vm.deleteDomain(DomainListType.DENYLIST, "keep.test")
+        advanceUntilIdle()
+        assertEquals("keep.test", vm.uiState.value.lastChangeTitle)
+        val deleteSnackbar = events.filterIsInstance<UiEvent.ShowSnackbar>().last()
+        assertEquals("Undo", deleteSnackbar.actionLabel)
+        deleteSnackbar.onAction?.invoke()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.denylist.any { it.id == "keep.test" && it.active })
+        assertNull(vm.uiState.value.lastChangeTitle)
+
+        // 3. undoLastChange() on domainAdd emits a snackbar with no Undo action.
+        events.clear()
+        vm.addDomain(DomainListType.DENYLIST, "added.test")
+        advanceUntilIdle()
+        assertEquals("added.test", vm.uiState.value.lastChangeTitle)
+        events.clear()
+        vm.undoLastChange()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.denylist.any { it.id == "added.test" })
+        assertNull(vm.uiState.value.lastChangeTitle)
+        val lastUndoSnackbar = events.filterIsInstance<UiEvent.ShowSnackbar>().last()
+        assertNull(lastUndoSnackbar.actionLabel)
+        assertNull(lastUndoSnackbar.onAction)
+
+        collectJob.cancel()
+        vm.dispose()
+    }
+
+    @Test
     fun `bulk domain add and rewrite changes clear stale last change`() = runTest {
         val repo = FakeRepository()
         val vm = MainViewModel(

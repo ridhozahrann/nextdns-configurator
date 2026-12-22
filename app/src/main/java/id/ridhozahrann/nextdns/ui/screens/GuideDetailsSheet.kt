@@ -297,28 +297,30 @@ internal fun GuideDetailsSheet(
                 }
             }
 
-            item {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(strings.guideDetailsSearchPlaceholder) },
-                    leadingIcon = {
-                        Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = strings.clearSearchDesc,
-                                )
+            if (filter != GuideDetailsFilter.LISTS) {
+                item {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text(strings.guideDetailsSearchPlaceholder) },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = strings.clearSearchDesc,
+                                    )
+                                }
                             }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
 
             if (filter != GuideDetailsFilter.LISTS) {
@@ -365,7 +367,7 @@ internal fun GuideDetailsSheet(
                             }
                         }
                     }
-                } else if (searchQuery.isNotBlank() && filter == GuideDetailsFilter.ALL) {
+                } else if (searchQuery.isNotBlank() && !(filter == GuideDetailsFilter.DIFFERS && visibleNotMatchedCount == 0)) {
                     item {
                         TonalGroup {
                             Text(

@@ -54,11 +54,12 @@ class NextDnsTileService : TileService() {
         val expectedProfileName = prefs.activeProfileName?.trim()?.takeIf { it.isNotEmpty() }
 
         val isNextDnsActive = status.isNextDnsHostname
-        tile.state = if (isNextDnsActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        val isReversed = isNextDnsActive && status.isLikelyReversedFormat(expectedProfileId)
+        tile.state = if (isNextDnsActive && !isReversed) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = "NextDNS"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
-                isNextDnsActive && status.isLikelyReversedFormat(expectedProfileId) ->
+                isReversed ->
                     strings.deviceStatusReversedHostname
                 isNextDnsActive && status.isDifferentNextDnsProfile(expectedProfileId) ->
                     strings.deviceStatusDifferentProfile
