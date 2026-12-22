@@ -1,0 +1,4 @@
+- Kurangi permintaan analitik saat ringkasan query di Home disembunyikan.
+- Bersihkan pencarian dan filter saat berganti profil atau akun.
+- Perbaiki indikator loading ketika penghapusan Logs gagal.
+- Tampilkan query DNS yang berbeda secara akurat dan beri tahu saat batas riwayat log tercapai.

@@ -1,0 +1,4 @@
+- Skip unnecessary analytics requests when the Home query summary is hidden.
+- Clear profile-specific searches and filters when changing profiles or accounts.
+- Recover loading indicators after a failed attempt to clear Logs.
+- Preserve distinct DNS queries and accurately report when the log history limit is reached.
