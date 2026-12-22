@@ -208,6 +208,9 @@ data class AppUiState(
     val compareRightConfig: ProfileFullConfig? = null,
     val isLoadingProfileComparison: Boolean = false,
     val profileComparisonError: String? = null,
+    val showHomeQuerySummary: Boolean = true,
+    val showHomeProtectionMode: Boolean = true,
+    val showHomeTroubleshooter: Boolean = true,
 ) {
     val activeAccount: StoredAccountSummary?
         get() = accounts.firstOrNull { it.id == activeAccountId } ?: accounts.firstOrNull()
@@ -313,6 +316,9 @@ class MainViewModel(
             appLockTimeout = AppLockTimeout.fromId(prefsStore.appLockTimeoutId),
             hideAppPreview = prefsStore.hideAppPreview,
             isAppLocked = prefsStore.appLockEnabled,
+            showHomeQuerySummary = prefsStore.showHomeQuerySummary,
+            showHomeProtectionMode = prefsStore.showHomeProtectionMode,
+            showHomeTroubleshooter = prefsStore.showHomeTroubleshooter,
         ),
     )
     override val uiStateFlow: MutableStateFlow<AppUiState> get() = _uiState
@@ -1251,6 +1257,9 @@ class MainViewModel(
                             appLockEnabled = it.appLockEnabled,
                             appLockTimeout = it.appLockTimeout,
                             hideAppPreview = it.hideAppPreview,
+                            showHomeQuerySummary = it.showHomeQuerySummary,
+                            showHomeProtectionMode = it.showHomeProtectionMode,
+                            showHomeTroubleshooter = it.showHomeTroubleshooter,
                         )
                     }
                     return@launch
@@ -1342,6 +1351,9 @@ class MainViewModel(
                     appLockTimeout = it.appLockTimeout,
                     hideAppPreview = it.hideAppPreview,
                     isAppLocked = false,
+                    showHomeQuerySummary = it.showHomeQuerySummary,
+                    showHomeProtectionMode = it.showHomeProtectionMode,
+                    showHomeTroubleshooter = it.showHomeTroubleshooter,
                 )
             }
         }
@@ -1356,6 +1368,21 @@ class MainViewModel(
     fun setAdvancedMode(enabled: Boolean) {
         prefsStore.isAdvancedMode = enabled
         _uiState.update { it.copy(isAdvancedMode = enabled) }
+    }
+
+    fun setShowHomeQuerySummary(visible: Boolean) {
+        prefsStore.showHomeQuerySummary = visible
+        _uiState.update { it.copy(showHomeQuerySummary = visible) }
+    }
+
+    fun setShowHomeProtectionMode(visible: Boolean) {
+        prefsStore.showHomeProtectionMode = visible
+        _uiState.update { it.copy(showHomeProtectionMode = visible) }
+    }
+
+    fun setShowHomeTroubleshooter(visible: Boolean) {
+        prefsStore.showHomeTroubleshooter = visible
+        _uiState.update { it.copy(showHomeTroubleshooter = visible) }
     }
 
     private fun rememberActiveProfileForTile(profile: NextDnsProfile?) {

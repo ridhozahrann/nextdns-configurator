@@ -277,6 +277,35 @@ class ProfileHealthAuditorTest {
     }
 
     @Test
+    fun `audit and analyzeDomainInput ignore tracker subdomains and regional domains`() {
+        val trackerAudit = auditWithDenylist(
+            listOf(
+                "crashlogs.whatsapp.net",
+                "ads.google.com",
+                "telemetry.microsoft.com",
+                "metrics.icloud.com",
+                "bca.co.id",
+                "tokopedia.com",
+            ),
+        )
+        assertTrue(trackerAudit.items.none { it.id == "list_critical_blocked" })
+
+        val trackerHint = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "crashlogs.whatsapp.net",
+            targetList = DomainListType.DENYLIST,
+            oppositeActiveDomainsLower = emptySet(),
+        )
+        assertNull(trackerHint)
+
+        val regionalHint = ProfileHealthAuditor.analyzeDomainInput(
+            rawDomain = "bca.co.id",
+            targetList = DomainListType.DENYLIST,
+            oppositeActiveDomainsLower = emptySet(),
+        )
+        assertNull(regionalHint)
+    }
+
+    @Test
     fun `guide exempt set comes from selected guide packs plus static relay domains`() {
         val pack = YokoffingDomainPack(
             id = "pack1",

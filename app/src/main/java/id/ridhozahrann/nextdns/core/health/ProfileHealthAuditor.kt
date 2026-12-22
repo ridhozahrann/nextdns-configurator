@@ -40,15 +40,27 @@ object ProfileHealthAuditor {
         "mzstatic.com",
         "microsoft.com",
         "cloudflare.com",
-        "bca.co.id",
-        "klikbca.com",
-        "bankmandiri.co.id",
-        "bri.co.id",
-        "bni.co.id",
-        "gojek.com",
-        "grab.com",
-        "tokopedia.com",
-        "shopee.co.id",
+    )
+
+    // Explicit functional subdomains whose blocking can break core messaging, auth, mail,
+    // push, or app delivery. Tracker/ad/telemetry subdomains under the same roots are
+    // intentionally excluded so users are not warned for blocking them.
+    private val criticalFunctionalSubdomains = mapOf(
+        "api.whatsapp.net" to "whatsapp.net",
+        "g.whatsapp.net" to "whatsapp.net",
+        "web.whatsapp.com" to "whatsapp.com",
+        "accounts.google.com" to "google.com",
+        "mtalk.google.com" to "google.com",
+        "play.google.com" to "google.com",
+        "play.googleapis.com" to "googleapis.com",
+        "oauth2.googleapis.com" to "googleapis.com",
+        "fcm.googleapis.com" to "googleapis.com",
+        "mail.icloud.com" to "icloud.com",
+        "gateway.icloud.com" to "icloud.com",
+        "id.apple.com" to "apple.com",
+        "gsa.apple.com" to "apple.com",
+        "push.apple.com" to "apple.com",
+        "login.microsoft.com" to "microsoft.com",
     )
 
     // Blocking one of these bare TLDs in the Denylist would break nearly every website.
@@ -58,7 +70,7 @@ object ProfileHealthAuditor {
         domain == root || domain.endsWith(".$root")
 
     private fun matchedCriticalRoot(domain: String): String? =
-        criticalDailyDomains.firstOrNull { matchesRootOrSubdomain(domain, it) }
+        if (domain in criticalDailyDomains) domain else criticalFunctionalSubdomains[domain]
 
     private fun normalizedDomain(domain: String): String =
         normalizeDomainInput(domain).removePrefix("*.").lowercase(Locale.ROOT)
@@ -273,7 +285,7 @@ object ProfileHealthAuditor {
                 severity = HealthSeverity.GOOD,
                 titleId = "Aplikasi harian & notifikasi aman",
                 titleEn = "Daily apps & notifications are unobstructed",
-                messageId = "WhatsApp, notifikasi push, e-wallet, dan aplikasi perbankan tidak terganggu oleh filter ketat.",
+                messageId = "WhatsApp, notifikasi push, dan aplikasi perbankan tidak terganggu oleh filter ketat.",
                 messageEn = "WhatsApp, push notifications, and banking apps have no high-breakage filters enabled.",
             )
         }
