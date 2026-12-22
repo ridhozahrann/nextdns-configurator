@@ -1,0 +1,4 @@
+- Cakupan Undo lengkap untuk tambah, jeda/aktifkan, dan hapus domain, serta membersihkan Undo lama setelah perubahan massal.
+- Quick Settings tile kini menampilkan status sesuai profil aktif, diperbarui saat ganti/rename profil, dan menandai hostname Private DNS terbalik sebagai nonaktif.
+- Tambahan pencarian di Profile Controls dan Guide Details, serta penyelarasan toggle Guide Details dengan mode Simple/Advanced.
+- Penyempurnaan aksesibilitas dan haptic feedback pada tombol dan switch.

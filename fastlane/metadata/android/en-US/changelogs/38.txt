@@ -1,0 +1,4 @@
+- Complete Undo coverage for domain add, pause/resume, and delete actions, clearing stale Undo entries after bulk or list changes.
+- Quick Settings tile now shows profile-aware status, refreshes on profile switch/rename, and marks reversed Private DNS hostnames as inactive.
+- Added search to Profile Controls and Guide Details sheets, and aligned Guide Details toggles with Simple/Advanced mode.
+- Accessibility and haptic feedback polish across switches and loading action buttons.
