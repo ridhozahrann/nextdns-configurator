@@ -155,6 +155,22 @@ internal fun FeatureMetadata.isVisibleInProfileControls(
         (!isBeta || betaEnabled) &&
         (isSimple || (advanced && modeEnabled))
 
+internal fun FeatureMetadata.isVisibleInCurrentMode(
+    isAdvancedMode: Boolean,
+    betaEnabled: Boolean,
+): Boolean =
+    isVisibleInProfileControls(
+        advanced = false,
+        modeEnabled = isAdvancedMode,
+        betaEnabled = betaEnabled,
+    ) || (
+        isAdvancedMode && isVisibleInProfileControls(
+            advanced = true,
+            modeEnabled = isAdvancedMode,
+            betaEnabled = betaEnabled,
+        )
+    )
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProfileControlsSheet(
@@ -188,7 +204,10 @@ fun ProfileControlsSheet(
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingConfirm by remember { mutableStateOf<PendingConfirm?>(null) }
     var editingDay by remember { mutableStateOf<DayDescriptor?>(null) }
-    var serviceSearch by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
+    val query = searchQuery.trim()
+    fun matchesQuery(vararg fields: String?): Boolean =
+        query.isEmpty() || fields.any { it?.contains(query, ignoreCase = true) == true }
     var tldInput by remember { mutableStateOf("") }
     var tldError by remember { mutableStateOf<String?>(null) }
 
@@ -230,7 +249,12 @@ fun ProfileControlsSheet(
 
     fun visibleFeatures(section: String): List<FeatureMetadata> =
         state.catalog.featuresForSection(section).filter { feature ->
-            feature.isVisibleInProfileControls(advancedOnly, state.isAdvancedMode, state.showBetaFeatures)
+            feature.isVisibleInProfileControls(advancedOnly, state.isAdvancedMode, state.showBetaFeatures) &&
+                matchesQuery(
+                    feature.localizedTitle(isEnglish),
+                    feature.localizedDescription(isEnglish),
+                    feature.key,
+                )
         }
 
     fun requestFeatureToggle(
@@ -292,6 +316,31 @@ fun ProfileControlsSheet(
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
+                item(key = "profile_controls_search") {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text(strings.profileControlsSearchPlaceholder) },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = strings.clearSearchDesc,
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, bottom = 12.dp),
+                    )
+                }
                 when (category) {
                     ProfileControlCategory.SECURITY -> {
                         val features = visibleFeatures("security")
@@ -317,7 +366,17 @@ fun ProfileControlsSheet(
                         }
 
                         val tlds = state.security.tlds
-                        if (advancedMode) {
+                        val visibleTlds = if (query.isEmpty()) {
+                            tlds
+                        } else {
+                            tlds.filter { matchesQuery(it, ".$it") }
+                        }
+                        val showTldsSection = advancedMode && (
+                            query.isEmpty() ||
+                                visibleTlds.isNotEmpty() ||
+                                matchesQuery(strings.customTldsHeader)
+                        )
+                        if (showTldsSection) {
                         item {
                             SectionHeader(title = "${strings.customTldsHeader} (${tlds.size})")
                             Spacer(modifier = Modifier.height(6.dp))
@@ -396,7 +455,7 @@ fun ProfileControlsSheet(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            tlds.forEach { tld ->
+                                            visibleTlds.forEach { tld ->
                                                 InputChip(
                                                     selected = true,
                                                     enabled = canEdit,
@@ -441,6 +500,18 @@ fun ProfileControlsSheet(
                             Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
+                    if (query.isNotEmpty() && features.isEmpty() && !showTldsSection && !(advancedMode && unknown.isNotEmpty())) {
+                        item {
+                            TonalGroup {
+                                Text(
+                                    text = strings.listNoMatchingRulesHint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        }
+                    }
                 }
 
                 ProfileControlCategory.PRIVACY -> {
@@ -466,7 +537,11 @@ fun ProfileControlsSheet(
                         }
                     }
 
-                    val blocklists = state.catalog.blocklists.filter { it.isBeta == advancedOnly && (!it.isBeta || state.showBetaFeatures) }
+                    val blocklists = state.catalog.blocklists.filter {
+                        it.isBeta == advancedOnly &&
+                            (!it.isBeta || state.showBetaFeatures) &&
+                            matchesQuery(it.localizedName(isEnglish), it.localizedImpact(isEnglish), it.id)
+                    }
                     if (blocklists.isNotEmpty()) {
                         item {
                             SectionHeader(
@@ -589,7 +664,9 @@ fun ProfileControlsSheet(
                         Spacer(modifier = Modifier.height(16.dp))
                     }
 
-                    val natives = state.catalog.natives
+                    val natives = state.catalog.natives.filter {
+                        matchesQuery(it.localizedName(isEnglish), it.localizedDescription(isEnglish), it.id)
+                    }
                     if (advancedOnly && natives.isNotEmpty()) {
                         item {
                             SectionHeader(title = strings.nativeTrackingEditorTitle)
@@ -649,6 +726,18 @@ fun ProfileControlsSheet(
                             Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
+                    if (query.isNotEmpty() && features.isEmpty() && blocklists.isEmpty() && (!advancedOnly || natives.isEmpty())) {
+                        item {
+                            TonalGroup {
+                                Text(
+                                    text = strings.listNoMatchingRulesHint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        }
+                    }
                 }
 
                 ProfileControlCategory.PARENTAL -> {
@@ -674,7 +763,9 @@ fun ProfileControlsSheet(
                         }
                     }
 
-                    val categories = state.catalog.parentalCategories
+                    val categories = state.catalog.parentalCategories.filter {
+                        matchesQuery(it.localizedName(isEnglish), it.localizedDescription(isEnglish), it.id)
+                    }
                     if (!advancedOnly && categories.isNotEmpty()) {
                         item {
                             SectionHeader(title = strings.categoriesHeader)
@@ -728,36 +819,12 @@ fun ProfileControlsSheet(
                     }
 
                     val filteredServices = state.catalog.parentalServices.filter { svc ->
-                        serviceSearch.isBlank() ||
-                            svc.localizedName(isEnglish).contains(serviceSearch, ignoreCase = true) ||
-                            svc.id.contains(serviceSearch, ignoreCase = true)
+                        matchesQuery(svc.localizedName(isEnglish), svc.id)
                     }
                     if (!advancedOnly && state.catalog.parentalServices.isNotEmpty()) {
                         item {
                             SectionHeader(title = strings.servicesHeader)
                             Spacer(modifier = Modifier.height(6.dp))
-                            OutlinedTextField(
-                                value = serviceSearch,
-                                onValueChange = { serviceSearch = it },
-                                placeholder = { Text(strings.searchServicesPlaceholder) },
-                                leadingIcon = {
-                                    Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
-                                },
-                                trailingIcon = {
-                                    if (serviceSearch.isNotEmpty()) {
-                                        IconButton(onClick = { serviceSearch = "" }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = strings.clearSearchDesc,
-                                            )
-                                        }
-                                    }
-                                },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
                         }
 
                         if (filteredServices.isEmpty()) {
@@ -1060,6 +1127,18 @@ fun ProfileControlsSheet(
                             )
                         }
                     }
+                    if (query.isNotEmpty() && features.isEmpty() && !advancedMode && !(advancedOnly && canEdit) && !(advancedMode && unknown.isNotEmpty())) {
+                        item {
+                            TonalGroup {
+                                Text(
+                                    text = strings.listNoMatchingRulesHint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        }
+                    }
                 }
 
                 ProfileControlCategory.REWRITES -> {
@@ -1161,8 +1240,20 @@ fun ProfileControlsSheet(
                                 )
                             }
                         } else {
-                            TonalGroup {
-                                state.rewrites.forEachIndexed { idx, rw ->
+                            val filteredRewrites = state.rewrites.filter { rw ->
+                                matchesQuery(rw.name, rw.content)
+                            }
+                            if (filteredRewrites.isEmpty()) {
+                                TonalGroup {
+                                    Text(
+                                        text = strings.listNoMatchingRulesHint,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(16.dp),
+                                    )
+                                }
+                            } else TonalGroup {
+                                filteredRewrites.forEachIndexed { idx, rw ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1202,7 +1293,7 @@ fun ProfileControlsSheet(
                                             }
                                         }
                                     }
-                                    if (idx < state.rewrites.lastIndex) {
+                                    if (idx < filteredRewrites.lastIndex) {
                                         GroupDivider()
                                     }
                                 }

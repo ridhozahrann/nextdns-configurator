@@ -50,6 +50,7 @@ internal class DomainListController(
                 }
                 if (!host.isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 host.markSaved()
+                host.clearLastChange()
                 val label = type.localizedLabel(host.isEn())
                 host.eventsFlow.tryEmit(
                     UiEvent.ShowSnackbar(
@@ -98,6 +99,7 @@ internal class DomainListController(
                 }
                 if (!host.isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 host.markSaved()
+                host.clearLastChange()
                 val label = type.localizedLabel(host.isEn())
                 host.eventsFlow.tryEmit(
                     UiEvent.ShowSnackbar(
@@ -329,6 +331,7 @@ internal class DomainListController(
             val label = type.localizedLabel(host.isEn())
             if (failedCount == 0) {
                 host.markSaved()
+                if (changedCount > 0) host.clearLastChange()
                 onSuccess()
                 val msg = when {
                     changedCount == 0 && skippedCount > 0 -> if (host.isEn()) {
@@ -350,6 +353,7 @@ internal class DomainListController(
                 host.eventsFlow.tryEmit(UiEvent.ShowSnackbar(msg))
             } else if (changedCount > 0) {
                 host.markError()
+                host.clearLastChange()
                 onSuccess()
                 val msg = if (host.isEn()) {
                     "Added $changedCount domains to $label ($failedCount failed)"
@@ -420,6 +424,7 @@ internal class DomainListController(
                     state.copy(rewrites = listOf(created) + filtered)
                 }
                 host.markSaved()
+                host.clearLastChange()
                 onSuccess()
                 host.eventsFlow.tryEmit(
                     UiEvent.ShowSnackbar(
@@ -466,6 +471,7 @@ internal class DomainListController(
                 host.repository.deleteRewrite(apiKey, profileId, rewrite.id)
                 if (!host.isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 host.markSaved()
+                host.clearLastChange()
                 host.eventsFlow.tryEmit(
                     UiEvent.ShowSnackbar(
                         message = if (host.isEn()) {
@@ -508,6 +514,7 @@ internal class DomainListController(
         domain: String,
         active: Boolean,
         showUndo: Boolean = false,
+        fromUndo: Boolean = false,
         onDuplicateError: (String) -> Unit = {},
         onSuccess: () -> Unit = {},
     ) {
@@ -527,7 +534,7 @@ internal class DomainListController(
         val existingRule = existing.firstOrNull { it.id.equals(domain, ignoreCase = true) }
         if (existingRule != null) {
             if (!existingRule.active && active) {
-                toggleDomainActive(type, existingRule.id, true)
+                toggleDomainActive(type, existingRule.id, true, fromUndo = fromUndo)
                 val label = type.localizedLabel(host.isEn())
                 host.eventsFlow.tryEmit(
                     UiEvent.ShowSnackbar(
@@ -556,13 +563,18 @@ internal class DomainListController(
                 }
                 if (!host.isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 host.markSaved()
+                if (!fromUndo) {
+                    host.recordLastChange("domainAdd", encodeDomainChangeId(type, domain), active, domain)
+                } else {
+                    host.clearLastChange()
+                }
                 onSuccess()
                 val label = type.localizedLabel(host.isEn())
                 host.eventsFlow.tryEmit(
                     UiEvent.ShowSnackbar(
                         message = if (host.isEn()) "Added $domain to $label" else "$domain ditambahkan ke $label",
                         actionLabel = if (showUndo) (if (host.isEn()) "Undo" else "Urungkan") else null,
-                        onAction = if (showUndo) host.profileAction(profileId, sessionId) { deleteDomain(type, domain) } else null,
+                        onAction = if (showUndo) host.profileAction(profileId, sessionId) { deleteDomain(type, domain, fromUndo = true) } else null,
                     ),
                 )
             } catch (e: CancellationException) {
@@ -589,7 +601,21 @@ internal class DomainListController(
         }
     }
 
-    fun toggleDomainActive(type: DomainListType, domain: String, active: Boolean) {
+    fun restoreDomain(type: DomainListType, domain: String, active: Boolean) {
+        addDomainInternal(
+            type = type,
+            domain = domain,
+            active = active,
+            fromUndo = true,
+        )
+    }
+
+    fun toggleDomainActive(
+        type: DomainListType,
+        domain: String,
+        active: Boolean,
+        fromUndo: Boolean = false,
+    ) {
         val apiKey = host.currentApiKey() ?: return
         val profileId = host.requireEditableProfile()?.id ?: return
         val sessionId = host.currentProfileSessionId()
@@ -611,6 +637,11 @@ internal class DomainListController(
                 host.repository.patchDomainActive(apiKey, profileId, type, domain, active)
                 if (!host.isCurrentSession(profileId, sessionId)) return@run
                 host.markSaved()
+                if (!fromUndo) {
+                    host.recordLastChange("domainActive", encodeDomainChangeId(type, domain), active, domain)
+                } else {
+                    host.clearLastChange()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -626,7 +657,7 @@ internal class DomainListController(
         }
     }
 
-    fun deleteDomain(type: DomainListType, domain: String) {
+    fun deleteDomain(type: DomainListType, domain: String, fromUndo: Boolean = false) {
         val apiKey = host.currentApiKey() ?: return
         val profileId = host.requireEditableProfile()?.id ?: return
         val sessionId = host.currentProfileSessionId()
@@ -642,6 +673,16 @@ internal class DomainListController(
                 host.repository.deleteDomain(apiKey, profileId, type, domain)
                 if (!host.isCurrentSession(profileId, sessionId)) return@launchProfileMutation
                 host.markSaved()
+                if (!fromUndo) {
+                    host.recordLastChange(
+                        "domainDelete",
+                        encodeDomainChangeId(type, removedRule.id),
+                        removedRule.active,
+                        removedRule.id,
+                    )
+                } else {
+                    host.clearLastChange()
+                }
                 val label = type.localizedLabel(host.isEn())
                 host.eventsFlow.tryEmit(
                     UiEvent.ShowSnackbar(
@@ -650,13 +691,18 @@ internal class DomainListController(
                         } else {
                             "$domain dihapus dari $label"
                         },
-                        actionLabel = host.s().undo,
-                        onAction = host.profileAction(profileId, sessionId) {
-                            addDomainInternal(
-                                type = type,
-                                domain = removedRule.id,
-                                active = removedRule.active,
-                            )
+                        actionLabel = if (fromUndo) null else host.s().undo,
+                        onAction = if (fromUndo) {
+                            null
+                        } else {
+                            host.profileAction(profileId, sessionId) {
+                                addDomainInternal(
+                                    type = type,
+                                    domain = removedRule.id,
+                                    active = removedRule.active,
+                                    fromUndo = true,
+                                )
+                            }
                         },
                     ),
                 )

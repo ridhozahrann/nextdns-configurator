@@ -201,6 +201,7 @@ interface AppStrings {
     val showingLastLoadedLogs: String
     val loadMore: String
     val loadingMore: String
+    val loadingState: String
     val logStatusBlocked: String
     val logStatusAllowed: String
     val logStatusNormal: String
@@ -634,6 +635,10 @@ interface AppStrings {
     val deviceStatusNotUsingNextDns: String
     val deviceStatusCheckFailed: String
     val deviceStatusUnverified: String
+    val guideDetailsSearchPlaceholder: String
+    val profileControlsSearchPlaceholder: String
+    val tileStatusActive: String
+    val tileStatusNotActive: String
     val checkedTimePrefix: String
     val lastUpdatedTimeFormat: String // %s = clock time
     val staleRefreshBannerPrefix: String
@@ -924,6 +929,7 @@ interface AppStrings {
             override val showingLastLoadedLogs = "Showing the last loaded results."
             override val loadMore = "Load more"
             override val loadingMore = "Loading..."
+            override val loadingState = "Loading..."
             override val logStatusBlocked = "Blocked"
             override val logStatusAllowed = "Allowed"
             override val logStatusNormal = "Normal"
@@ -1341,6 +1347,10 @@ interface AppStrings {
             override val deviceStatusNotUsingNextDns = "Not using NextDNS"
             override val deviceStatusCheckFailed = "Could not verify the connection"
             override val deviceStatusUnverified = "Connection not verified yet"
+            override val guideDetailsSearchPlaceholder = "Search guide toggles..."
+            override val profileControlsSearchPlaceholder = "Search controls..."
+            override val tileStatusActive = "NextDNS active"
+            override val tileStatusNotActive = "Not active"
             override val checkedTimePrefix = "Checked"
             override val lastUpdatedTimeFormat = "Updated %s"
             override val staleRefreshBannerPrefix = "Refresh failed."

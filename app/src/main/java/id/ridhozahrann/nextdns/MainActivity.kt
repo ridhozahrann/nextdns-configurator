@@ -99,6 +99,10 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.DARK -> true
             }
 
+            LaunchedEffect(state.activeProfile?.id, state.activeProfile?.name) {
+                NextDnsTileService.requestRefresh(applicationContext)
+            }
+
             LaunchedEffect(state.themeMode) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     runCatching {

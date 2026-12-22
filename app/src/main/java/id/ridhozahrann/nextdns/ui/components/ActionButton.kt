@@ -19,9 +19,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 
 internal enum class ActionButtonStyle { PRIMARY, TONAL, OUTLINED }
 
@@ -35,7 +41,19 @@ internal fun ActionButton(
     leadingIcon: ImageVector? = null,
     style: ActionButtonStyle = ActionButtonStyle.PRIMARY,
 ) {
-    val layout = modifier.heightIn(min = 48.dp)
+    val loadingDescription = LocalStrings.current.loadingState
+    val layout = modifier
+        .heightIn(min = 48.dp)
+        .then(
+            if (loading) {
+                Modifier.semantics {
+                    stateDescription = loadingDescription
+                    liveRegion = LiveRegionMode.Polite
+                }
+            } else {
+                Modifier
+            },
+        )
     val shape = RoundedCornerShape(16.dp)
     val padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
     val content: @Composable RowScope.() -> Unit = {
@@ -56,6 +74,8 @@ internal fun ActionButton(
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 

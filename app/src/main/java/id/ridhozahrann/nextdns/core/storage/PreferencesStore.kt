@@ -72,6 +72,9 @@ interface PreferencesStore {
     var showBetaFeatures: Boolean
     var themeMode: AppThemeMode
     var activeProfileId: String?
+    var activeProfileName: String?
+        get() = null
+        set(_) {}
     var privateDnsDeviceName: String
     var selectedGuideRepoId: String?
     var isCustomProtection: Boolean
@@ -140,6 +143,16 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
                 prefs.edit().remove("active_profile_id").apply()
             } else {
                 prefs.edit().putString("active_profile_id", value).apply()
+            }
+        }
+
+    override var activeProfileName: String?
+        get() = prefs.getString("active_profile_name", null)
+        set(value) {
+            if (value.isNullOrBlank()) {
+                prefs.edit().remove("active_profile_name").apply()
+            } else {
+                prefs.edit().putString("active_profile_name", value.trim()).apply()
             }
         }
 
@@ -327,6 +340,7 @@ class InMemoryPreferencesStore(
     override var showBetaFeatures: Boolean = true,
     override var themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     override var activeProfileId: String? = null,
+    override var activeProfileName: String? = null,
     override var privateDnsDeviceName: String = "",
     override var selectedGuideRepoId: String? = null,
     override var isCustomProtection: Boolean = false,
