@@ -353,6 +353,74 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `hidden Home summary skips startup refresh and profile switch but Logs still loads analytics`() = runTest {
+        val repo = FakeRepository().apply {
+            profiles = listOf(NextDnsProfile("prof1", "Home"), NextDnsProfile("prof2", "Work"))
+        }
+        val prefs = InMemoryPreferencesStore().apply { showHomeQuerySummary = false }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), prefs,
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasLoadedProfileData)
+        assertTrue(repo.analyticsSummaryFromCalls.isEmpty())
+
+        vm.refreshProfileData()
+        vm.ensureHomeAnalyticsLoaded()
+        advanceUntilIdle()
+        assertTrue(repo.analyticsSummaryFromCalls.isEmpty())
+
+        vm.selectProfile(repo.profiles[1])
+        advanceUntilIdle()
+        assertTrue(repo.analyticsSummaryFromCalls.isEmpty())
+
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        assertEquals(1, repo.analyticsSummaryFromCalls.size)
+
+        vm.setShowHomeQuerySummary(true)
+        vm.refreshProfileData()
+        advanceUntilIdle()
+        assertEquals(2, repo.analyticsSummaryFromCalls.size)
+        vm.dispose()
+    }
+
+    @Test
+    fun `profile switch does not reuse a previous profile's domain searches or status filter`() = runTest {
+        val requests = mutableListOf<Triple<String, String?, String?>>()
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String, profileId: String, status: String?, search: String?, device: String?,
+                cursor: String?, limit: Int, locale: String?,
+            ): LogsPage {
+                requests += Triple(profileId, status, search)
+                return LogsPage(emptyList(), null)
+            }
+        }.apply {
+            profiles = listOf(NextDnsProfile("prof1", "Home"), NextDnsProfile("prof2", "Work"))
+        }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), InMemoryPreferencesStore(),
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        vm.openTroubleshooterLogs("private.example", null, null)
+        vm.showAllowlistRule("private.example")
+        advanceUntilIdle()
+        assertEquals("private.example", vm.uiState.value.logSearchQuery)
+        assertEquals("private.example", vm.uiState.value.listSearchQuery)
+
+        vm.selectProfile(repo.profiles[1])
+        advanceUntilIdle()
+        assertEquals(LogStatusFilter.ALL, vm.uiState.value.logStatusFilter)
+        assertEquals("", vm.uiState.value.logSearchQuery)
+        assertEquals("", vm.uiState.value.listSearchQuery)
+        assertEquals(DomainListType.DENYLIST, vm.uiState.value.activeListType)
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        assertEquals(Triple("prof2", null, ""), requests.last())
+        assertTrue(requests.none { it.first == "prof2" && it.third == "private.example" })
+        vm.dispose()
+    }
+
+    @Test
     fun `undo actions and persisted last change belong to their original profile`() = runTest {
         val repo = FakeRepository().apply {
             profiles = listOf(NextDnsProfile("prof1", "Home"), NextDnsProfile("prof2", "Work"))
@@ -1256,6 +1324,61 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `failed log clear stops canceled troubleshooting and reason loading indicators`() = runTest {
+        val blocked = DnsLogEntry("media.example", "blocked", "2026-12-01T00:00:00Z")
+        var slowReads = false
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String, profileId: String, status: String?, search: String?, device: String?,
+                cursor: String?, limit: Int, locale: String?,
+            ): LogsPage {
+                if (slowReads) delay(5000)
+                return LogsPage(listOf(blocked), null)
+            }
+
+            override suspend fun getTopDomainsByReason(
+                apiKey: String, profileId: String, reasonId: String, from: String?, device: String?,
+                limit: Int, locale: String?,
+            ): List<id.ridhozahrann.nextdns.data.model.TopDomainStat> {
+                if (slowReads) delay(5000)
+                return super.getTopDomainsByReason(apiKey, profileId, reasonId, from, device, limit, locale)
+            }
+
+            override suspend fun clearLogs(apiKey: String, profileId: String) {
+                throw NextDnsException(statusCode = 503, userMessage = "Unavailable")
+            }
+        }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), InMemoryPreferencesStore(),
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        vm.loadRecentBlockedForTroubleshooter()
+        advanceUntilIdle()
+        assertEquals(listOf(blocked), vm.uiState.value.recentBlockedLogs)
+        slowReads = true
+        val reason = LogReason("blocklist:oisd", "OISD")
+        vm.setLogReasonFilter(reason)
+        vm.loadRecentBlockedForTroubleshooter()
+        runCurrent()
+        assertTrue(vm.uiState.value.isLoadingTopDomainsByReason)
+        assertTrue(vm.uiState.value.isLoadingRecentBlocked)
+
+        vm.clearProfileLogs()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isLoadingRecentBlocked)
+        assertFalse(vm.uiState.value.isLoadingTopDomainsByReason)
+        assertFalse(vm.uiState.value.isLoadingLogs)
+        assertEquals(listOf(blocked), vm.uiState.value.recentBlockedLogs)
+
+        slowReads = false
+        vm.setLogReasonFilter(reason)
+        vm.loadRecentBlockedForTroubleshooter()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.topDomainsByReason.isNotEmpty())
+        assertEquals(listOf(blocked), vm.uiState.value.recentBlockedLogs)
+        vm.dispose()
+    }
+
+    @Test
     fun `setGuideReferenceRepo persists selection, switches guide, and syncs if stale`() = runTest {
         val prefs = InMemoryPreferencesStore()
         val yokoffingGuide = YokoffingGuideData(repo = GuideReferenceRepo.YOKOFFING, repoUrl = GuideReferenceRepo.YOKOFFING.repoUrl)
@@ -1974,6 +2097,59 @@ class MainViewModelTest {
         vm.ensureLogsLoaded()
         advanceUntilIdle()
         assertEquals(beforeRetention + 1, logProfiles.size)
+        vm.dispose()
+    }
+
+    @Test
+    fun `logs retain distinct query types and clients while deduplicating exact overlaps`() = runTest {
+        val original = DnsLogEntry("media.example", "allowed", "2026-12-01T00:00:00Z",
+            clientIp = "192.0.2.1", queryType = "A")
+        val ipv6Query = original.copy(queryType = "AAAA")
+        val otherClient = original.copy(clientIp = "192.0.2.2")
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String, profileId: String, status: String?, search: String?, device: String?,
+                cursor: String?, limit: Int, locale: String?,
+            ): LogsPage = if (cursor == null) {
+                LogsPage(listOf(original, ipv6Query), "next")
+            } else {
+                LogsPage(listOf(ipv6Query, otherClient), null)
+            }
+        }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), InMemoryPreferencesStore(),
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        vm.loadMoreLogs()
+        advanceUntilIdle()
+        assertEquals(listOf(original, ipv6Query, otherClient), vm.uiState.value.logs)
+        vm.dispose()
+    }
+
+    @Test
+    fun `final oversized log page reports cap even when server has no further cursor`() = runTest {
+        val firstPage = List(MainViewModel.MAX_LOADED_LOGS - 1) {
+            DnsLogEntry("domain$it.example", "allowed", null)
+        }
+        val lastPage = listOf(DnsLogEntry("final1.example", "allowed", null),
+            DnsLogEntry("final2.example", "allowed", null))
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String, profileId: String, status: String?, search: String?, device: String?,
+                cursor: String?, limit: Int, locale: String?,
+            ): LogsPage = if (cursor == null) LogsPage(firstPage, "next") else LogsPage(lastPage, null)
+        }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), InMemoryPreferencesStore(),
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        vm.ensureLogsLoaded()
+        advanceUntilIdle()
+        vm.loadMoreLogs()
+        advanceUntilIdle()
+        assertEquals(MainViewModel.MAX_LOADED_LOGS, vm.uiState.value.logs.size)
+        assertTrue(vm.uiState.value.logsCapReached)
+        assertNull(vm.uiState.value.nextCursor)
         vm.dispose()
     }
 

@@ -875,6 +875,10 @@ class MainViewModel(
                     denylist = emptyList(),
                     allowlist = emptyList(),
                     rewrites = emptyList(),
+                    activeListType = DomainListType.DENYLIST,
+                    listSearchQuery = "",
+                    logStatusFilter = LogStatusFilter.ALL,
+                    logSearchQuery = "",
                     logs = emptyList(),
                     nextCursor = null,
                     lastLogsLoadedAtMillis = null,
@@ -954,6 +958,10 @@ class MainViewModel(
                 denylist = emptyList(),
                 allowlist = emptyList(),
                 rewrites = emptyList(),
+                activeListType = DomainListType.DENYLIST,
+                listSearchQuery = "",
+                logStatusFilter = LogStatusFilter.ALL,
+                logSearchQuery = "",
                 logs = emptyList(),
                 nextCursor = null,
                 lastLogsLoadedAtMillis = null,
@@ -993,7 +1001,7 @@ class MainViewModel(
             )
         }
         loadAllForActiveProfile()
-        logsController.loadHomeAnalytics()
+        ensureHomeAnalyticsLoaded()
         if (isInitialLoad) {
             syncYokoffingGuideIfStale()
             checkForAppUpdatesIfStale()
@@ -1038,6 +1046,10 @@ class MainViewModel(
                 denylist = emptyList(),
                 allowlist = emptyList(),
                 rewrites = emptyList(),
+                activeListType = DomainListType.DENYLIST,
+                listSearchQuery = "",
+                logStatusFilter = LogStatusFilter.ALL,
+                logSearchQuery = "",
                 logs = emptyList(),
                 nextCursor = null,
                 lastLogsLoadedAtMillis = null,
@@ -1074,7 +1086,7 @@ class MainViewModel(
             )
         }
         loadAllForActiveProfile()
-        logsController.loadHomeAnalytics()
+        ensureHomeAnalyticsLoaded()
     }
 
     fun createProfile(
@@ -1606,12 +1618,16 @@ class MainViewModel(
 
     fun refreshProfileData() {
         loadAllForActiveProfile()
-        logsController.loadHomeAnalytics(force = true)
+        ensureHomeAnalyticsLoaded(force = true)
     }
 
     fun refreshProfileConfig() = loadAllForActiveProfile()
 
-    fun ensureHomeAnalyticsLoaded() = logsController.loadHomeAnalytics()
+    fun ensureHomeAnalyticsLoaded(force: Boolean = false) {
+        if (_uiState.value.showHomeQuerySummary) {
+            logsController.loadHomeAnalytics(force = force)
+        }
+    }
 
     fun ensureLogsLoaded() = logsController.ensureLogsLoaded()
 
