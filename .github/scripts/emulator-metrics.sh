@@ -5,6 +5,7 @@ app_id=id.ridhozahrann.nextdns.debug
 component="$app_id/id.ridhozahrann.nextdns.MainActivity"
 report="$RUNNER_TEMP/nextdns-startup-memory.txt"
 
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell pm clear "$app_id"
 for attempt in 1 2 3; do
   adb shell am force-stop "$app_id"
