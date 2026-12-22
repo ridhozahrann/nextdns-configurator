@@ -168,10 +168,17 @@ fun HomeShell(
         snackbarHostState.currentSnackbarData?.dismiss()
     }
 
-    LaunchedEffect(selectedTab, state.activeAccountId, state.activeProfile?.id, state.logDataRevision, state.isApplyingGuidePreset) {
+    LaunchedEffect(
+        selectedTab,
+        state.activeAccountId,
+        state.activeProfile?.id,
+        state.logDataRevision,
+        state.isApplyingGuidePreset,
+        state.showHomeQuerySummary,
+    ) {
         if (state.isApplyingGuidePreset) return@LaunchedEffect
         when (selectedTab) {
-            HomeTab.HOME -> viewModel.ensureHomeAnalyticsLoaded()
+            HomeTab.HOME -> if (state.showHomeQuerySummary) viewModel.ensureHomeAnalyticsLoaded()
             HomeTab.LOGS -> viewModel.ensureLogsLoaded()
             else -> Unit
         }
