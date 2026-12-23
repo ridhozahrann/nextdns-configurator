@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -36,11 +39,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
 import id.ridhozahrann.nextdns.core.util.buildPrivateDnsHostname
 import id.ridhozahrann.nextdns.data.guide.GuideReferenceRepo
+import id.ridhozahrann.nextdns.data.guide.YokoffingTier
 import id.ridhozahrann.nextdns.data.model.DeviceDnsVerificationState
 import id.ridhozahrann.nextdns.data.model.resolveDeviceDnsVerificationState
 import id.ridhozahrann.nextdns.ui.state.AppUiState
@@ -63,12 +69,14 @@ fun OnboardingWizardSheet(
     onCheckDnsConnection: () -> Unit,
     onComplete: () -> Unit,
     onSelectReference: (GuideReferenceRepo?) -> Unit = {},
+    onSelectTier: (YokoffingTier) -> Unit = {},
+    onCompleteAndReview: () -> Unit = onComplete,
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
     val semantic = NextDnsThemeTokens.semantic
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var stepIndex by remember { mutableIntStateOf(0) }
+    var stepIndex by rememberSaveable { mutableIntStateOf(0) }
     val scrollState = rememberScrollState()
     LaunchedEffect(stepIndex) { scrollState.scrollTo(0) }
 
@@ -148,8 +156,49 @@ fun OnboardingWizardSheet(
                     )
                     ProtectionReferences(
                         selectedReference = state.selectedGuideRepo.takeUnless { state.isCustomProtection },
-                        onSelectReference = onSelectReference,
+                        onSelectReference = { repo ->
+                            if (repo != null && (state.isCustomProtection || repo != state.selectedGuideRepo)) {
+                                onSelectTier(YokoffingTier.SET_AND_FORGET)
+                            }
+                            onSelectReference(repo)
+                        },
                     )
+                    if (!state.isCustomProtection) {
+                        Text(strings.onboardingModeTitle, style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold)
+                        TonalGroup {
+                            Column(modifier = Modifier.selectableGroup()) {
+                                YokoffingTier.entries.forEachIndexed { index, tier ->
+                                    if (index > 0) GroupDivider()
+                                    val repo = state.selectedGuideRepo
+                                    val description = when (tier) {
+                                        YokoffingTier.SET_AND_FORGET -> strings.presetEverydayImpact
+                                        YokoffingTier.RECOMMENDED -> if (repo == GuideReferenceRepo.KHANH) strings.presetHomeImpact
+                                            else strings.presetBalancedImpact
+                                        YokoffingTier.STRICT -> if (repo == GuideReferenceRepo.KHANH) strings.presetOfficeImpact
+                                            else strings.presetStrictImpact
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().selectable(
+                                            selected = tier == state.selectedYokoffingTier,
+                                            role = Role.RadioButton,
+                                            onClick = { onSelectTier(tier) },
+                                        ).padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        RadioButton(selected = tier == state.selectedYokoffingTier, onClick = null)
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(tier.localizedLabel(strings.isEnglish, repo),
+                                                style = MaterialTheme.typography.titleSmall)
+                                            Text(description, style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 1 -> {
@@ -354,6 +403,16 @@ fun OnboardingWizardSheet(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(strings.checkAction)
                             }
+                            if (verificationState != DeviceDnsVerificationState.VerifiedActiveProfile) {
+                                OutlinedButton(
+                                    onClick = { openNetworkSettings(context) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(strings.openPhoneDnsSettings)
+                                }
+                                Text(strings.onboardingOtherDeviceHint, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }
@@ -372,16 +431,27 @@ fun OnboardingWizardSheet(
                     )
                 }
                 ActionButton(
-                    text = if (stepIndex < 3) strings.onboardingNext else strings.onboardingFinish,
+                    text = when {
+                        stepIndex < 3 -> strings.onboardingNext
+                        state.isCustomProtection -> strings.onboardingFinish
+                        else -> strings.onboardingReviewPreset
+                    },
                     onClick = {
                         if (stepIndex < 3) {
                             stepIndex++
-                        } else {
+                        } else if (state.isCustomProtection) {
                             onComplete()
+                        } else {
+                            onCompleteAndReview()
                         }
                     },
                     modifier = Modifier.weight(1f),
                 )
+            }
+            if (stepIndex == 3 && !state.isCustomProtection) {
+                TextButton(onClick = onComplete, modifier = Modifier.fillMaxWidth()) {
+                    Text(strings.onboardingFinishLater)
+                }
             }
         }
     }

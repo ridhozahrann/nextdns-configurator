@@ -141,6 +141,7 @@ fun HomeShell(
     var showCompareSheet by remember { mutableStateOf(false) }
     var troubleshooterRequestToken by remember { mutableStateOf(0) }
     var openProfileSettingsRequest by remember { mutableStateOf(false) }
+    var reviewPresetRequested by remember(state.activeAccountId, state.activeProfile?.id) { mutableStateOf(false) }
     var pendingAllowlistRule by remember(state.activeAccountId, state.activeProfile?.id) { mutableStateOf<String?>(null) }
 
     val tabStates = key(state.activeAccountId, state.activeProfile?.id) { rememberSaveableStateHolder() }
@@ -530,6 +531,8 @@ fun HomeShell(
                                     selectedTab = HomeTab.SETTINGS
                                 },
                                 onSelectTier = viewModel::setYokoffingTier,
+                                reviewPresetRequested = reviewPresetRequested,
+                                onConsumePresetReview = { reviewPresetRequested = false },
                                 onApplyFullGuide = viewModel::applyFullYokoffingGuide,
                                 onSyncGuide = { viewModel.syncYokoffingGuide(force = true) },
                                 onToggleSectionBoolean = { section, key, nextVal, title ->
@@ -860,6 +863,12 @@ fun HomeShell(
             onCheckDnsConnection = viewModel::checkDnsConnection,
             onComplete = viewModel::completeOnboardingWizard,
             onSelectReference = viewModel::selectProtectionReference,
+            onSelectTier = viewModel::setYokoffingTier,
+            onCompleteAndReview = {
+                selectedTab = HomeTab.HOME
+                reviewPresetRequested = true
+                viewModel.completeOnboardingWizard()
+            },
         )
     }
 }
