@@ -1,5 +1,6 @@
 package id.ridhozahrann.nextdns.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -82,7 +83,16 @@ internal fun HomeStatusSection(
         else -> Icons.Rounded.Info to colors.onSurfaceVariant
     }
 
-    TonalGroup {
+    val statusBorder = when {
+        device.requiresSetup() || profile == ProfileHealthStatus.NEEDS_ATTENTION ->
+            BorderStroke(1.dp, semantic.warning.copy(alpha = 0.5f))
+        deviceVerified && profile == ProfileHealthStatus.NO_CRITICAL_ISSUES ->
+            BorderStroke(1.dp, semantic.success.copy(alpha = 0.38f))
+        else ->
+            BorderStroke(0.75.dp, colors.outlineVariant.copy(alpha = 0.35f))
+    }
+
+    TonalGroup(border = statusBorder) {
         StatusRow(
             title = strings.devicePrivateDnsTitle,
             status = deviceStatus,

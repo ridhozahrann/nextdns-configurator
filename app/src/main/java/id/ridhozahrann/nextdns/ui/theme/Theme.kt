@@ -68,6 +68,7 @@ object NextDnsThemeTokens {
     val screenVertical = 12.dp
     val sectionGap = 16.dp
     val sheetBottom = 28.dp
+    const val tabularNumbersFeature = "tnum"
 
     val semantic: NextDnsSemanticColors
         @Composable get() = LocalSemanticColors.current
@@ -154,14 +155,29 @@ fun NextDnsTheme(
     val darkTheme = when (themeMode) {
         AppThemeMode.SYSTEM -> isSystemInDarkTheme()
         AppThemeMode.LIGHT -> false
-        AppThemeMode.DARK -> true
+        AppThemeMode.DARK, AppThemeMode.AMOLED -> true
     }
+    val isAmoled = themeMode == AppThemeMode.AMOLED
 
     val context = LocalContext.current
-    val colorScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val baseColorScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         if (darkTheme) FallbackDarkColorScheme else FallbackLightColorScheme
+    }
+    val colorScheme = if (isAmoled) {
+        baseColorScheme.copy(
+            background = Color(0xFF000000),
+            surface = Color(0xFF000000),
+            surfaceContainerLowest = Color(0xFF000000),
+            surfaceContainerLow = Color(0xFF0E1014),
+            surfaceContainer = Color(0xFF14171D),
+            surfaceContainerHigh = Color(0xFF1C2028),
+            surfaceContainerHighest = Color(0xFF242933),
+            outlineVariant = Color(0xFF2D333F),
+        )
+    } else {
+        baseColorScheme
     }
     val semanticColors = if (darkTheme) DarkSemanticColors else LightSemanticColors
 

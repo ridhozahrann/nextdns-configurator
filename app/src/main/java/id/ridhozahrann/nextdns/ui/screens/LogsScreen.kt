@@ -2,6 +2,7 @@ package id.ridhozahrann.nextdns.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -229,9 +231,12 @@ fun LogsScreen(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         LogStatusFilter.entries.forEach { filter ->
                             FilterChip(
@@ -417,7 +422,9 @@ fun LogsScreen(
                 }
             }
 
-            if (searchQuery.isEmpty() && ((analytics?.totalQueries ?: 0L) > 0L || state.isDetailedAnalyticsExpanded)) {
+            if (searchQuery.isEmpty() && (!liveMode || state.isDetailedAnalyticsExpanded) &&
+                ((analytics?.totalQueries ?: 0L) > 0L || state.isDetailedAnalyticsExpanded)
+            ) {
                 item(key = "analytics_summary") {
                     Box(modifier = Modifier.padding(bottom = 14.dp)) {
                         AnalyticsSummaryGroup(
@@ -746,6 +753,10 @@ private fun LogEntryRow(
     }
 
     val firstReason = remember(entry) { entry.effectiveReasonDetails().firstOrNull()?.name }
+    val timeAndDevice = listOfNotNull(
+        formatLogTimestamp(entry.timestamp, isEnglish),
+        entry.deviceName?.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -762,11 +773,9 @@ private fun LogEntryRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            StatusDot(color = dotColor)
-
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text(
                     text = entry.domain,
@@ -776,18 +785,42 @@ private fun LogEntryRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val metaParts = listOfNotNull(
-                    statusText,
-                    formatLogTimestamp(entry.timestamp, isEnglish),
-                    entry.deviceName?.takeIf { it.isNotBlank() },
-                )
-                Text(
-                    text = metaParts.joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = dotColor.copy(alpha = 0.14f),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            StatusDot(color = dotColor, modifier = Modifier.size(6.dp))
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = dotColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (timeAndDevice.isNotEmpty()) {
+                        Text(
+                            text = timeAndDevice,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFeatureSettings = NextDnsThemeTokens.tabularNumbersFeature,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                }
                 if (!firstReason.isNullOrBlank()) {
                     Text(
                         text = firstReason,

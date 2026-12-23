@@ -159,12 +159,26 @@ internal fun AnalyticsSummaryGroup(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = strings.querySummaryTitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = strings.querySummaryTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (!isExpanded && hasSummary) {
+                        Text(
+                            text = "${fmt.format(displaySummary.totalQueries)} · ${displaySummary.blockedPercent}% ${strings.logStatusBlocked.lowercase(Locale.ROOT)}",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFeatureSettings = NextDnsThemeTokens.tabularNumbersFeature,
+                            ),
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 TextButton(
                     onClick = onToggleExpanded,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -182,27 +196,29 @@ internal fun AnalyticsSummaryGroup(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                MetricCol(
-                    label = strings.totalQueriesLabel,
-                    value = if (hasSummary) fmt.format(displaySummary.totalQueries) else "—",
-                    modifier = Modifier.weight(1f),
-                )
-                MetricCol(
-                    label = strings.blockedCountLabel,
-                    value = if (hasSummary) "${fmt.format(displaySummary.blockedQueries)} (${displaySummary.blockedPercent}%)" else "—",
-                    valueColor = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.weight(1.25f),
-                )
-                MetricCol(
-                    label = strings.allowedNormalLabel,
-                    value = if (hasSummary) fmt.format(displaySummary.allowedQueries + displaySummary.defaultQueries) else "—",
-                    valueColor = NextDnsThemeTokens.semantic.success,
-                    modifier = Modifier.weight(1f),
-                )
+            AnimatedVisibility(visible = isExpanded) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MetricCol(
+                        label = strings.totalQueriesLabel,
+                        value = if (hasSummary) fmt.format(displaySummary.totalQueries) else "—",
+                        modifier = Modifier.weight(1f),
+                    )
+                    MetricCol(
+                        label = strings.blockedCountLabel,
+                        value = if (hasSummary) "${fmt.format(displaySummary.blockedQueries)} (${displaySummary.blockedPercent}%)" else "—",
+                        valueColor = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1.25f),
+                    )
+                    MetricCol(
+                        label = strings.allowedNormalLabel,
+                        value = if (hasSummary) fmt.format(displaySummary.allowedQueries + displaySummary.defaultQueries) else "—",
+                        valueColor = NextDnsThemeTokens.semantic.success,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             if (displaySummary.totalQueries > 0L) {
@@ -765,7 +781,9 @@ internal fun MetricCol(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontFeatureSettings = NextDnsThemeTokens.tabularNumbersFeature,
+            ),
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.SemiBold,
             color = valueColor,
