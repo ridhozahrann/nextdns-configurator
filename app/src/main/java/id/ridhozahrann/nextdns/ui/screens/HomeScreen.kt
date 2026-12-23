@@ -125,6 +125,8 @@ fun HomeScreen(
     onSetShowHomeQuerySummary: (Boolean) -> Unit = {},
     onSetShowHomeProtectionMode: (Boolean) -> Unit = {},
     onSetShowHomeTroubleshooter: (Boolean) -> Unit = {},
+    reviewPresetRequested: Boolean = false,
+    onConsumePresetReview: () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
@@ -202,6 +204,13 @@ fun HomeScreen(
     }
 
     var previewTier by remember { mutableStateOf(detected.tier) }
+    LaunchedEffect(reviewPresetRequested, state.hasLoadedProfileData, state.showOnboardingWizard) {
+        if (reviewPresetRequested && state.hasLoadedProfileData && !state.showOnboardingWizard) {
+            previewTier = state.selectedYokoffingTier
+            showProtectionSheet = true
+            onConsumePresetReview()
+        }
+    }
     val previewEvaluation = remember(
         state.selectedGuideRepo,
         state.yokoffingGuide,

@@ -568,6 +568,21 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `retired security switches do not change state or send PATCH requests`() = runTest {
+        val repo = FakeRepository()
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), InMemoryPreferencesStore(),
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+        vm.toggleSectionBoolean("security", "googleSafeBrowsing", true)
+        vm.toggleSectionBoolean("security", "dga", true)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.security.valueFor("googleSafeBrowsing"))
+        assertFalse(vm.uiState.value.security.valueFor("dga"))
+        assertTrue(repo.securityPatches.isEmpty())
+        vm.dispose()
+    }
+
+    @Test
     fun `rapid toggles back to baseline skip redundant PATCH and failed toggle rolls back to baseline`() = runTest {
         val repo = FakeRepository()
         val vm = MainViewModel(

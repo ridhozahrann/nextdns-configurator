@@ -928,6 +928,86 @@ class CriticalFlowsComposeTest {
     }
 
     @Test
+    fun onboardingOffersDevicePresetAndReviewsBeforeApplying() {
+        val strings = AppStrings.En
+        var reference by mutableStateOf(GuideReferenceRepo.YOKOFFING)
+        var tier by mutableStateOf(YokoffingTier.SET_AND_FORGET)
+        var reviewRequested = false
+        var finished = false
+        composeRule.setContent {
+            TestScreenHost {
+                OnboardingWizardSheet(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile("abc123", "Personal"),
+                        selectedGuideRepo = reference,
+                        selectedYokoffingTier = tier,
+                    ),
+                    onDeviceNameChange = {},
+                    onCopyHostname = {},
+                    onCheckDnsConnection = {},
+                    onComplete = { finished = true },
+                    onSelectReference = { if (it != null) reference = it },
+                    onSelectTier = { tier = it },
+                    onCompleteAndReview = { reviewRequested = true },
+                )
+            }
+        }
+        composeRule.onNodeWithText(GuideReferenceRepo.KHANH.displayName).performScrollTo().performClick()
+        val office = YokoffingTier.STRICT.localizedLabel(true, GuideReferenceRepo.KHANH)
+        composeRule.onNodeWithText(office).performScrollTo().performClick().assertIsSelected()
+        repeat(3) {
+            composeRule.onNodeWithText(strings.onboardingNext).performScrollTo().performClick()
+        }
+        composeRule.onNodeWithText(strings.onboardingOtherDeviceHint).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(strings.onboardingReviewPreset).performScrollTo().performClick()
+        composeRule.runOnIdle {
+            assertEquals(GuideReferenceRepo.KHANH, reference)
+            assertEquals(YokoffingTier.STRICT, tier)
+            assertTrue(reviewRequested)
+            assertFalse(finished)
+        }
+    }
+
+    @Test
+    fun selectedOnboardingPresetOpensPreviewWithoutApplying() {
+        var applied = false
+        var reviewRequested by mutableStateOf(true)
+        composeRule.setContent {
+            TestScreenHost {
+                HomeScreen(
+                    state = AppUiState(
+                        activeProfile = NextDnsProfile("abc123", "Personal"),
+                        hasLoadedProfileData = true,
+                        selectedGuideRepo = GuideReferenceRepo.KHANH,
+                        selectedYokoffingTier = YokoffingTier.STRICT,
+                    ),
+                    onRefresh = {},
+                    onSelectTier = {},
+                    onApplyFullGuide = { _, _, _, _, _ -> applied = true },
+                    onSyncGuide = {},
+                    onToggleSectionBoolean = { _, _, _, _ -> },
+                    onApplyBlocklistTier = {},
+                    onUpdateLogLocation = {},
+                    onApplyTldPack = { _, _ -> },
+                    onToggleTld = { _, _ -> },
+                    onApplyDomainPack = { _, _ -> },
+                    onOpenTroubleshooter = {},
+                    onAllowDomainQuick = {},
+                    onResetToSetAndForget = {},
+                    reviewPresetRequested = reviewRequested,
+                    onConsumePresetReview = { reviewRequested = false },
+                )
+            }
+        }
+        val office = YokoffingTier.STRICT.localizedLabel(true, GuideReferenceRepo.KHANH)
+        composeRule.onNodeWithText(office).performScrollTo().assertIsSelected()
+        composeRule.runOnIdle {
+            assertFalse(reviewRequested)
+            assertFalse(applied)
+        }
+    }
+
+    @Test
     fun profileCompareSheet_displaysSectionDifferences() {
         val left = ProfileFullConfig(
             security = SecurityConfig(boolToggles = mapOf("threatIntelligenceFeeds" to true)),

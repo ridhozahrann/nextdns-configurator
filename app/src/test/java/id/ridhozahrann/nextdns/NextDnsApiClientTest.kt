@@ -24,6 +24,24 @@ class NextDnsApiClientTest {
     private lateinit var client: NextDnsApiClient
 
     @Test
+    fun `patchSecurity skips retired fields while preserving supported settings and CSAM alias`() = runTest {
+        client.patchSecurity("fixture-key", "abc123", mapOf("googleSafeBrowsing" to true))
+        assertEquals(0, server.requestCount)
+
+        server.enqueue(MockResponse().setResponseCode(204))
+        client.patchSecurity("fixture-key", "abc123", mapOf(
+            "googleSafeBrowsing" to true, "dga" to true, "csam" to true, "nrd" to false,
+        ))
+        val request = server.takeRequest()
+        assertEquals("PATCH", request.method)
+        val body = request.body.readUtf8()
+        assertTrue(body.contains("\"csam\":true"))
+        assertTrue(body.contains("\"nrd\":false"))
+        assertFalse(body.contains("googleSafeBrowsing"))
+        assertFalse(body.contains("\"dga\""))
+    }
+
+    @Test
     fun `missing data arrays are failures while empty arrays are valid`() = runTest {
         val calls: List<suspend () -> Boolean> = listOf(
             { client.getProfiles("key").isEmpty() },

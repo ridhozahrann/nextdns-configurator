@@ -71,7 +71,8 @@ data class SecurityConfig(
 
     companion object {
         val EMPTY = SecurityConfig()
-        val DEPRECATED_NOOP_KEYS = setOf("idnHomographs", "typosquatting", "dga", "csam")
+        val RETIRED_TOGGLE_KEYS = setOf("googleSafeBrowsing", "idnHomographs", "typosquatting", "dga")
+        val DEPRECATED_NOOP_KEYS = RETIRED_TOGGLE_KEYS + "csam"
 
         fun fromJsonObject(obj: JsonObject): SecurityConfig {
             val tlds = linkedSetOf<String>()

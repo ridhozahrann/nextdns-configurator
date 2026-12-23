@@ -42,6 +42,7 @@ class CatalogIntegrityTest {
 
         // Deprecated no-op legacy fields removed; official newly documented keys present
         assertNull(catalog.findFeature("security", "idnHomographs"))
+        assertNull(catalog.findFeature("security", "googleSafeBrowsing"))
         assertNull(catalog.findFeature("security", "typosquatting"))
         assertNull(catalog.findFeature("security", "dga"))
         assertTrue(catalog.findFeature("settings", "csam") != null)
@@ -50,8 +51,14 @@ class CatalogIntegrityTest {
         assertTrue(catalog.findFeature("security", "newlyActiveDomains") != null)
         assertTrue(catalog.findFeature("security", "algorithmicallyGeneratedDomains") != null)
         assertTrue(catalog.findFeature("security", "highRiskTlds") != null)
+        assertTrue(listOf(
+            "threatIntelligenceFeeds", "aiThreatDetection", "cryptojacking", "dnsRebinding", "nrd",
+            "newlyActiveDomains", "algorithmicallyGeneratedDomains", "ddns", "freeHostingDomains",
+            "tunnelingEndpoints", "dataDropServices", "residentialHosting", "untrustedCertificates",
+            "dnsPayloadDelivery", "decentralizedWebGateways", "highRiskTlds", "parking",
+        ).all { catalog.findFeature("security", it) != null })
         assertEquals(false, catalog.findFeature("security", "aiThreatDetection")?.isBeta)
-        assertEquals(false, catalog.findFeature("security", "dnsPayloadDelivery")?.isBeta)
+        assertEquals(true, catalog.findFeature("security", "dnsPayloadDelivery")?.isBeta)
 
         // Ensure English translations exist for every feature
         for (feature in catalog.features) {
