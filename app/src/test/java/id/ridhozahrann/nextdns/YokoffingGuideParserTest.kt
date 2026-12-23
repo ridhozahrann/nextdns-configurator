@@ -233,7 +233,7 @@ class YokoffingGuideParserTest {
 
         val cacheBoost = toggleByApiKey("settings", "performance.cacheBoost")
         assertNotNull(cacheBoost)
-        assertEquals(true, cacheBoost?.targetValueFor(YokoffingTier.SET_AND_FORGET))
+        assertEquals(false, cacheBoost?.targetValueFor(YokoffingTier.SET_AND_FORGET))
         assertEquals(false, cacheBoost?.targetValueFor(YokoffingTier.RECOMMENDED))
         assertEquals(false, cacheBoost?.targetValueFor(YokoffingTier.STRICT))
         assertTrue(cacheBoost!!.rationaleEn!!.contains("recommended for accuracy"))
@@ -341,7 +341,7 @@ class YokoffingGuideParserTest {
         val guide = KhanhMarkdownParser.parse(file.readText())
 
         val safeId = guide.presetSummaryFor(YokoffingTier.SET_AND_FORGET, isEnglish = false)
-        assertEquals("HaGeZi Normal + OISD + Cache Boost", safeId.techHighlights)
+        assertEquals("HaGeZi Normal + OISD", safeId.techHighlights)
 
         val recId = guide.presetSummaryFor(YokoffingTier.RECOMMENDED, isEnglish = false)
         assertEquals("HaGeZi Normal + OISD + DNS Rebinding", recId.techHighlights)
@@ -408,18 +408,18 @@ class YokoffingGuideParserTest {
             File("app/src/main/assets/khanh_readme_fallback.md"),
         ).first { it.exists() }
         val khanhGuide = KhanhMarkdownParser.parse(khanhPath.readText())
-        val khanhWithoutCacheBoost = khanhGuide.copy(
+        val khanhWithCacheBoost = khanhGuide.copy(
             toggles = khanhGuide.toggles.map { item ->
                 if (item.apiKey == "performance.cacheBoost") {
-                    item.copy(recommended = false, setAndForgetOverride = false)
+                    item.copy(recommended = true, setAndForgetOverride = true)
                 } else {
                     item
                 }
             },
         )
         assertEquals(
-            "HaGeZi Normal + OISD",
-            khanhWithoutCacheBoost.presetSummaryFor(YokoffingTier.SET_AND_FORGET, isEnglish = true).techHighlights,
+            "HaGeZi Normal + OISD + Cache Boost",
+            khanhWithCacheBoost.presetSummaryFor(YokoffingTier.SET_AND_FORGET, isEnglish = true).techHighlights,
         )
     }
 }
