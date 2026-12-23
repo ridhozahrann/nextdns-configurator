@@ -350,23 +350,8 @@ object ProfileHealthAuditor {
         val cacheBoostOn = settings.valueFor("performance.cacheBoost")
         val ecsOn = settings.valueFor("performance.ecs")
         if (guideRepo == GuideReferenceRepo.KHANH) {
-            val expectsCacheBoostOn = guideTier == YokoffingTier.SET_AND_FORGET
-            if (expectsCacheBoostOn) {
-                if (!cacheBoostOn) {
-                    score -= 3
-                    items += HealthCheckItem(
-                        id = "perf_cacheboost",
-                        severity = HealthSeverity.INFO,
-                        titleId = "Cache Boost nonaktif (HP & Laptop)",
-                        titleEn = "Cache Boost is off (Phone & Laptop)",
-                        messageId = "Disarankan aktif di HP/Laptop untuk hemat baterai & kuota gratis 300.000 kueri/bulan (opsional OFF bila mengutamakan akurasi TTL).",
-                        messageEn = "Recommended ON for phones & laptops to save battery and your 300,000/month free query quota (optional OFF for strict TTL accuracy).",
-                        fixLabelId = "Aktifkan",
-                        fixLabelEn = "Enable",
-                        fixAction = HealthFixAction.EnableToggle("settings", "performance.cacheBoost", "Cache Boost"),
-                        scoreDelta = -3,
-                    )
-                }
+            val isMobileTier = guideTier == YokoffingTier.SET_AND_FORGET
+            if (isMobileTier) {
                 if (ecsOn) {
                     items += HealthCheckItem(
                         id = "perf_ecs_khanh",
@@ -381,14 +366,14 @@ object ProfileHealthAuditor {
                         scoreDelta = 0,
                     )
                 }
-                if (cacheBoostOn && !ecsOn) {
+                if (!ecsOn) {
                     items += HealthCheckItem(
                         id = "perf_ok",
                         severity = HealthSeverity.GOOD,
                         titleId = "Performa optimal untuk HP & Laptop (khanh0209q)",
                         titleEn = "Optimal performance for Phone & Laptop (khanh0209q)",
-                        messageId = "Cache Boost aktif untuk hemat baterai & kuota, dan ECS nonaktif sesuai panduan khanh0209q.",
-                        messageEn = "Cache Boost is on for mobile battery & quota savings, and ECS is off per khanh0209q.",
+                        messageId = "ECS nonaktif. Cache Boost opsional di HP & Laptop, dengan OFF disarankan untuk akurasi TTL.",
+                        messageEn = "ECS is off. Cache Boost is optional on phones and laptops, with OFF recommended for TTL accuracy.",
                     )
                 }
             } else {

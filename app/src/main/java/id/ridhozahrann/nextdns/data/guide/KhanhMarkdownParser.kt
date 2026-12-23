@@ -287,9 +287,9 @@ object KhanhMarkdownParser {
             recommendedOverride = false,
             strictOverride = false,
             isOptional = true,
-            rationaleId = "Menerapkan TTL minimum pada respons DNS. HP & Laptop: default ON di preset ini untuk mengurangi wakeup DNS latar belakang, menghemat baterai & kuota gratis 300rb/bln (di panduan asli khanh0209q bersifat opsional ON/OFF demi akurasi TTL). Router & PC/Kantor: OFF karena cache sistem sudah optimal.",
-            crossGuideNote = "HP & Laptop: ON (hemat baterai & kuota gratis 300rb/bln; di README khanh0209q opsional ON atau OFF demi akurasi TTL). Rumah/PC & Kantor: OFF. Yokoffing: ON.",
-            crossGuideNoteEn = "Phones & Laptops: ON (saves battery & 300k free-tier quota; khanh0209q marks ON as optional, or OFF for TTL accuracy). Home/PC & Office: OFF. Yokoffing: ON.",
+            rationaleId = "Menerapkan TTL minimum pada respons DNS. Preset HP & Laptop memilih ON untuk mengurangi kueri DNS latar belakang dan menghemat baterai. Rumah & PC serta Kantor memilih OFF demi akurasi TTL. Khanh mengizinkan ON secara opsional untuk HP & Laptop dan merekomendasikan OFF untuk akurasi.",
+            crossGuideNote = "Preset HP & Laptop: ON (opsional dalam panduan Khanh). Rumah & PC serta Kantor: OFF untuk akurasi TTL. Yokoffing: ON.",
+            crossGuideNoteEn = "Phone & Laptop preset: ON (optional in Khanh's guide). Home & PC and Office: OFF for TTL accuracy. Yokoffing: ON.",
         ),
         KnownRowSpec(
             id = "kh_set_cname_flattening",
