@@ -359,7 +359,7 @@ class ProfileHealthAuditorTest {
     }
 
     @Test
-    fun `khanh0209q Phone and Laptop expects cacheBoost ON, dnsRebinding OFF, and ecs OFF for score 100`() {
+    fun `khanh0209q Phone and Laptop accepts either cacheBoost state with dnsRebinding and ecs off`() {
         val optimalReport = ProfileHealthAuditor.audit(
             security = SecurityConfig(
                 boolToggles = mapOf(
@@ -403,14 +403,9 @@ class ProfileHealthAuditorTest {
             guideTier = id.ridhozahrann.nextdns.data.guide.YokoffingTier.SET_AND_FORGET,
         )
 
-        assertEquals(97, cacheOffReport.score)
-        assertTrue(
-            cacheOffReport.items.any {
-                it.id == "perf_cacheboost" &&
-                    it.severity == HealthSeverity.INFO &&
-                    it.fixAction is HealthFixAction.EnableToggle
-            },
-        )
+        assertEquals(100, cacheOffReport.score)
+        assertTrue(cacheOffReport.items.none { it.id == "perf_cacheboost" })
+        assertTrue(cacheOffReport.items.any { it.id == "perf_ok" && it.severity == HealthSeverity.GOOD })
     }
 
     @Test

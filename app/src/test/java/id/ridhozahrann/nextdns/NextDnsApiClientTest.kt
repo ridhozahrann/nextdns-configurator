@@ -82,6 +82,27 @@ class NextDnsApiClientTest {
     }
 
     @Test
+    fun `authenticated requests reject redirects without forwarding API key`() = runTest {
+        val redirectTarget = MockWebServer()
+        redirectTarget.start()
+        try {
+            redirectTarget.enqueue(MockResponse().setBody("""{"data":[]}"""))
+            server.enqueue(
+                MockResponse().setResponseCode(302)
+                    .addHeader("Location", redirectTarget.url("/capture")),
+            )
+
+            val error = runCatching { client.getProfiles("fixture_api_key") }.exceptionOrNull()
+            assertTrue(error is NextDnsException)
+            assertEquals(302, (error as NextDnsException).statusCode)
+            assertEquals("fixture_api_key", server.takeRequest().getHeader("X-Api-Key"))
+            assertEquals(0, redirectTarget.requestCount)
+        } finally {
+            redirectTarget.shutdown()
+        }
+    }
+
+    @Test
     fun `handles 204 No Content without JSON parse crash`() = runTest {
         server.enqueue(MockResponse().setResponseCode(204))
 

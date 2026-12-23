@@ -157,6 +157,12 @@ class NextDnsApiClient(
     private val client: OkHttpClient = defaultOkHttpClient(),
 ) : NextDnsRepository {
 
+    // OkHttp may retain custom headers across redirect origins. Authenticated requests
+    // must stay at the configured API origin, including when a client is injected.
+    private val authenticatedClient = client.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
     private val json = Json { ignoreUnknownKeys = true }
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
@@ -1098,7 +1104,7 @@ class NextDnsApiClient(
 
             var retryDelayMs: Long? = null
             try {
-                client.newCall(requestBuilder.build()).await().use { response ->
+                authenticatedClient.newCall(requestBuilder.build()).await().use { response ->
                     val statusCode = response.code
                     val rawBody = response.body?.string()
 

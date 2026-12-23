@@ -83,6 +83,17 @@ class ProfileBackupManagerTest {
     }
 
     @Test
+    fun `import and export ignore account credentials in backup input`() {
+        val input = """{"apiKey":"example-placeholder","accounts":[{"apiKey":"another-placeholder"}],"settings":{"apiKey":"nested-placeholder","logs":{"enabled":true}}}"""
+        val parsed = ProfileBackupManager.parseBackupJson(input).getOrThrow()
+        val exported = ProfileBackupManager.exportToJson(null, null, parsed.config)
+
+        assertTrue(parsed.config.settings.valueFor("logs.enabled"))
+        assertFalse(exported.contains("apiKey", ignoreCase = true))
+        assertFalse(exported.contains("placeholder"))
+    }
+
+    @Test
     fun `serializeHistory caps stored snapshots at MAX_SNAPSHOTS_PER_PROFILE`() {
         val records = (1..8).map { i ->
             ProfileSnapshotRecord(
