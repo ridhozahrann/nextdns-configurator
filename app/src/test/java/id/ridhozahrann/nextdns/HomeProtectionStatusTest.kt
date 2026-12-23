@@ -120,7 +120,7 @@ class HomeProtectionStatusTest {
         assertToggle("untrustedCertificates", listOf(false, false, true))
         assertToggle("dnsPayloadDelivery", listOf(true, true, false))
         assertToggle("performance.ecs", listOf(true, true, false))
-        assertToggle("performance.cacheBoost", listOf(true, true, false))
+        assertToggle("performance.cacheBoost", listOf(true, true, true))
         assertToggle("bav", listOf(true, true, false))
         assertToggle("safeSearch", listOf(null, null, false))
 
