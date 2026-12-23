@@ -1,0 +1,5 @@
+- Pilih panduan dan jenis penggunaan saat setup, lalu tinjau preset sebelum menerapkannya.
+- Pengaturan Private DNS dan verifikasi koneksi lebih jelas.
+- Kontrol Security sesuai API NextDNS terbaru, termasuk penghapusan toggle usang.
+- Cache Boost Khanh sesuai mode perangkat; kedua pilihan mobile diterima Health Check.
+- Cegah pengalihan request API dengan kredensial dan verifikasi backup konfigurasi tanpa kredensial.

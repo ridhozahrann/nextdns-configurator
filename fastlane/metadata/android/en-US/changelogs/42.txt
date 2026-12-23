@@ -1,0 +1,5 @@
+- Choose your guide and intended device or network during setup, then review the selected preset before applying.
+- Clearer Private DNS setup and connection verification.
+- Updated Security controls to match the current NextDNS API and removed retired toggles.
+- Khanh Cache Boost follows the selected device mode, with either mobile choice accepted by Health Check.
+- Prevent authenticated API requests from following redirects and verify credential-free configuration backups.
