@@ -1760,6 +1760,7 @@ class MainViewModel(
         displayTitle: String? = null,
         fromUndo: Boolean = false,
     ) {
+        if (section == "security" && key in SecurityConfig.RETIRED_TOGGLE_KEYS) return
         val apiKey = currentApiKey ?: return
         val profileId = requireEditableProfile()?.id ?: return
         val sessionId = profileSessionId

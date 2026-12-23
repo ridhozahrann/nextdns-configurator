@@ -237,8 +237,10 @@ class NextDnsApiClient(
         profileId: String,
         updates: Map<String, Boolean>,
     ) {
+        val supportedUpdates = updates.filterKeys { it !in SecurityConfig.RETIRED_TOGGLE_KEYS }
+        if (supportedUpdates.isEmpty()) return
         val body = buildJsonObject {
-            updates.forEach { (k, v) -> put(k, v) }
+            supportedUpdates.forEach { (k, v) -> put(k, v) }
         }
         executeJson(apiKey, "PATCH", "/profiles/${encodeSegment(profileId)}/security", body)
     }

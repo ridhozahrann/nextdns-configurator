@@ -1,6 +1,7 @@
 package id.ridhozahrann.nextdns.data.guide
 
 import id.ridhozahrann.nextdns.data.model.DomainListType
+import id.ridhozahrann.nextdns.data.model.SecurityConfig
 import java.util.Locale
 
 enum class GuideReferenceRepo(
@@ -180,10 +181,13 @@ data class YokoffingToggleItem(
         liveSectionBooleanKeys: Set<String>,
         excludedKeys: Set<String> = emptySet(),
     ): String? {
-        if (!apiKey.isNullOrBlank()) return apiKey
+        if (!apiKey.isNullOrBlank()) {
+            return apiKey.takeUnless { section == "security" && it in SecurityConfig.RETIRED_TOGGLE_KEYS }
+        }
 
         val eligibleKeys = liveSectionBooleanKeys.filterNot { live ->
-            excludedKeys.any { ex -> ex.equals(live, ignoreCase = true) }
+            excludedKeys.any { ex -> ex.equals(live, ignoreCase = true) } ||
+                (section == "security" && live in SecurityConfig.DEPRECATED_NOOP_KEYS)
         }
 
         for (candidate in candidateApiKeys) {

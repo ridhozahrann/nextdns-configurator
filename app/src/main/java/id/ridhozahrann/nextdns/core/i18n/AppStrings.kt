@@ -696,6 +696,10 @@ interface AppStrings {
     val onboardingNext: String
     val onboardingBack: String
     val onboardingFinish: String
+    val onboardingModeTitle: String
+    val onboardingReviewPreset: String
+    val onboardingFinishLater: String
+    val onboardingOtherDeviceHint: String
     val onboardingStep1Title: String
     val onboardingStep1Body: String
     val onboardingStep2Title: String
@@ -777,8 +781,8 @@ interface AppStrings {
             override val change = "Change"
             override val loadingSession = "Loading NextDNS session..."
             override val appTitle = "NextDNS Configurator"
-            override val authSubtitle = "Manage your NextDNS security, privacy, and query logs with clear, safe-by-default controls."
-            override val authCardTitle = "Sign in with X-Api-Key"
+            override val authSubtitle = "Manage your NextDNS profile, see blocked domains, and set up Android Private DNS."
+            override val authCardTitle = "Connect your NextDNS account"
             override val authCardHint = "Open my.nextdns.io/account in a browser, scroll to the API section, and copy your key."
             override val authApiKeyMinLengthFormat = "API key must be at least %d characters"
             override val apiKeyLabel = "API Key"
@@ -829,7 +833,7 @@ interface AppStrings {
             override val presetYokoffingGuideDescription = "Modes for different levels of filtering: Set & Forget, Balanced, and Strict."
             override val presetKhanhGuideDescription = "Modes for different devices and networks: Phone & Laptop, Home & PC, and Office."
             override val chooseProtectionTitle = "Choose protection"
-            override val chooseProtectionBody = "Pick a guide to review on Home, or manage your profile yourself."
+            override val chooseProtectionBody = "Choose how you want to manage protection. You'll review any changes before applying them."
             override val customProtectionTitle = "Custom"
             override val customProtectionDescription = "Use your own settings and compare them with both guides."
             override val customCompareTitle = "Compare your setup"
@@ -1414,6 +1418,10 @@ interface AppStrings {
             override val onboardingNext = "Next"
             override val onboardingBack = "Back"
             override val onboardingFinish = "Finish"
+            override val onboardingModeTitle = "Choose the intended use"
+            override val onboardingReviewPreset = "Review my preset"
+            override val onboardingFinishLater = "Finish for now"
+            override val onboardingOtherDeviceHint = "Managing a different device? You can finish without connecting this phone."
             override val onboardingStep1Title = "Profile connected"
             override val onboardingStep1Body = "Your account is signed in. Optionally label this phone below so it appears clearly in NextDNS Logs."
             override val onboardingStep2Title = "Enable Private DNS"

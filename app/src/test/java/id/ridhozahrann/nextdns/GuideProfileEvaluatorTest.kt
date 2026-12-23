@@ -20,6 +20,18 @@ import java.io.File
 
 class GuideProfileEvaluatorTest {
 
+    @Test
+    fun `retired security toggle is not actionable even when present in a guide and API response`() {
+        val guide = loadBundledGuide(GuideReferenceRepo.YOKOFFING)
+        val state = AppUiState(
+            yokoffingGuide = guide,
+            security = SecurityConfig(boolToggles = mapOf("googleSafeBrowsing" to false)),
+        )
+        val evaluation = evaluateGuideProfile(state, YokoffingTier.SET_AND_FORGET)
+        assertFalse(evaluation.evaluatedToggles.single { it.item.apiKey == "googleSafeBrowsing" }.isSupportedByApi)
+        assertFalse(state.security.unknownBooleanKeys(emptySet()).contains("googleSafeBrowsing"))
+    }
+
     private fun loadBundledGuide(repo: GuideReferenceRepo): YokoffingGuideData {
         val assetName = repo.bundledAssetName
         val file = listOf(
