@@ -38,9 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -80,7 +78,6 @@ internal fun HealthCheckSheet(
 ) {
     val semantic = NextDnsThemeTokens.semantic
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
     val canEdit = state.activeProfile?.canEditSettings != false
@@ -562,10 +559,7 @@ internal fun HealthCheckSheet(
                                 if (fixAction != null && !fixLabel.isNullOrBlank()) {
                                     Spacer(modifier = Modifier.height(2.dp))
                                     FilledTonalButton(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onApplyFix(fixAction)
-                                        },
+                                        onClick = { onApplyFix(fixAction) },
                                         enabled = canEdit,
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                                     ) {

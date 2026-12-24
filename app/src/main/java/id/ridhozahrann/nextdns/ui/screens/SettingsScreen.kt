@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,6 +74,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -93,8 +95,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -211,7 +211,6 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
-    val haptic = LocalHapticFeedback.current
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
     val semantic = NextDnsThemeTokens.semantic
@@ -464,41 +463,16 @@ fun SettingsScreen(
         openPage(null)
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalLazyScrollbar(listState, draggable = true),
-        contentPadding = PaddingValues(horizontal = NextDnsThemeTokens.screenHorizontal, vertical = NextDnsThemeTokens.screenVertical),
-        verticalArrangement = Arrangement.spacedBy(NextDnsThemeTokens.sectionGap),
-    ) {
-        item(key = "settings_search") {
-            OutlinedTextField(
-                value = settingsQuery,
-                onValueChange = {
-                    settingsQuery = it
-                    if (it.isNotBlank()) settingsPage = null
-                },
-                label = { Text(strings.searchSettingsLabel) },
-                placeholder = { Text(strings.searchSettingsPlaceholder) },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
-                },
-                trailingIcon = {
-                    if (settingsQuery.isNotEmpty()) {
-                        IconButton(onClick = { settingsQuery = "" }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = strings.clearSearchDesc,
-                            )
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalLazyScrollbar(listState, draggable = true),
+            contentPadding = PaddingValues(horizontal = NextDnsThemeTokens.screenHorizontal, vertical = NextDnsThemeTokens.screenVertical),
+            verticalArrangement = Arrangement.spacedBy(NextDnsThemeTokens.sectionGap),
+        ) {
 
         if (settingsPage == null && !isSearching) {
             item(key = "settings_hub_profile") {
@@ -1192,10 +1166,7 @@ fun SettingsScreen(
                         }
                         Switch(
                             checked = state.appLockEnabled,
-                            onCheckedChange = { next ->
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onToggleAppLock(next)
-                            },
+                            onCheckedChange = onToggleAppLock,
                             enabled = isBiometricReady || state.appLockEnabled,
                         )
                     }
@@ -1348,10 +1319,7 @@ fun SettingsScreen(
                             }
                             Switch(
                                 checked = state.hideAppPreview,
-                                onCheckedChange = { next ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onSetHideAppPreview(next)
-                                },
+                                onCheckedChange = onSetHideAppPreview,
                             )
                         }
                     }
@@ -1644,6 +1612,54 @@ fun SettingsScreen(
 
         item {
             Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+
+        // One UI-style ergonomic bottom search dock.
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding(),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(
+                        alpha = if (NextDnsThemeTokens.isAmoled) 0.5f else 0.35f,
+                    ),
+                )
+                OutlinedTextField(
+                    value = settingsQuery,
+                    onValueChange = {
+                        settingsQuery = it
+                        if (it.isNotBlank()) settingsPage = null
+                    },
+                    placeholder = { Text(strings.searchSettingsLabel) },
+                    leadingIcon = {
+                        Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                    },
+                    trailingIcon = {
+                        if (settingsQuery.isNotEmpty()) {
+                            IconButton(onClick = { settingsQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = strings.clearSearchDesc,
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = NextDnsThemeTokens.screenHorizontal,
+                            vertical = 8.dp,
+                        ),
+                )
+            }
         }
     }
 

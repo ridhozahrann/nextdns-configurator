@@ -29,8 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -79,7 +77,6 @@ internal fun ApplyYokoffingDialog(
         cleanGuideExtras: Boolean,
     ) -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val semantic = NextDnsThemeTokens.semantic
     val blocklistById = remember(catalog) { catalog.blocklists.associateBy { it.id } }
     val parentalCatById = remember(catalog) { catalog.parentalCategories.associateBy { it.id } }
@@ -574,7 +571,6 @@ internal fun ApplyYokoffingDialog(
             ActionButton(
                 text = if (plannedChangeCount > 0) "${strings.applyNow} ($plannedChangeCount)" else strings.applyNow,
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onConfirm(
                         effectiveIncludeTlds,
                         includeAllowlist,

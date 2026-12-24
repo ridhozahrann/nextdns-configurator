@@ -7,6 +7,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -76,8 +78,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -241,8 +241,8 @@ fun ListsScreen(
                 activeFilter = ListRuleFilter.ALL
             } else {
                 val index = filteredRules.indexOfFirst { it.id.equals(openRuleDomain, ignoreCase = true) }
-                // The controls and optional packs precede the rule rows.
-                val ruleOffset = 1 + if (relevantPacks.isNotEmpty()) 1 else 0
+                // Optional packs precede the rule rows.
+                val ruleOffset = if (relevantPacks.isNotEmpty()) 1 else 0
                 listState.scrollToItem(if (index >= 0) index + ruleOffset else 0)
                 onConsumeOpenRule()
             }
@@ -265,166 +265,168 @@ fun ListsScreen(
                 )
             }
         },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
+        bottomBar = {
+            // One UI-style ergonomic bottom dock placing switcher, filters, and search in the thumb zone.
             Surface(
-                color = MaterialTheme.colorScheme.background,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    val types = DomainListType.entries
-                    SlidingListSegmentedControl(
-                        types = types,
-                        activeType = activeType,
-                        isEnglish = isEnglish,
-                        onSelectListType = onSelectListType,
-                    )
-                    Text(
-                        text = if (activeType == DomainListType.DENYLIST) strings.denylistPurpose else strings.allowlistPurpose,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                }
-            }
-
-            if (listState.canScrollBackward) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            }
-
-            PullToRefreshBox(
-                isRefreshing = state.isLoadingLists && allRules.isNotEmpty(),
-                onRefresh = onRefresh,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .imePadding(),
             ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalLazyScrollbar(listState, draggable = true),
-                    contentPadding = PaddingValues(horizontal = NextDnsThemeTokens.screenHorizontal, vertical = NextDnsThemeTokens.screenVertical),
-                    verticalArrangement = Arrangement.Top,
-                ) {
-                    item(key = "lists_controls_header") {
-                        Column(
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(
+                            alpha = if (NextDnsThemeTokens.isAmoled) 0.5f else 0.35f,
+                        ),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = NextDnsThemeTokens.screenHorizontal,
+                                vertical = 8.dp,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val types = DomainListType.entries
+                        SlidingListSegmentedControl(
+                            types = types,
+                            activeType = activeType,
+                            isEnglish = isEnglish,
+                            onSelectListType = onSelectListType,
+                        )
+                        Text(
+                            text = if (activeType == DomainListType.DENYLIST) strings.denylistPurpose else strings.allowlistPurpose,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            OutlinedTextField(
-                                value = state.listSearchQuery,
-                                onValueChange = onSearchChange,
-                                label = {
-                                    Text("${strings.searchDomainPlaceholderPrefix} $activeListLabel")
-                                },
-                                leadingIcon = {
-                                    Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
-                                },
-                                trailingIcon = {
-                                    if (state.listSearchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { onSearchChange("") }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = strings.clearSearchDesc,
-                                            )
-                                        }
-                                    }
-                                },
-                                singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            val filterOptions = buildList {
+                                add(ListRuleFilter.ALL to strings.listFilterAll)
+                                add(ListRuleFilter.ACTIVE to strings.listFilterActive)
+                                add(ListRuleFilter.PAUSED to strings.listFilterPaused)
+                                if (conflictCount > 0) {
+                                    add(ListRuleFilter.CONFLICT to "${strings.listFilterConflict} ($conflictCount)")
+                                }
+                            }
+                            filterOptions.forEach { (option, label) ->
+                                FilterChip(
+                                    selected = activeFilter == option,
+                                    onClick = { activeFilter = option },
+                                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                )
+                            }
 
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                val filterOptions = buildList {
-                                    add(ListRuleFilter.ALL to strings.listFilterAll)
-                                    add(ListRuleFilter.ACTIVE to strings.listFilterActive)
-                                    add(ListRuleFilter.PAUSED to strings.listFilterPaused)
-                                    if (conflictCount > 0) {
-                                        add(ListRuleFilter.CONFLICT to "${strings.listFilterConflict} ($conflictCount)")
-                                    }
-                                }
-                                filterOptions.forEach { (option, label) ->
-                                    FilterChip(
-                                        selected = activeFilter == option,
-                                        onClick = { activeFilter = option },
-                                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    )
-                                }
-
-                                val sortLabel = when (activeSort) {
-                                    ListRuleSort.DEFAULT -> strings.listSortDefault
-                                    ListRuleSort.NAME_ASC -> strings.listSortAsc
-                                    ListRuleSort.NAME_DESC -> strings.listSortDesc
-                                }
-                                var sortMenuExpanded by remember { mutableStateOf(false) }
-                                Box {
-                                    AssistChip(
-                                        onClick = { sortMenuExpanded = true },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Rounded.SwapVert,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        },
-                                        trailingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Rounded.ArrowDropDown,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        },
-                                        label = { Text("${strings.listSortLabel}: $sortLabel", maxLines = 1) },
-                                    )
-                                    DropdownMenu(
-                                        expanded = sortMenuExpanded,
-                                        onDismissRequest = { sortMenuExpanded = false },
-                                    ) {
-                                        val sortOptions = listOf(
-                                            ListRuleSort.DEFAULT to strings.listSortDefault,
-                                            ListRuleSort.NAME_ASC to strings.listSortAsc,
-                                            ListRuleSort.NAME_DESC to strings.listSortDesc,
+                            val sortLabel = when (activeSort) {
+                                ListRuleSort.DEFAULT -> strings.listSortDefault
+                                ListRuleSort.NAME_ASC -> strings.listSortAsc
+                                ListRuleSort.NAME_DESC -> strings.listSortDesc
+                            }
+                            var sortMenuExpanded by remember { mutableStateOf(false) }
+                            Box {
+                                AssistChip(
+                                    onClick = { sortMenuExpanded = true },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SwapVert,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
                                         )
-                                        sortOptions.forEach { (option, label) ->
-                                            DropdownMenuItem(
-                                                text = { Text(label) },
-                                                trailingIcon = if (option == activeSort) {
-                                                    {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Check,
-                                                            contentDescription = null,
-                                                        )
-                                                    }
-                                                } else {
-                                                    null
-                                                },
-                                                onClick = {
-                                                    activeSort = option
-                                                    sortMenuExpanded = false
-                                                },
-                                            )
-                                        }
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowDropDown,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    },
+                                    label = { Text("${strings.listSortLabel}: $sortLabel", maxLines = 1) },
+                                )
+                                DropdownMenu(
+                                    expanded = sortMenuExpanded,
+                                    onDismissRequest = { sortMenuExpanded = false },
+                                ) {
+                                    val sortOptions = listOf(
+                                        ListRuleSort.DEFAULT to strings.listSortDefault,
+                                        ListRuleSort.NAME_ASC to strings.listSortAsc,
+                                        ListRuleSort.NAME_DESC to strings.listSortDesc,
+                                    )
+                                    sortOptions.forEach { (option, label) ->
+                                        DropdownMenuItem(
+                                            text = { Text(label) },
+                                            trailingIcon = if (option == activeSort) {
+                                                {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = null,
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                            onClick = {
+                                                activeSort = option
+                                                sortMenuExpanded = false
+                                            },
+                                        )
                                     }
                                 }
                             }
                         }
+
+                        OutlinedTextField(
+                            value = state.listSearchQuery,
+                            onValueChange = onSearchChange,
+                            placeholder = {
+                                Text("${strings.searchDomainPlaceholderPrefix} $activeListLabel")
+                            },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                            },
+                            trailingIcon = {
+                                if (state.listSearchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { onSearchChange("") }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = strings.clearSearchDesc,
+                                        )
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
+                }
+            }
+        },
+    ) { innerPadding ->
+        PullToRefreshBox(
+            isRefreshing = state.isLoadingLists && allRules.isNotEmpty(),
+            onRefresh = onRefresh,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalLazyScrollbar(listState, draggable = true),
+                contentPadding = PaddingValues(horizontal = NextDnsThemeTokens.screenHorizontal, vertical = NextDnsThemeTokens.screenVertical),
+                verticalArrangement = Arrangement.Top,
+            ) {
                 if (relevantPacks.isNotEmpty()) {
                     item(key = "lists_packs") {
                         TonalGroup(modifier = Modifier.padding(bottom = 14.dp)) {
@@ -586,7 +588,6 @@ fun ListsScreen(
                 }
             }
         }
-        }
     }
 
     if (canEdit && showAddDialog) {
@@ -618,7 +619,6 @@ private fun DomainRuleRow(
     onCopy: () -> Unit,
     onSearchInLogs: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     var menuExpanded by remember(rule.id) { mutableStateOf(false) }
     val status = when {
         !rule.active -> strings.pausedNotDeleted
@@ -667,10 +667,7 @@ private fun DomainRuleRow(
         Switch(
             checked = rule.active,
             enabled = canEdit,
-            onCheckedChange = { next ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onToggleActive(next)
-            },
+            onCheckedChange = onToggleActive,
             modifier = Modifier.semantics {
                 contentDescription = String.format(Locale.ROOT, strings.domainRuleSwitchFormat, rule.id)
                 stateDescription = status
@@ -716,7 +713,6 @@ private fun DomainRuleRow(
                         },
                         onClick = {
                             menuExpanded = false
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onDelete()
                         },
                     )
@@ -737,7 +733,6 @@ private fun AddDomainDialog(
     onCloseAfterSuccess: () -> Unit,
 ) {
     val isEnglish = strings.isEnglish
-    val haptic = LocalHapticFeedback.current
     var rawInput by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
@@ -1038,7 +1033,6 @@ private fun AddDomainDialog(
                 enabled = canSubmit,
                 loading = isSubmitting,
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     when {
                         isBulkMode && bulkHardBlocked.isNotEmpty() -> submitDomains(
                             parsedBulk.filter {
