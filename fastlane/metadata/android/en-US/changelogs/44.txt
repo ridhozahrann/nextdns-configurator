@@ -1,0 +1,4 @@
+- Expanded One UI-style ergonomic bottom docks to Lists, Settings, Profile Controls, and Instant Troubleshooter for easier one-handed search and filtering.
+- Documented newly detected beta security toggles (dnsDataExfiltration and fastFluxNetworks) in the feature catalog.
+- Removed haptic feedback across screens and components, and replaced deprecated arrow icons with AutoMirrored variants.
+- Refactored large ViewModel, Settings, and Profile Controls files into smaller focused components.

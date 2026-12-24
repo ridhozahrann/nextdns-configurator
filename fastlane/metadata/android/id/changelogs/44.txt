@@ -1,0 +1,4 @@
+- Memperluas desain bottom dock ergonomis ala One UI ke Lists, Settings, Profile Controls, dan Instant Troubleshooter agar pencarian dan filter lebih nyaman satu tangan.
+- Mendokumentasikan toggle keamanan beta baru (dnsDataExfiltration dan fastFluxNetworks) di katalog fitur.
+- Menghapus haptic feedback di seluruh layar dan komponen, serta mengganti ikon panah deprecated ke varian AutoMirrored.
+- Memecah file besar ViewModel, Settings, dan Profile Controls menjadi komponen yang lebih ringkas dan terstruktur.
