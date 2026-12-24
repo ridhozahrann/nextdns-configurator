@@ -151,6 +151,44 @@ private val FallbackDarkColorScheme = darkColorScheme(
     surfaceContainerHighest = Color(0xFF33353A),
 )
 
+private val AmoledMonochromeColorScheme = darkColorScheme(
+    primary = Color(0xFFFFFFFF),
+    onPrimary = Color(0xFF000000),
+    primaryContainer = Color(0xFF262626),
+    onPrimaryContainer = Color(0xFFFFFFFF),
+    inversePrimary = Color(0xFF1A1A1A),
+    secondary = Color(0xFFD4D4D4),
+    onSecondary = Color(0xFF0A0A0A),
+    secondaryContainer = Color(0xFF1F1F1F),
+    onSecondaryContainer = Color(0xFFF2F2F2),
+    tertiary = Color(0xFFBDBDBD),
+    onTertiary = Color(0xFF0A0A0A),
+    tertiaryContainer = Color(0xFF1C1C1C),
+    onTertiaryContainer = Color(0xFFE5E5E5),
+    error = Color(0xFFFF8A80),
+    onError = Color(0xFF3B0004),
+    errorContainer = Color(0xFF3A1214),
+    onErrorContainer = Color(0xFFFFDAD6),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFF5F5F5),
+    surface = Color(0xFF000000),
+    onSurface = Color(0xFFF5F5F5),
+    surfaceDim = Color(0xFF000000),
+    surfaceBright = Color(0xFF181818),
+    surfaceTint = Color.Transparent,
+    surfaceVariant = Color(0xFF161616),
+    onSurfaceVariant = Color(0xFFA3A3A3),
+    outline = Color(0xFF525252),
+    outlineVariant = Color(0xFF2B2B2B),
+    inverseSurface = Color(0xFFF5F5F5),
+    inverseOnSurface = Color(0xFF0A0A0A),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF0A0A0A),
+    surfaceContainer = Color(0xFF121212),
+    surfaceContainerHigh = Color(0xFF1A1A1A),
+    surfaceContainerHighest = Color(0xFF242424),
+)
+
 @Composable
 fun NextDnsTheme(
     themeMode: AppThemeMode,
@@ -164,28 +202,12 @@ fun NextDnsTheme(
     val isAmoled = themeMode == AppThemeMode.AMOLED
 
     val context = LocalContext.current
-    val baseColorScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val colorScheme = if (isAmoled) {
+        AmoledMonochromeColorScheme
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         if (darkTheme) FallbackDarkColorScheme else FallbackLightColorScheme
-    }
-    val colorScheme = if (isAmoled) {
-        baseColorScheme.copy(
-            background = Color(0xFF000000),
-            surface = Color(0xFF000000),
-            surfaceDim = Color(0xFF000000),
-            surfaceBright = Color(0xFF14161A),
-            surfaceTint = Color.Transparent,
-            surfaceVariant = Color(0xFF121418),
-            surfaceContainerLowest = Color(0xFF000000),
-            surfaceContainerLow = Color(0xFF08090C),
-            surfaceContainer = Color(0xFF0E1014),
-            surfaceContainerHigh = Color(0xFF15181E),
-            surfaceContainerHighest = Color(0xFF1E222B),
-            outlineVariant = Color(0xFF282D37),
-        )
-    } else {
-        baseColorScheme
     }
     val semanticColors = if (darkTheme) DarkSemanticColors else LightSemanticColors
 

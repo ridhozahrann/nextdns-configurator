@@ -295,7 +295,7 @@ fun ProfileControlsSheet(
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface,
                         scrolledContainerColor = if (NextDnsThemeTokens.isAmoled) {
-                            Color(0xFF08090C)
+                            Color(0xFF0A0A0A)
                         } else {
                             MaterialTheme.colorScheme.surfaceContainer
                         },
