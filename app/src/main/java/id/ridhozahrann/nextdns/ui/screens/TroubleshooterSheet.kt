@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -74,7 +77,7 @@ import id.ridhozahrann.nextdns.ui.state.AppUiState
 import java.util.Locale
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun TroubleshooterSheet(
     state: AppUiState,
@@ -418,7 +421,9 @@ internal fun TroubleshooterSheet(
                                     val deviceText = entry.deviceName?.takeIf { it.isNotBlank() }
                                     Text(
                                         text = listOfNotNull(timeText, deviceText, reasonText).joinToString(" · "),
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFeatureSettings = NextDnsThemeTokens.tabularNumbersFeature,
+                                        ),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = if (isExpanded) Int.MAX_VALUE else 2,
                                         overflow = TextOverflow.Ellipsis,
@@ -430,11 +435,6 @@ internal fun TroubleshooterSheet(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    Text(
-                                        text = strings.whyBlockedAction,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
                                 }
                                 Icon(
                                     imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
@@ -457,12 +457,24 @@ internal fun TroubleshooterSheet(
                                         Text(strings.whyBlockedNoReasonHint, style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     } else {
-                                        explanation.reasons.forEach { reason ->
-                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                Text(reason.title, style = MaterialTheme.typography.titleSmall)
-                                                reason.explanation?.let {
-                                                    Text(it, style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            explanation.reasons.forEach { reason ->
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                                ) {
+                                                    Text(
+                                                        text = reason.title,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    )
                                                 }
                                             }
                                         }
@@ -474,8 +486,6 @@ internal fun TroubleshooterSheet(
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     } else if (canEdit) {
-                                        Text(strings.whyBlockedAllowExactHint, style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         ActionButton(
                                             text = String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain),
                                             onClick = {
