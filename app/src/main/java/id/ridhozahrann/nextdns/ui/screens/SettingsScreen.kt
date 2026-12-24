@@ -1735,255 +1735,42 @@ fun SettingsScreen(
     }
 
     if (showDeviceDnsDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeviceDnsDialog = false },
-            title = { Text(strings.sectionDeviceDns) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    OutlinedTextField(
-                        value = state.privateDnsDeviceName,
-                        onValueChange = onPrivateDnsDeviceNameChange,
-                        label = { Text(strings.deviceNameLabel) },
-                        placeholder = { Text(strings.deviceNamePlaceholder) },
-                        leadingIcon = {
-                            Icon(imageVector = Icons.Rounded.Smartphone, contentDescription = null)
-                        },
-                        trailingIcon = {
-                            if (state.privateDnsDeviceName.isNotEmpty()) {
-                                IconButton(onClick = { onPrivateDnsDeviceNameChange("") }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = strings.clearSearchDesc,
-                                    )
-                                }
-                            }
-                        },
-                        supportingText = {
-                            Text("${strings.deviceNameHelper} ${strings.androidPrivateDnsDeviceLabelNote}")
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Dns,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = strings.dotHostnameLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = privateDnsHostname,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                            }
-                            IconButton(
-                                onClick = { onCopyHostname(privateDnsHostname) },
-                                enabled = profileId != null,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = strings.copy,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Http,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = strings.dohUrlLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = dohUrl,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            IconButton(
-                                onClick = { onCopyHostname(dohUrl) },
-                                enabled = profileId != null,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = strings.copy,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = strings.deviceDnsHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showDeviceDnsDialog = false }) {
-                    Text(strings.close)
-                }
-            },
+        DeviceDnsConfigDialog(
+            deviceName = state.privateDnsDeviceName,
+            privateDnsHostname = privateDnsHostname,
+            dohUrl = dohUrl,
+            hasProfile = profileId != null,
+            strings = strings,
+            onDeviceNameChange = onPrivateDnsDeviceNameChange,
+            onCopy = onCopyHostname,
+            onDismiss = { showDeviceDnsDialog = false },
         )
     }
 
     if (showRestoreMethodDialog) {
-        AlertDialog(
-            onDismissRequest = { showRestoreMethodDialog = false },
-            title = { Text(strings.restoreBackupRowTitle) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        onClick = {
-                            showRestoreMethodDialog = false
-                            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Download,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = strings.importBackupTitle,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
-                                    text = strings.importBackupSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        onClick = {
-                            showRestoreMethodDialog = false
-                            showPasteJsonDialog = true
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ContentPaste,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = strings.pasteJsonDialogTitle,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
-                                    text = strings.pasteJsonSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
+        RestoreMethodDialog(
+            strings = strings,
+            onImportFile = {
+                showRestoreMethodDialog = false
+                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
             },
-            confirmButton = {
-                TextButton(onClick = { showRestoreMethodDialog = false }) {
-                    Text(strings.cancel)
-                }
+            onPasteJson = {
+                showRestoreMethodDialog = false
+                showPasteJsonDialog = true
             },
+            onDismiss = { showRestoreMethodDialog = false },
         )
     }
 
     if (showLogoutDialog) {
-        val isMulti = state.accounts.size > 1
-        AlertDialog(
-            onDismissRequest = { showLogoutDialog = false },
-            title = { Text(if (isMulti) strings.removeAllAccountsTitle else strings.logoutDialogTitle) },
-            text = { Text(if (isMulti) strings.removeAllAccountsMessage else strings.logoutDialogMessage) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showLogoutDialog = false
-                        onLogout()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) {
-                    Text(if (isMulti) strings.removeAllAccountsAction else strings.logoutConfirm)
-                }
+        LogoutConfirmDialog(
+            isMultiAccount = state.accounts.size > 1,
+            strings = strings,
+            onConfirm = {
+                showLogoutDialog = false
+                onLogout()
             },
-            dismissButton = {
-                TextButton(onClick = { showLogoutDialog = false }) {
-                    Text(strings.cancel)
-                }
-            },
+            onDismiss = { showLogoutDialog = false },
         )
     }
 
