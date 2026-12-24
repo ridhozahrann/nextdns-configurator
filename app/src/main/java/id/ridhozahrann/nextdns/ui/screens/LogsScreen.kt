@@ -62,9 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -761,7 +759,6 @@ private fun LogEntryRow(
     onSelectDevice: (deviceId: String, deviceName: String?) -> Unit,
 ) {
     val isEnglish = strings.isEnglish
-    val haptic = LocalHapticFeedback.current
     var menuExpanded by remember { mutableStateOf(false) }
 
     val semantic = NextDnsThemeTokens.semantic
@@ -889,7 +886,6 @@ private fun LogEntryRow(
                         enabled = canEdit && !isAlreadyAllowed,
                         onClick = {
                             menuExpanded = false
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onQuickAllow()
                         },
                     )

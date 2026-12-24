@@ -93,8 +93,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -211,7 +209,6 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
-    val haptic = LocalHapticFeedback.current
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
     val semantic = NextDnsThemeTokens.semantic
@@ -1192,10 +1189,7 @@ fun SettingsScreen(
                         }
                         Switch(
                             checked = state.appLockEnabled,
-                            onCheckedChange = { next ->
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onToggleAppLock(next)
-                            },
+                            onCheckedChange = onToggleAppLock,
                             enabled = isBiometricReady || state.appLockEnabled,
                         )
                     }
@@ -1348,10 +1342,7 @@ fun SettingsScreen(
                             }
                             Switch(
                                 checked = state.hideAppPreview,
-                                onCheckedChange = { next ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onSetHideAppPreview(next)
-                                },
+                                onCheckedChange = onSetHideAppPreview,
                             )
                         }
                     }

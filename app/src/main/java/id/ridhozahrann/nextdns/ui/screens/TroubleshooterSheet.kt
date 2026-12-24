@@ -49,8 +49,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -95,7 +93,6 @@ internal fun TroubleshooterSheet(
     val isEnglish = strings.isEnglish
     val canEdit = state.activeProfile?.canEditSettings != false
     val logsDisabled = state.hasLoadedProfileData && !state.settings.valueFor("logs.enabled", fallback = true)
-    val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
@@ -489,7 +486,6 @@ internal fun TroubleshooterSheet(
                                         ActionButton(
                                             text = String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain),
                                             onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 val hint = ProfileHealthAuditor.analyzeDomainInput(
                                                     rawDomain = explanation.exactDomain,
                                                     targetList = DomainListType.ALLOWLIST,

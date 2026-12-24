@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialTheme
@@ -176,10 +176,10 @@ internal fun AnalyticsTimelineChart(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(intervalLabel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     FilledTonalIconButton(onClick = { selectedIndex-- }, enabled = selectedIndex > 0) {
-                        Icon(Icons.Rounded.KeyboardArrowLeft, contentDescription = strings.analyticsPreviousInterval)
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = strings.analyticsPreviousInterval)
                     }
                     FilledTonalIconButton(onClick = { selectedIndex++ }, enabled = selectedIndex < series.lastIndex) {
-                        Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = strings.analyticsNextInterval)
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = strings.analyticsNextInterval)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
