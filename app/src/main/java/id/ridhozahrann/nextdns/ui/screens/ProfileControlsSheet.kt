@@ -46,6 +46,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +85,7 @@ import id.ridhozahrann.nextdns.ui.components.TonalGroup
 import id.ridhozahrann.nextdns.ui.components.verticalLazyScrollbar
 import id.ridhozahrann.nextdns.ui.state.AppUiState
 import id.ridhozahrann.nextdns.ui.state.UiEvent
+import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import java.util.Locale
@@ -289,6 +292,14 @@ fun ProfileControlsSheet(
         Scaffold(
             topBar = {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = if (NextDnsThemeTokens.isAmoled) {
+                            Color(0xFF08090C)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainer
+                        },
+                    ),
                     title = {
                         Text(
                             text = sheetTitle,

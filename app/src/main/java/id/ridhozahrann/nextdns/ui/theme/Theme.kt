@@ -62,6 +62,7 @@ private val DarkSemanticColors = NextDnsSemanticColors(
 )
 
 val LocalSemanticColors = staticCompositionLocalOf { LightSemanticColors }
+val LocalIsAmoled = staticCompositionLocalOf { false }
 
 object NextDnsThemeTokens {
     val screenHorizontal = 16.dp
@@ -72,6 +73,9 @@ object NextDnsThemeTokens {
 
     val semantic: NextDnsSemanticColors
         @Composable get() = LocalSemanticColors.current
+
+    val isAmoled: Boolean
+        @Composable get() = LocalIsAmoled.current
 }
 
 private val DefaultTypography = Typography()
@@ -169,19 +173,26 @@ fun NextDnsTheme(
         baseColorScheme.copy(
             background = Color(0xFF000000),
             surface = Color(0xFF000000),
+            surfaceDim = Color(0xFF000000),
+            surfaceBright = Color(0xFF14161A),
+            surfaceTint = Color.Transparent,
+            surfaceVariant = Color(0xFF121418),
             surfaceContainerLowest = Color(0xFF000000),
-            surfaceContainerLow = Color(0xFF0E1014),
-            surfaceContainer = Color(0xFF14171D),
-            surfaceContainerHigh = Color(0xFF1C2028),
-            surfaceContainerHighest = Color(0xFF242933),
-            outlineVariant = Color(0xFF2D333F),
+            surfaceContainerLow = Color(0xFF08090C),
+            surfaceContainer = Color(0xFF0E1014),
+            surfaceContainerHigh = Color(0xFF15181E),
+            surfaceContainerHighest = Color(0xFF1E222B),
+            outlineVariant = Color(0xFF282D37),
         )
     } else {
         baseColorScheme
     }
     val semanticColors = if (darkTheme) DarkSemanticColors else LightSemanticColors
 
-    CompositionLocalProvider(LocalSemanticColors provides semanticColors) {
+    CompositionLocalProvider(
+        LocalSemanticColors provides semanticColors,
+        LocalIsAmoled provides isAmoled,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = AppTypography,

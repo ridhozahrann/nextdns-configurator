@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 
 @Composable
 fun SectionHeader(
@@ -59,7 +60,9 @@ fun TonalGroup(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     border: BorderStroke? = BorderStroke(
         width = 0.75.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(
+            alpha = if (NextDnsThemeTokens.isAmoled) 0.55f else 0.35f,
+        ),
     ),
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -100,7 +103,9 @@ fun GroupedListRow(
         color = containerColor,
         border = BorderStroke(
             width = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(
+                alpha = if (NextDnsThemeTokens.isAmoled) 0.48f else 0.28f,
+            ),
         ),
         tonalElevation = 0.dp,
     ) {
