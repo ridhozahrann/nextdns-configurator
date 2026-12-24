@@ -4,6 +4,7 @@ import id.ridhozahrann.nextdns.core.errors.NextDnsException
 import id.ridhozahrann.nextdns.core.storage.ApiKeyReadResult
 import id.ridhozahrann.nextdns.core.storage.ApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.AppLockTimeout
+import id.ridhozahrann.nextdns.core.storage.AppThemeMode
 import id.ridhozahrann.nextdns.core.storage.InMemoryApiKeyStore
 import id.ridhozahrann.nextdns.core.storage.InMemoryPreferencesStore
 import id.ridhozahrann.nextdns.core.util.AndroidPrivateDnsStatus
@@ -108,6 +109,29 @@ class MainViewModelTest {
         assertNull(decodeLastChange(""))
         assertNull(decodeLastChange("not-a-record"))
         assertNull(decodeLastChange("section|security:csam|maybe|123|Title"))
+    }
+
+    @Test
+    fun `theme mode supports AMOLED and persists selection`() = runTest {
+        assertEquals(AppThemeMode.AMOLED, AppThemeMode.fromString("AMOLED"))
+        assertEquals(AppThemeMode.AMOLED, AppThemeMode.fromString("amoled"))
+        assertEquals(AppThemeMode.SYSTEM, AppThemeMode.fromString("UNKNOWN"))
+
+        val prefs = InMemoryPreferencesStore()
+        val vm = MainViewModel(
+            repository = FakeRepository(),
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = prefs,
+            catalog = FeatureCatalog.EMPTY,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.setThemeMode(AppThemeMode.AMOLED)
+        assertEquals(AppThemeMode.AMOLED, vm.uiState.value.themeMode)
+        assertEquals(AppThemeMode.AMOLED, prefs.themeMode)
+
+        vm.dispose()
     }
 
     @Test

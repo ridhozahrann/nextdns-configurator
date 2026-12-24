@@ -2,6 +2,7 @@ package id.ridhozahrann.nextdns.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,12 +14,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,6 +42,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -179,200 +183,25 @@ fun LogsScreen(
         }
     }
 
-    PullToRefreshBox(
-        isRefreshing = state.isLoadingLogs && state.logs.isNotEmpty(),
-        onRefresh = onRefresh,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        LazyColumn(
-            state = listState,
+    Column(modifier = Modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = state.isLoadingLogs && state.logs.isNotEmpty(),
+            onRefresh = onRefresh,
             modifier = Modifier
-                .fillMaxSize()
-                .verticalLazyScrollbar(listState, draggable = true),
-            contentPadding = PaddingValues(horizontal = NextDnsThemeTokens.screenHorizontal, vertical = NextDnsThemeTokens.screenVertical),
-            verticalArrangement = Arrangement.Top,
+                .weight(1f)
+                .fillMaxWidth(),
         ) {
-            stickyHeader(key = "logs_search") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surface,
-                ) {
-                    OutlinedTextField(
-                        value = state.logSearchQuery,
-                        onValueChange = onSearchChange,
-                        label = { Text(strings.searchLogsLabel) },
-                        placeholder = { Text(strings.searchLogsPlaceholder) },
-                        leadingIcon = {
-                            Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
-                        },
-                        trailingIcon = {
-                            if (state.logSearchQuery.isNotEmpty()) {
-                                IconButton(onClick = { onSearchChange("") }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = strings.clearSearchDesc,
-                                    )
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                    )
-                }
-            }
-
-            item(key = "logs_controls_header") {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        LogStatusFilter.entries.forEach { filter ->
-                            FilterChip(
-                                selected = state.logStatusFilter == filter,
-                                onClick = { onSelectStatus(filter) },
-                                label = { Text(filter.localizedLabel(isEnglish)) },
-                            )
-                        }
-                        FilterChip(
-                            selected = liveMode,
-                            onClick = { liveMode = !liveMode },
-                            modifier = Modifier.semantics {
-                                stateDescription = if (liveMode) {
-                                    "${strings.liveLogToggle} ${state.liveLogRefreshInterval.localizedLabel(isEnglish)}"
-                                } else {
-                                    if (isEnglish) "Off" else "Nonaktif"
-                                }
-                            },
-                            leadingIcon = {
-                                StatusDot(
-                                    color = if (liveMode) {
-                                        semantic.success
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant
-                                    },
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = strings.liveLogToggle,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                        )
-                        if (liveMode) {
-                            var intervalMenuExpanded by remember { mutableStateOf(false) }
-                            Box {
-                                FilterChip(
-                                    selected = false,
-                                    onClick = { intervalMenuExpanded = true },
-                                    label = {
-                                        Text(
-                                            text = state.liveLogRefreshInterval.localizedLabel(isEnglish),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Rounded.ArrowDropDown,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                )
-                                DropdownMenu(
-                                    expanded = intervalMenuExpanded,
-                                    onDismissRequest = { intervalMenuExpanded = false },
-                                ) {
-                                    LiveLogRefreshInterval.entries.forEach { option ->
-                                        DropdownMenuItem(
-                                            text = { Text(option.localizedLabel(isEnglish)) },
-                                            onClick = {
-                                                intervalMenuExpanded = false
-                                                onSelectLiveLogInterval(option)
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (state.logDeviceFilterId != null || state.logReasonFilter != null) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            state.logDeviceFilterId?.let {
-                                InputChip(
-                                    selected = true,
-                                    onClick = { onSelectDeviceFilter(null, null) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Devices,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = "${strings.filterDevicePrefix}: ${state.logDeviceFilterLabel ?: it}",
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = strings.clearLogDeviceFilter,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    },
-                                )
-                            }
-                            state.logReasonFilter?.let { reason ->
-                                InputChip(
-                                    selected = true,
-                                    onClick = { onSelectReasonFilter(null) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Rounded.FilterList,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = "${strings.filterReasonPrefix}: ${reason.name}",
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = strings.clearLogReasonFilter,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    },
-                                )
-                            }
-                            TextButton(onClick = onClearFilters) {
-                                Text(strings.clearFiltersAction)
-                            }
-                        }
-                    }
-                }
-            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalLazyScrollbar(listState, draggable = true),
+                contentPadding = PaddingValues(
+                    horizontal = NextDnsThemeTokens.screenHorizontal,
+                    vertical = NextDnsThemeTokens.screenVertical,
+                ),
+                verticalArrangement = Arrangement.Top,
+            ) {
 
             if (state.hasLoadedProfileData && !state.settings.valueFor("logs.enabled", fallback = true)) {
                 item(key = "logs_disabled_banner") {
@@ -417,7 +246,9 @@ fun LogsScreen(
                 }
             }
 
-            if (searchQuery.isEmpty() && ((analytics?.totalQueries ?: 0L) > 0L || state.isDetailedAnalyticsExpanded)) {
+            if (searchQuery.isEmpty() && (!liveMode || state.isDetailedAnalyticsExpanded) &&
+                ((analytics?.totalQueries ?: 0L) > 0L || state.isDetailedAnalyticsExpanded)
+            ) {
                 item(key = "analytics_summary") {
                     Box(modifier = Modifier.padding(bottom = 14.dp)) {
                         AnalyticsSummaryGroup(
@@ -693,6 +524,204 @@ fun LogsScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
         }
+        }
+
+        // One UI-style ergonomic bottom dock placing filters and search in the thumb zone.
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding(),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(
+                        alpha = if (NextDnsThemeTokens.isAmoled) 0.5f else 0.35f,
+                    ),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = NextDnsThemeTokens.screenHorizontal,
+                            vertical = 8.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (state.logDeviceFilterId != null || state.logReasonFilter != null) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            state.logDeviceFilterId?.let {
+                                InputChip(
+                                    selected = true,
+                                    onClick = { onSelectDeviceFilter(null, null) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Devices,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "${strings.filterDevicePrefix}: ${state.logDeviceFilterLabel ?: it}",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = strings.clearLogDeviceFilter,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    },
+                                )
+                            }
+                            state.logReasonFilter?.let { reason ->
+                                InputChip(
+                                    selected = true,
+                                    onClick = { onSelectReasonFilter(null) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.FilterList,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "${strings.filterReasonPrefix}: ${reason.name}",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = strings.clearLogReasonFilter,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    },
+                                )
+                            }
+                            TextButton(onClick = onClearFilters) {
+                                Text(strings.clearFiltersAction)
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LogStatusFilter.entries.forEach { filter ->
+                            FilterChip(
+                                selected = state.logStatusFilter == filter,
+                                onClick = { onSelectStatus(filter) },
+                                label = { Text(filter.localizedLabel(isEnglish)) },
+                            )
+                        }
+                        FilterChip(
+                            selected = liveMode,
+                            onClick = { liveMode = !liveMode },
+                            modifier = Modifier.semantics {
+                                stateDescription = if (liveMode) {
+                                    "${strings.liveLogToggle} ${state.liveLogRefreshInterval.localizedLabel(isEnglish)}"
+                                } else {
+                                    if (isEnglish) "Off" else "Nonaktif"
+                                }
+                            },
+                            leadingIcon = {
+                                StatusDot(
+                                    color = if (liveMode) {
+                                        semantic.success
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = strings.liveLogToggle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                        if (liveMode) {
+                            var intervalMenuExpanded by remember { mutableStateOf(false) }
+                            Box {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { intervalMenuExpanded = true },
+                                    label = {
+                                        Text(
+                                            text = state.liveLogRefreshInterval.localizedLabel(isEnglish),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowDropDown,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                )
+                                DropdownMenu(
+                                    expanded = intervalMenuExpanded,
+                                    onDismissRequest = { intervalMenuExpanded = false },
+                                ) {
+                                    LiveLogRefreshInterval.entries.forEach { option ->
+                                        DropdownMenuItem(
+                                            text = { Text(option.localizedLabel(isEnglish)) },
+                                            onClick = {
+                                                intervalMenuExpanded = false
+                                                onSelectLiveLogInterval(option)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = state.logSearchQuery,
+                        onValueChange = onSearchChange,
+                        placeholder = { Text(strings.searchLogsPlaceholder) },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                        },
+                        trailingIcon = {
+                            if (state.logSearchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchChange("") }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = strings.clearSearchDesc,
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
     }
 
     inspectedLogEntry?.let { entry ->
@@ -746,6 +775,10 @@ private fun LogEntryRow(
     }
 
     val firstReason = remember(entry) { entry.effectiveReasonDetails().firstOrNull()?.name }
+    val timeAndDevice = listOfNotNull(
+        formatLogTimestamp(entry.timestamp, isEnglish),
+        entry.deviceName?.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -762,11 +795,9 @@ private fun LogEntryRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            StatusDot(color = dotColor)
-
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text(
                     text = entry.domain,
@@ -776,32 +807,49 @@ private fun LogEntryRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val metaParts = listOfNotNull(
-                    statusText,
-                    formatLogTimestamp(entry.timestamp, isEnglish),
-                    entry.deviceName?.takeIf { it.isNotBlank() },
-                )
-                Text(
-                    text = metaParts.joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = dotColor.copy(alpha = 0.14f),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            StatusDot(color = dotColor, modifier = Modifier.size(6.dp))
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = dotColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (timeAndDevice.isNotEmpty()) {
+                        Text(
+                            text = timeAndDevice,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFeatureSettings = NextDnsThemeTokens.tabularNumbersFeature,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                }
                 if (!firstReason.isNullOrBlank()) {
                     Text(
                         text = firstReason,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (entry.isBlocked) {
-                    Text(
-                        text = strings.whyBlockedAction,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }

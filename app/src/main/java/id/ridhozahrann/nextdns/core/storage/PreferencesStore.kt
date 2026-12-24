@@ -5,7 +5,8 @@ import android.content.Context
 enum class AppThemeMode(val labelId: String, val labelEn: String) {
     SYSTEM("Sistem", "System"),
     LIGHT("Terang", "Light"),
-    DARK("Gelap", "Dark");
+    DARK("Gelap", "Dark"),
+    AMOLED("Hitam OLED", "AMOLED");
 
     fun label(isEnglish: Boolean): String = if (isEnglish) labelEn else labelId
 

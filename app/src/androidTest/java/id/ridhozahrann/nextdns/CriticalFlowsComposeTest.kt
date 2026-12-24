@@ -251,9 +251,10 @@ class CriticalFlowsComposeTest {
         }
 
         val list = composeRule.onNode(hasScrollToNodeAction())
-        list.performScrollToNode(hasText(AppStrings.En.whyBlockedAction))
+        list.performScrollToNode(hasText(entry.domain))
         composeRule.onNodeWithText(entry.domain).assertIsDisplayed()
-        composeRule.onNodeWithText(AppStrings.En.whyBlockedAction).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("OISD").assertIsDisplayed()
+        composeRule.onNodeWithText(entry.domain).performClick()
         composeRule.onNodeWithText(AppStrings.En.whyBlockedMenuTitle).assertIsDisplayed()
     }
 
@@ -700,10 +701,10 @@ class CriticalFlowsComposeTest {
             }
         }
 
-        composeRule.onNodeWithText(AppStrings.En.searchLogsLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.En.searchLogsPlaceholder).assertIsDisplayed()
         val searchField = composeRule.onNode(hasSetTextAction())
         searchField.performTextInput(entry.domain)
-        composeRule.onNodeWithText(AppStrings.En.whyBlockedAction).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(entry.domain).assertIsDisplayed().performClick()
         composeRule.onNodeWithText(AppStrings.En.whyBlockedMenuTitle).assertIsDisplayed()
         composeRule.onAllNodesWithText("OISD").onLast().assertIsDisplayed()
         assertNull(addedRule)
