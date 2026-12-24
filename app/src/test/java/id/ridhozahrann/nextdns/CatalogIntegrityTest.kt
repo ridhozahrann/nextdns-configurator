@@ -55,10 +55,13 @@ class CatalogIntegrityTest {
             "threatIntelligenceFeeds", "aiThreatDetection", "cryptojacking", "dnsRebinding", "nrd",
             "newlyActiveDomains", "algorithmicallyGeneratedDomains", "ddns", "freeHostingDomains",
             "tunnelingEndpoints", "dataDropServices", "residentialHosting", "untrustedCertificates",
-            "dnsPayloadDelivery", "decentralizedWebGateways", "highRiskTlds", "parking",
+            "dnsPayloadDelivery", "dnsDataExfiltration", "fastFluxNetworks",
+            "decentralizedWebGateways", "highRiskTlds", "parking",
         ).all { catalog.findFeature("security", it) != null })
         assertEquals(false, catalog.findFeature("security", "aiThreatDetection")?.isBeta)
         assertEquals(true, catalog.findFeature("security", "dnsPayloadDelivery")?.isBeta)
+        assertEquals(true, catalog.findFeature("security", "dnsDataExfiltration")?.isBeta)
+        assertEquals(true, catalog.findFeature("security", "fastFluxNetworks")?.isBeta)
 
         // Ensure English translations exist for every feature
         for (feature in catalog.features) {
