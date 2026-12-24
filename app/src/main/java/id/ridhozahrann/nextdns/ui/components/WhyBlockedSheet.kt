@@ -1,5 +1,6 @@
 package id.ridhozahrann.nextdns.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -17,6 +19,7 @@ import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +40,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
 import id.ridhozahrann.nextdns.core.i18n.LocalStrings
@@ -354,6 +358,7 @@ fun WhyBlockedSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        modifier = Modifier.statusBarsPadding(),
     ) {
         Column(
             modifier = Modifier
@@ -437,24 +442,28 @@ fun WhyBlockedSheet(
                     SectionHeader(
                         title = if (entry.isBlocked) strings.whyBlockedReasonsTitle else strings.logQueryReasonsTitle,
                     )
-                    explanation.reasons.forEach { item ->
-                        TonalGroup {
-                            Column(
+                    TonalGroup {
+                        explanation.reasons.forEachIndexed { idx, item ->
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    .clickable(onClickLabel = strings.whyBlockedFilterByReason) {
+                                        onFilterByReason(item.reason)
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Text(
                                         text = item.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.weight(1f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
@@ -464,22 +473,19 @@ fun WhyBlockedSheet(
                                             text = item.category.localizedLabel(strings),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                         )
                                     }
                                 }
-                                item.explanation?.let { desc ->
-                                    Text(
-                                        text = desc,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                TextButton(
-                                    onClick = { onFilterByReason(item.reason) },
-                                ) {
-                                    Text(strings.whyBlockedFilterByReason)
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.FilterList,
+                                    contentDescription = strings.whyBlockedFilterByReason,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            if (idx < explanation.reasons.lastIndex) {
+                                GroupDivider()
                             }
                         }
                     }
@@ -502,12 +508,6 @@ fun WhyBlockedSheet(
             }
 
             if (canEdit && entry.isBlocked && relatedRule == null) {
-                SectionHeader(title = strings.whyBlockedActionsTitle)
-                Text(
-                    strings.whyBlockedAllowExactHint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 ActionButton(
                     text = String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain),
                     onClick = {
@@ -521,89 +521,99 @@ fun WhyBlockedSheet(
 
             val canAddExactException = !isExactAllowed &&
                 (!entry.isBlocked || (relatedRule != null && exactRule == null && !relatedRule.active))
-            if (canEdit && (explanation.rootDomain != null || !entry.isBlocked || canAddExactException)) {
-                TextButton(onClick = { showMoreActions = !showMoreActions }) {
-                    Text(if (showMoreActions) strings.whyBlockedFewerActions else strings.whyBlockedMoreActions)
-                    Icon(
-                        imageVector = if (showMoreActions) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                if (showMoreActions) {
-                    if (canAddExactException) {
-                        ActionButton(
-                            text = String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain),
-                            onClick = {
-                                onAllowDomain(explanation.exactDomain)
-                                onDismiss()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            style = ActionButtonStyle.OUTLINED,
-                        )
+            val hasMoreActions = canEdit && (explanation.rootDomain != null || !entry.isBlocked || canAddExactException)
+            if (hasMoreActions || techDetails.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (hasMoreActions) {
+                        TextButton(onClick = { showMoreActions = !showMoreActions }) {
+                            Text(if (showMoreActions) strings.whyBlockedFewerActions else strings.whyBlockedMoreActions)
+                            Icon(
+                                imageVector = if (showMoreActions) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
-                    explanation.rootDomain?.let { root ->
-                        Text(
-                            text = strings.whyBlockedRootNote,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        ActionButton(
-                            text = if (isRootAllowed) {
-                                "$root · ${strings.whyBlockedAlreadyAllowed}"
-                            } else {
-                                String.format(Locale.ROOT, strings.whyBlockedAllowRootFormat, root)
-                            },
-                            onClick = {
-                                onAllowDomain(root)
-                                onDismiss()
-                            },
-                            enabled = !isRootAllowed,
-                            modifier = Modifier.fillMaxWidth(),
-                            style = ActionButtonStyle.OUTLINED,
-                        )
-                    }
-                    if (!entry.isBlocked) {
-                        ActionButton(
-                            text = strings.blockInDenylist,
-                            onClick = {
-                                onBlockDomain(explanation.exactDomain)
-                                onDismiss()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            style = ActionButtonStyle.OUTLINED,
-                        )
+                    if (techDetails.isNotEmpty()) {
+                        TextButton(onClick = { showTechnicalDetails = !showTechnicalDetails }) {
+                            Text(strings.logQueryTechnicalDetails)
+                            Icon(
+                                imageVector = if (showTechnicalDetails) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }
 
-            if (techDetails.isNotEmpty()) {
-                TextButton(onClick = { showTechnicalDetails = !showTechnicalDetails }) {
-                    Text(strings.logQueryTechnicalDetails)
-                    Icon(
-                        imageVector = if (showTechnicalDetails) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+            if (hasMoreActions && showMoreActions) {
+                if (canAddExactException) {
+                    ActionButton(
+                        text = String.format(Locale.ROOT, strings.whyBlockedAllowExactFormat, explanation.exactDomain),
+                        onClick = {
+                            onAllowDomain(explanation.exactDomain)
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        style = ActionButtonStyle.OUTLINED,
                     )
                 }
-                if (showTechnicalDetails) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        techDetails.forEach { detail ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ) {
-                                Text(
-                                    text = detail,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                            }
+                explanation.rootDomain?.let { root ->
+                    Text(
+                        text = strings.whyBlockedRootNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ActionButton(
+                        text = if (isRootAllowed) {
+                            "$root · ${strings.whyBlockedAlreadyAllowed}"
+                        } else {
+                            String.format(Locale.ROOT, strings.whyBlockedAllowRootFormat, root)
+                        },
+                        onClick = {
+                            onAllowDomain(root)
+                            onDismiss()
+                        },
+                        enabled = !isRootAllowed,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = ActionButtonStyle.OUTLINED,
+                    )
+                }
+                if (!entry.isBlocked) {
+                    ActionButton(
+                        text = strings.blockInDenylist,
+                        onClick = {
+                            onBlockDomain(explanation.exactDomain)
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        style = ActionButtonStyle.OUTLINED,
+                    )
+                }
+            }
+
+            if (techDetails.isNotEmpty() && showTechnicalDetails) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    techDetails.forEach { detail ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Text(
+                                text = detail,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
                         }
                     }
                 }

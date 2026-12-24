@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -87,6 +88,7 @@ internal fun ProtectionModeSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        modifier = Modifier.statusBarsPadding(),
     ) {
         Column(
             modifier = Modifier
@@ -437,6 +439,7 @@ internal fun ProtectionLevelSection(
         ModalBottomSheet(
             onDismissRequest = { showGuidePickerSheet = false },
             sheetState = sheetState,
+            modifier = Modifier.statusBarsPadding(),
         ) {
             Column(
                 modifier = Modifier

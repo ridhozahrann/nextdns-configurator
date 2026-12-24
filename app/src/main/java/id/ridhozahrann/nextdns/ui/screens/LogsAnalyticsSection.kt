@@ -159,25 +159,30 @@ internal fun AnalyticsSummaryGroup(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (isExpanded) {
                     Text(
                         text = strings.querySummaryTitle,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
                     )
-                    if (!isExpanded && hasSummary) {
-                        Text(
-                            text = "${fmt.format(displaySummary.totalQueries)} · ${displaySummary.blockedPercent}% ${strings.logStatusBlocked.lowercase(Locale.ROOT)}",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFeatureSettings = NextDnsThemeTokens.tabularNumbersFeature,
-                            ),
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                } else {
+                    Text(
+                        text = if (hasSummary) {
+                            "${fmt.format(displaySummary.totalQueries)} · ${displaySummary.blockedPercent}% ${strings.logStatusBlocked.lowercase(Locale.ROOT)}"
+                        } else {
+                            strings.querySummaryTitle
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFeatureSettings = NextDnsThemeTokens.tabularNumbersFeature,
+                        ),
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
                 TextButton(
                     onClick = onToggleExpanded,
