@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -461,41 +462,16 @@ fun SettingsScreen(
         openPage(null)
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalLazyScrollbar(listState, draggable = true),
-        contentPadding = PaddingValues(horizontal = NextDnsThemeTokens.screenHorizontal, vertical = NextDnsThemeTokens.screenVertical),
-        verticalArrangement = Arrangement.spacedBy(NextDnsThemeTokens.sectionGap),
-    ) {
-        item(key = "settings_search") {
-            OutlinedTextField(
-                value = settingsQuery,
-                onValueChange = {
-                    settingsQuery = it
-                    if (it.isNotBlank()) settingsPage = null
-                },
-                label = { Text(strings.searchSettingsLabel) },
-                placeholder = { Text(strings.searchSettingsPlaceholder) },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
-                },
-                trailingIcon = {
-                    if (settingsQuery.isNotEmpty()) {
-                        IconButton(onClick = { settingsQuery = "" }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = strings.clearSearchDesc,
-                            )
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalLazyScrollbar(listState, draggable = true),
+            contentPadding = PaddingValues(horizontal = NextDnsThemeTokens.screenHorizontal, vertical = NextDnsThemeTokens.screenVertical),
+            verticalArrangement = Arrangement.spacedBy(NextDnsThemeTokens.sectionGap),
+        ) {
 
         if (settingsPage == null && !isSearching) {
             item(key = "settings_hub_profile") {
@@ -1635,6 +1611,54 @@ fun SettingsScreen(
 
         item {
             Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+
+        // One UI-style ergonomic bottom search dock.
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding(),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(
+                        alpha = if (NextDnsThemeTokens.isAmoled) 0.5f else 0.35f,
+                    ),
+                )
+                OutlinedTextField(
+                    value = settingsQuery,
+                    onValueChange = {
+                        settingsQuery = it
+                        if (it.isNotBlank()) settingsPage = null
+                    },
+                    placeholder = { Text(strings.searchSettingsLabel) },
+                    leadingIcon = {
+                        Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                    },
+                    trailingIcon = {
+                        if (settingsQuery.isNotEmpty()) {
+                            IconButton(onClick = { settingsQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = strings.clearSearchDesc,
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = NextDnsThemeTokens.screenHorizontal,
+                            vertical = 8.dp,
+                        ),
+                )
+            }
         }
     }
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,6 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -170,19 +172,21 @@ internal fun TroubleshooterSheet(
         sheetState = sheetState,
         modifier = Modifier.statusBarsPadding(),
     ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("troubleshooter-list")
-                .verticalLazyScrollbar(listState),
-            contentPadding = PaddingValues(
-                start = NextDnsThemeTokens.screenHorizontal,
-                end = NextDnsThemeTokens.screenHorizontal,
-                bottom = NextDnsThemeTokens.sheetBottom,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .testTag("troubleshooter-list")
+                    .verticalLazyScrollbar(listState),
+                contentPadding = PaddingValues(
+                    start = NextDnsThemeTokens.screenHorizontal,
+                    end = NextDnsThemeTokens.screenHorizontal,
+                    bottom = if (logsDisabled) NextDnsThemeTokens.sheetBottom else 16.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -220,65 +224,6 @@ internal fun TroubleshooterSheet(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = strings.refresh,
                             )
-                        }
-                    }
-                }
-
-                if (!logsDisabled) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text(strings.troubleshooterSearchPlaceholder) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = strings.clearSearchDesc,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (availableDevices.size > 1 || selectedDeviceName != null) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FilterChip(
-                                selected = selectedDeviceName == null,
-                                onClick = {
-                                    hasAutoSelectedDevice = true
-                                    selectedDeviceName = null
-                                },
-                                label = { Text(strings.troubleshooterAllDevices) },
-                            )
-                            availableDevices.forEach { device ->
-                                val selected = selectedDeviceName.equals(device, ignoreCase = true)
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = {
-                                        hasAutoSelectedDevice = true
-                                        selectedDeviceName = if (selected) null else device
-                                    },
-                                    label = { Text(device) },
-                                )
-                            }
                         }
                     }
                 }
@@ -579,6 +524,91 @@ internal fun TroubleshooterSheet(
                             modifier = Modifier.fillMaxWidth(),
                             style = ActionButtonStyle.OUTLINED,
                         )
+                    }
+                }
+            }
+            }
+
+            if (!logsDisabled) {
+                // One UI-style ergonomic bottom dock placing device filters and search in the thumb zone.
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(
+                                alpha = if (NextDnsThemeTokens.isAmoled) 0.5f else 0.35f,
+                            ),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = NextDnsThemeTokens.screenHorizontal,
+                                    vertical = 8.dp,
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (availableDevices.size > 1 || selectedDeviceName != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    FilterChip(
+                                        selected = selectedDeviceName == null,
+                                        onClick = {
+                                            hasAutoSelectedDevice = true
+                                            selectedDeviceName = null
+                                        },
+                                        label = { Text(strings.troubleshooterAllDevices) },
+                                    )
+                                    availableDevices.forEach { device ->
+                                        val selected = selectedDeviceName.equals(device, ignoreCase = true)
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = {
+                                                hasAutoSelectedDevice = true
+                                                selectedDeviceName = if (selected) null else device
+                                            },
+                                            label = { Text(device) },
+                                        )
+                                    }
+                                }
+                            }
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text(strings.troubleshooterSearchPlaceholder) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = strings.clearSearchDesc,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }

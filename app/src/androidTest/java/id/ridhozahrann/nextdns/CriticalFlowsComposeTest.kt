@@ -880,7 +880,7 @@ class CriticalFlowsComposeTest {
         composeRule.onNodeWithText(strings.noRecentBlocked).assertDoesNotExist()
         composeRule.onNodeWithText(strings.retryAction).performScrollTo().performClick()
         assertEquals(1, retries)
-        composeRule.onNode(hasSetTextAction()).performScrollTo()
+        composeRule.onNode(hasSetTextAction())
             .performTextInput("https://media.example.com/path")
         composeRule.onNodeWithText(strings.openBlockedLogsAction).performScrollTo().performClick()
         assertEquals("media.example.com", openedQuery)
@@ -1092,7 +1092,6 @@ class CriticalFlowsComposeTest {
         composeRule.onNodeWithText(AppStrings.En.activeBlocked).assertIsDisplayed()
         rules.performScrollToNode(hasText(AppStrings.En.listConflictBadge))
         composeRule.onNodeWithText(AppStrings.En.listConflictBadge).assertIsDisplayed()
-        rules.performScrollToNode(hasText(AppStrings.En.listFilterPaused))
 
         composeRule.onNodeWithText(AppStrings.En.listFilterPaused).performClick()
         composeRule.onNodeWithText("paused-tracker.example").assertIsDisplayed()
@@ -1225,7 +1224,6 @@ class CriticalFlowsComposeTest {
         settingsList.performScrollToNode(hasText(strings.controlRewrites))
         composeRule.onNodeWithText(strings.controlRewrites).assertIsEnabled()
 
-        settingsList.performScrollToNode(searchBox)
         composeRule.onNode(searchBox).performTextReplacement("zzzz_nomatch_xyz")
         composeRule.onNodeWithText(AppStrings.En.noSettingsMatchTitle).assertIsDisplayed()
 
