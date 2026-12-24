@@ -1,0 +1,5 @@
+- Tambahan mode tema AMOLED monokrom murni (hitam, abu-abu netral, putih) dengan aksen warna status semantik yang halus.
+- Pembaruan kartu gaya Material 3 Expressive dengan border hairline, tile metrik Bento di Home (angka tabular sejajar), dan badge ikon status lingkaran.
+- Kontrol segmen sliding pill halus untuk Denylist dan Allowlist di tab Lists.
+- Logs lebih ringkas dengan dock pencarian & filter di bawah ala One UI, ringkasan Query 1 baris, serta tampilan rule/filterlist tanpa penjelasan panjang di Why Blocked & Instant Troubleshooter.
+- Memperbaiki pill atas bottom sheet agar tidak tertutup notch/kamera depan di seluruh sheet.

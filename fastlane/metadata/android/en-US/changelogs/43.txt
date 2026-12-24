@@ -1,0 +1,5 @@
+- Added pure monochrome AMOLED theme mode (black, neutral grey, and white) with subtle semantic status colors.
+- Refreshed cards with Material 3 Expressive segmented corners, hairline borders, Bento Home metric tiles (tabular numerals), and circular status badges.
+- Added an iOS-style sliding pill segmented control for Denylist and Allowlist in Lists.
+- Simplified Logs with a One UI-style bottom search/filter dock, compact single-line Query summary, and cleaner Why Blocked & Instant Troubleshooter rule chips.
+- Fixed bottom sheet top drag handle overlap with center camera cutouts across all sheets.
