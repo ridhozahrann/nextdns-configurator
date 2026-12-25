@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import id.ridhozahrann.nextdns.ui.theme.NextDnsThemeTokens
 
 @Composable
@@ -38,9 +39,9 @@ fun SectionHeader(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.5.sp),
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.semantics { heading() },
         )
         if (!subtitle.isNullOrBlank()) {
@@ -59,16 +60,16 @@ fun TonalGroup(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     border: BorderStroke? = BorderStroke(
-        width = 0.75.dp,
+        width = NextDnsThemeTokens.hairlineBorder,
         color = MaterialTheme.colorScheme.outlineVariant.copy(
-            alpha = if (NextDnsThemeTokens.isAmoled) 0.55f else 0.35f,
+            alpha = if (NextDnsThemeTokens.isAmoled) 0.55f else 0.45f,
         ),
     ),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(NextDnsThemeTokens.cardRadius),
         color = containerColor,
         border = border,
         tonalElevation = 0.dp,
@@ -81,10 +82,20 @@ fun TonalGroup(
 }
 
 fun groupedItemShape(index: Int, count: Int): Shape = when {
-    count <= 1 -> RoundedCornerShape(22.dp)
-    index == 0 -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-    index == count - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 22.dp, bottomEnd = 22.dp)
-    else -> RoundedCornerShape(6.dp)
+    count <= 1 -> RoundedCornerShape(NextDnsThemeTokens.cardRadius)
+    index == 0 -> RoundedCornerShape(
+        topStart = NextDnsThemeTokens.cardRadius,
+        topEnd = NextDnsThemeTokens.cardRadius,
+        bottomStart = NextDnsThemeTokens.innerRadius,
+        bottomEnd = NextDnsThemeTokens.innerRadius,
+    )
+    index == count - 1 -> RoundedCornerShape(
+        topStart = NextDnsThemeTokens.innerRadius,
+        topEnd = NextDnsThemeTokens.innerRadius,
+        bottomStart = NextDnsThemeTokens.cardRadius,
+        bottomEnd = NextDnsThemeTokens.cardRadius,
+    )
+    else -> RoundedCornerShape(NextDnsThemeTokens.innerRadius)
 }
 
 @Composable
@@ -98,13 +109,13 @@ fun GroupedListRow(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = if (index < count - 1) 2.dp else 0.dp),
+            .padding(bottom = if (index < count - 1) NextDnsThemeTokens.rowGap else 0.dp),
         shape = groupedItemShape(index, count),
         color = containerColor,
         border = BorderStroke(
-            width = 0.5.dp,
+            width = NextDnsThemeTokens.hairlineBorder,
             color = MaterialTheme.colorScheme.outlineVariant.copy(
-                alpha = if (NextDnsThemeTokens.isAmoled) 0.48f else 0.28f,
+                alpha = if (NextDnsThemeTokens.isAmoled) 0.48f else 0.35f,
             ),
         ),
         tonalElevation = 0.dp,
@@ -117,8 +128,8 @@ fun GroupedListRow(
 fun GroupDivider(modifier: Modifier = Modifier) {
     HorizontalDivider(
         modifier = modifier.padding(horizontal = 16.dp),
-        thickness = 1.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
+        thickness = NextDnsThemeTokens.hairlineBorder,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
     )
 }
 

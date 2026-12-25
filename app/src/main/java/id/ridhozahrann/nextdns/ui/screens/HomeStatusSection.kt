@@ -90,11 +90,12 @@ internal fun HomeStatusSection(
 
     val statusBorder = when {
         device.requiresSetup() || profile == ProfileHealthStatus.NEEDS_ATTENTION ->
-            BorderStroke(1.dp, semantic.warning.copy(alpha = 0.5f))
-        deviceVerified && profile == ProfileHealthStatus.NO_CRITICAL_ISSUES ->
-            BorderStroke(1.dp, semantic.success.copy(alpha = 0.38f))
+            BorderStroke(1.dp, semantic.warning.copy(alpha = 0.55f))
         else ->
-            BorderStroke(0.75.dp, colors.outlineVariant.copy(alpha = 0.35f))
+            BorderStroke(
+                NextDnsThemeTokens.hairlineBorder,
+                colors.outlineVariant.copy(alpha = if (NextDnsThemeTokens.isAmoled) 0.55f else 0.45f),
+            )
     }
 
     TonalGroup(border = statusBorder) {
