@@ -1,0 +1,4 @@
+- Tambahan mode tema Shield Dark (navy-slate #0F172A) yang bisa dipilih langsung di Android 12+ bersama Material You dan AMOLED monokrom murni.
+- Menghapus Simple mode dan menyatukan menu Advanced ganda sehingga seluruh kontrol non-beta serta DNS Rewrites langsung lengkap di Profile settings (switch beta dipindah ke Preferences).
+- Pembaruan desain Swiss Minimal: Bento Query Summary 3 segmen tanpa kartu bersarang di Home, header seksi lebih tenang, divider hairline 0.5dp, dan status rail kiri di Logs tanpa titik ganda.
+- Merapikan subjudul Settings Hub dan menghapus teks hint redundan di Instant Troubleshooter serta Lists.

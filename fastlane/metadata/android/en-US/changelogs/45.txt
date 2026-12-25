@@ -1,0 +1,4 @@
+- Added Shield Dark theme mode (#0F172A navy-slate) selectable directly on Android 12+ alongside Material You and pure monochrome AMOLED.
+- Removed Simple mode and merged duplicate Advanced menus so all non-beta controls and DNS Rewrites appear together in Profile settings (with beta toggle moved to Preferences).
+- Applied Swiss Minimal design polish: flat 3-segment Bento Query Summary on Home, calmer section headers, 0.5dp hairline dividers, and leading status rails in Logs without duplicate dots.
+- Decluttered Settings Hub subtitles and removed redundant hints in Instant Troubleshooter and Lists.
