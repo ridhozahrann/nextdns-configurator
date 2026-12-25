@@ -66,7 +66,7 @@ data class AppUiState(
     val activeProfile: NextDnsProfile? = null,
     val isMutatingProfile: Boolean = false,
     val privateDnsDeviceName: String = "",
-    val isAdvancedMode: Boolean = false,
+    val isAdvancedMode: Boolean = true,
     val lastChangeTitle: String? = null,
     val lastChangeEnabled: Boolean? = null,
     val lastChangeAtMillis: Long? = null,

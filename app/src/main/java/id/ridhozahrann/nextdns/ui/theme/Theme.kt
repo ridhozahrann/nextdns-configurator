@@ -220,17 +220,20 @@ fun NextDnsTheme(
     val darkTheme = when (themeMode) {
         AppThemeMode.SYSTEM -> isSystemInDarkTheme()
         AppThemeMode.LIGHT -> false
-        AppThemeMode.DARK, AppThemeMode.AMOLED -> true
+        AppThemeMode.DARK, AppThemeMode.SHIELD_DARK, AppThemeMode.AMOLED -> true
     }
     val isAmoled = themeMode == AppThemeMode.AMOLED
+    val isShieldDark = themeMode == AppThemeMode.SHIELD_DARK
 
     val context = LocalContext.current
-    val colorScheme = if (isAmoled) {
-        AmoledMonochromeColorScheme
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else {
-        if (darkTheme) FallbackDarkColorScheme else FallbackLightColorScheme
+    val colorScheme = when {
+        isAmoled -> AmoledMonochromeColorScheme
+        isShieldDark -> FallbackDarkColorScheme
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> FallbackDarkColorScheme
+        else -> FallbackLightColorScheme
     }
     val semanticColors = if (darkTheme) DarkSemanticColors else LightSemanticColors
 

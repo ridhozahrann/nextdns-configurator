@@ -115,6 +115,8 @@ class MainViewModelTest {
     fun `theme mode supports AMOLED and persists selection`() = runTest {
         assertEquals(AppThemeMode.AMOLED, AppThemeMode.fromString("AMOLED"))
         assertEquals(AppThemeMode.AMOLED, AppThemeMode.fromString("amoled"))
+        assertEquals(AppThemeMode.SHIELD_DARK, AppThemeMode.fromString("SHIELD_DARK"))
+        assertEquals(AppThemeMode.SHIELD_DARK, AppThemeMode.fromString("shield_dark"))
         assertEquals(AppThemeMode.SYSTEM, AppThemeMode.fromString("UNKNOWN"))
 
         val prefs = InMemoryPreferencesStore()
@@ -130,6 +132,10 @@ class MainViewModelTest {
         vm.setThemeMode(AppThemeMode.AMOLED)
         assertEquals(AppThemeMode.AMOLED, vm.uiState.value.themeMode)
         assertEquals(AppThemeMode.AMOLED, prefs.themeMode)
+
+        vm.setThemeMode(AppThemeMode.SHIELD_DARK)
+        assertEquals(AppThemeMode.SHIELD_DARK, vm.uiState.value.themeMode)
+        assertEquals(AppThemeMode.SHIELD_DARK, prefs.themeMode)
 
         vm.dispose()
     }

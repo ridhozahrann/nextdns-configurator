@@ -6,6 +6,7 @@ enum class AppThemeMode(val labelId: String, val labelEn: String) {
     SYSTEM("Sistem", "System"),
     LIGHT("Terang", "Light"),
     DARK("Gelap", "Dark"),
+    SHIELD_DARK("Shield Dark", "Shield Dark"),
     AMOLED("Hitam OLED", "AMOLED");
 
     fun label(isEnglish: Boolean): String = if (isEnglish) labelEn else labelId
@@ -135,7 +136,7 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
         .getSharedPreferences("nextdns_app_prefs", Context.MODE_PRIVATE)
 
     override var isAdvancedMode: Boolean
-        get() = prefs.getBoolean("is_advanced_mode", false)
+        get() = prefs.getBoolean("is_advanced_mode", true)
         set(value) = prefs.edit().putBoolean("is_advanced_mode", value).apply()
 
     override var showBetaFeatures: Boolean
@@ -358,7 +359,7 @@ class SharedPreferencesStore(context: Context) : PreferencesStore {
 }
 
 class InMemoryPreferencesStore(
-    override var isAdvancedMode: Boolean = false,
+    override var isAdvancedMode: Boolean = true,
     override var showBetaFeatures: Boolean = true,
     override var themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     override var activeProfileId: String? = null,

@@ -107,29 +107,15 @@ internal fun FeatureMetadata.isTechnicalProfileControl(): Boolean =
     isBeta || !isSimple || (section == "settings" && key.startsWith("performance."))
 
 internal fun FeatureMetadata.isVisibleInProfileControls(
-    advanced: Boolean,
-    modeEnabled: Boolean,
-    betaEnabled: Boolean,
-): Boolean =
-    isTechnicalProfileControl() == advanced &&
-        (!isBeta || betaEnabled) &&
-        (isSimple || (advanced && modeEnabled))
+    advanced: Boolean = false,
+    modeEnabled: Boolean = true,
+    betaEnabled: Boolean = true,
+): Boolean = !isBeta || betaEnabled
 
 internal fun FeatureMetadata.isVisibleInCurrentMode(
-    isAdvancedMode: Boolean,
-    betaEnabled: Boolean,
-): Boolean =
-    isVisibleInProfileControls(
-        advanced = false,
-        modeEnabled = isAdvancedMode,
-        betaEnabled = betaEnabled,
-    ) || (
-        isAdvancedMode && isVisibleInProfileControls(
-            advanced = true,
-            modeEnabled = isAdvancedMode,
-            betaEnabled = betaEnabled,
-        )
-    )
+    isAdvancedMode: Boolean = true,
+    betaEnabled: Boolean = true,
+): Boolean = !isBeta || betaEnabled
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -159,7 +145,7 @@ fun ProfileControlsSheet(
     val strings = LocalStrings.current
     val isEnglish = strings.isEnglish
     val canEdit = state.activeProfile?.canEditSettings != false
-    val advancedMode = advancedOnly && state.isAdvancedMode
+    val advancedMode = true
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingConfirm by remember { mutableStateOf<PendingConfirm?>(null) }
@@ -198,18 +184,14 @@ fun ProfileControlsSheet(
         ProfileControlCategory.SECURITY -> strings.controlSecurity
         ProfileControlCategory.PRIVACY -> strings.controlPrivacy
         ProfileControlCategory.PARENTAL -> strings.controlParental
-        ProfileControlCategory.NEXTDNS_SETTINGS -> if (advancedOnly) {
-            strings.advancedLogSettingsTitle
-        } else {
-            strings.profileLoggingTitle
-        }
+        ProfileControlCategory.NEXTDNS_SETTINGS -> strings.controlNextDnsSettings
         ProfileControlCategory.REWRITES -> strings.controlRewrites
     }
-    val sheetTitle = if (advancedOnly) "${strings.sectionAdvancedSettings} · $categoryTitle" else categoryTitle
+    val sheetTitle = categoryTitle
 
     fun visibleFeatures(section: String): List<FeatureMetadata> =
         state.catalog.featuresForSection(section).filter { feature ->
-            feature.isVisibleInProfileControls(advancedOnly, state.isAdvancedMode, state.showBetaFeatures) &&
+            feature.isVisibleInProfileControls(betaEnabled = state.showBetaFeatures) &&
                 matchesQuery(
                     feature.localizedTitle(isEnglish),
                     feature.localizedDescription(isEnglish),
@@ -523,8 +505,7 @@ fun ProfileControlsSheet(
                     }
 
                     val blocklists = state.catalog.blocklists.filter {
-                        it.isBeta == advancedOnly &&
-                            (!it.isBeta || state.showBetaFeatures) &&
+                        (!it.isBeta || state.showBetaFeatures) &&
                             matchesQuery(it.localizedName(isEnglish), it.localizedImpact(isEnglish), it.id)
                     }
                     if (blocklists.isNotEmpty()) {
@@ -565,7 +546,7 @@ fun ProfileControlsSheet(
                         }
                     }
 
-                    if (!advancedOnly) item {
+                    item {
                         val resolvedRegional = RegionalBlocklistRegistry.resolve(
                             overrideCode = state.regionalBlocklistCode,
                             preferIndonesianFallback = !isEnglish,
@@ -652,7 +633,7 @@ fun ProfileControlsSheet(
                     val natives = state.catalog.natives.filter {
                         matchesQuery(it.localizedName(isEnglish), it.localizedDescription(isEnglish), it.id)
                     }
-                    if (advancedOnly && natives.isNotEmpty()) {
+                    if (natives.isNotEmpty()) {
                         item {
                             SectionHeader(title = strings.nativeTrackingEditorTitle)
                             Spacer(modifier = Modifier.height(6.dp))
@@ -711,7 +692,7 @@ fun ProfileControlsSheet(
                             Spacer(modifier = Modifier.height(16.dp))
                         }
                     }
-                    if (query.isNotEmpty() && features.isEmpty() && blocklists.isEmpty() && (!advancedOnly || natives.isEmpty())) {
+                    if (query.isNotEmpty() && features.isEmpty() && blocklists.isEmpty() && natives.isEmpty()) {
                         item {
                             TonalGroup {
                                 Text(
@@ -751,7 +732,7 @@ fun ProfileControlsSheet(
                     val categories = state.catalog.parentalCategories.filter {
                         matchesQuery(it.localizedName(isEnglish), it.localizedDescription(isEnglish), it.id)
                     }
-                    if (!advancedOnly && categories.isNotEmpty()) {
+                    if (categories.isNotEmpty()) {
                         item {
                             SectionHeader(title = strings.categoriesHeader)
                             Spacer(modifier = Modifier.height(6.dp))
@@ -806,7 +787,7 @@ fun ProfileControlsSheet(
                     val filteredServices = state.catalog.parentalServices.filter { svc ->
                         matchesQuery(svc.localizedName(isEnglish), svc.id)
                     }
-                    if (!advancedOnly && state.catalog.parentalServices.isNotEmpty()) {
+                    if (state.catalog.parentalServices.isNotEmpty()) {
                         item {
                             SectionHeader(title = strings.servicesHeader)
                             Spacer(modifier = Modifier.height(6.dp))
@@ -872,7 +853,7 @@ fun ProfileControlsSheet(
                         }
                     }
 
-                    if (advancedOnly) item {
+                    item {
                         SectionHeader(
                             title = "${strings.recreationHeader} (${state.parentalControl.recreation.timezone})",
                             subtitle = strings.recreationSubtitle,
@@ -1047,7 +1028,7 @@ fun ProfileControlsSheet(
                     }
                     }
 
-                    if (advancedOnly && canEdit) {
+                    if (canEdit) {
                         item {
                             TonalGroup {
                                 Row(
@@ -1112,7 +1093,7 @@ fun ProfileControlsSheet(
                             )
                         }
                     }
-                    if (query.isNotEmpty() && features.isEmpty() && !advancedMode && !(advancedOnly && canEdit) && !(advancedMode && unknown.isNotEmpty())) {
+                    if (query.isNotEmpty() && features.isEmpty() && !advancedMode && !canEdit && !(advancedMode && unknown.isNotEmpty())) {
                         item {
                             TonalGroup {
                                 Text(
