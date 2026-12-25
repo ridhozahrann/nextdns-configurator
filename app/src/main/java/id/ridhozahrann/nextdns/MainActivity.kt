@@ -79,12 +79,18 @@ class MainActivity : ComponentActivity() {
         val isSystemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         val initialDarkTheme = when (initialThemeMode) {
-            AppThemeMode.DARK, AppThemeMode.AMOLED -> true
+            AppThemeMode.DARK, AppThemeMode.SHIELD_DARK, AppThemeMode.AMOLED -> true
             AppThemeMode.LIGHT -> false
             AppThemeMode.SYSTEM -> isSystemDark
         }
         window.setBackgroundDrawable(
-            ColorDrawable(launchBackgroundColorInt(initialDarkTheme, amoled = initialThemeMode == AppThemeMode.AMOLED)),
+            ColorDrawable(
+                launchBackgroundColorInt(
+                    initialDarkTheme,
+                    amoled = initialThemeMode == AppThemeMode.AMOLED,
+                    shieldDark = initialThemeMode == AppThemeMode.SHIELD_DARK,
+                ),
+            ),
         )
         applySecureWindowFlag(initialPrefs.appLockEnabled && initialPrefs.hideAppPreview)
         enableEdgeToEdge(
@@ -98,7 +104,7 @@ class MainActivity : ComponentActivity() {
             val darkTheme = when (state.themeMode) {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
                 AppThemeMode.LIGHT -> false
-                AppThemeMode.DARK, AppThemeMode.AMOLED -> true
+                AppThemeMode.DARK, AppThemeMode.SHIELD_DARK, AppThemeMode.AMOLED -> true
             }
 
             LaunchedEffect(state.activeProfile?.id, state.activeProfile?.name) {
@@ -112,7 +118,7 @@ class MainActivity : ComponentActivity() {
                         val nightMode = when (state.themeMode) {
                             AppThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
                             AppThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
-                            AppThemeMode.DARK, AppThemeMode.AMOLED -> UiModeManager.MODE_NIGHT_YES
+                            AppThemeMode.DARK, AppThemeMode.SHIELD_DARK, AppThemeMode.AMOLED -> UiModeManager.MODE_NIGHT_YES
                         }
                         uiModeManager?.setApplicationNightMode(nightMode)
                     }
@@ -125,7 +131,13 @@ class MainActivity : ComponentActivity() {
 
             DisposableEffect(darkTheme, state.themeMode) {
                 window.setBackgroundDrawable(
-                    ColorDrawable(launchBackgroundColorInt(darkTheme, amoled = state.themeMode == AppThemeMode.AMOLED)),
+                    ColorDrawable(
+                        launchBackgroundColorInt(
+                            darkTheme,
+                            amoled = state.themeMode == AppThemeMode.AMOLED,
+                            shieldDark = state.themeMode == AppThemeMode.SHIELD_DARK,
+                        ),
+                    ),
                 )
                 val barStyle = systemBarStyleFor(darkTheme)
                 enableEdgeToEdge(
@@ -352,8 +364,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun launchBackgroundColorInt(darkTheme: Boolean, amoled: Boolean = false): Int = when {
+    private fun launchBackgroundColorInt(
+        darkTheme: Boolean,
+        amoled: Boolean = false,
+        shieldDark: Boolean = false,
+    ): Int = when {
         amoled -> LAUNCH_BG_AMOLED
+        shieldDark -> LAUNCH_BG_SHIELD_DARK
         darkTheme -> LAUNCH_BG_DARK
         else -> LAUNCH_BG_LIGHT
     }
@@ -366,8 +383,9 @@ class MainActivity : ComponentActivity() {
         }
 
     private companion object {
-        const val LAUNCH_BG_LIGHT = 0xFFF8F9FD.toInt()
-        const val LAUNCH_BG_DARK = 0xFF111318.toInt()
+        const val LAUNCH_BG_LIGHT = 0xFFFAFAFA.toInt()
+        const val LAUNCH_BG_DARK = 0xFF0F172A.toInt()
+        const val LAUNCH_BG_SHIELD_DARK = 0xFF0F172A.toInt()
         const val LAUNCH_BG_AMOLED = 0xFF000000.toInt()
     }
 }
