@@ -151,9 +151,9 @@ internal fun ProtectionLevelSection(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = strings.protectionLevelHeader,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.5.sp),
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp).semantics { heading() },
         )
         TonalGroup {
@@ -164,16 +164,26 @@ internal fun ProtectionLevelSection(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = String.format(Locale.ROOT, strings.currentModeFormat, detectedModeText),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(
-                    onClick = { showGuidePickerSheet = true },
-                    enabled = !state.isApplyingGuidePreset,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("${strings.guideReferenceLabel} · ${selectedRepo.displayName}")
+                    Text(
+                        text = String.format(Locale.ROOT, strings.currentModeFormat, detectedModeText),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = { showGuidePickerSheet = true },
+                        enabled = !state.isApplyingGuidePreset,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text(selectedRepo.displayName, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
 
                 Column(

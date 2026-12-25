@@ -49,16 +49,16 @@ private val LightSemanticColors = NextDnsSemanticColors(
 )
 
 private val DarkSemanticColors = NextDnsSemanticColors(
-    success = Color(0xFF81C784),
-    onSuccess = Color(0xFF003910),
-    successContainer = Color(0xFF0F4D1E),
-    onSuccessContainer = Color(0xFFD7F5DB),
+    success = Color(0xFF22C55E),
+    onSuccess = Color(0xFF052E16),
+    successContainer = Color(0xFF0F3D22),
+    onSuccessContainer = Color(0xFFDCFCE7),
     offContainer = Color(0xFF4F3A00),
     onOffContainer = Color(0xFFFFE18A),
-    warning = Color(0xFFFFB74D),
-    onWarning = Color(0xFF472100),
-    warningContainer = Color(0xFF5D2D00),
-    onWarningContainer = Color(0xFFFFE4CE),
+    warning = Color(0xFFF59E0B),
+    onWarning = Color(0xFF451A03),
+    warningContainer = Color(0xFF4A2504),
+    onWarningContainer = Color(0xFFFEF3C7),
 )
 
 val LocalSemanticColors = staticCompositionLocalOf { LightSemanticColors }
@@ -69,6 +69,10 @@ object NextDnsThemeTokens {
     val screenVertical = 12.dp
     val sectionGap = 16.dp
     val sheetBottom = 28.dp
+    val cardRadius = 20.dp
+    val innerRadius = 6.dp
+    val rowGap = 2.dp
+    val hairlineBorder = 0.5.dp
     const val tabularNumbersFeature = "tnum"
 
     val semantic: NextDnsSemanticColors
@@ -80,75 +84,94 @@ object NextDnsThemeTokens {
 
 private val DefaultTypography = Typography()
 private val AppTypography = DefaultTypography.copy(
-    titleLarge = DefaultTypography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-    titleMedium = DefaultTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    titleSmall = DefaultTypography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+    titleLarge = DefaultTypography.titleLarge.copy(
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.3).sp,
+    ),
+    titleMedium = DefaultTypography.titleMedium.copy(
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.15).sp,
+    ),
+    titleSmall = DefaultTypography.titleSmall.copy(
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.sp,
+    ),
     bodySmall = DefaultTypography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
-    labelSmall = DefaultTypography.labelSmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+    labelMedium = DefaultTypography.labelMedium.copy(
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.25.sp,
+    ),
+    labelSmall = DefaultTypography.labelSmall.copy(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.1.sp,
+    ),
 )
 
 private val AppShapes = Shapes(extraLarge = RoundedCornerShape(24.dp))
 
 private val FallbackLightColorScheme = lightColorScheme(
-    primary = Color(0xFF0061A4),
+    primary = Color(0xFF18181B),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFD1E4FF),
-    onPrimaryContainer = Color(0xFF001D36),
-    secondary = Color(0xFF535F70),
+    primaryContainer = Color(0xFFE4E4E7),
+    onPrimaryContainer = Color(0xFF09090B),
+    secondary = Color(0xFF3F3F46),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFD7E3F7),
-    onSecondaryContainer = Color(0xFF101C2B),
-    tertiary = Color(0xFF6B5778),
+    secondaryContainer = Color(0xFFE8ECF0),
+    onSecondaryContainer = Color(0xFF18181B),
+    tertiary = Color(0xFF2563EB),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFF2DAFF),
-    onTertiaryContainer = Color(0xFF251431),
-    error = Color(0xFFBA1A1A),
+    tertiaryContainer = Color(0xFFDBEAFE),
+    onTertiaryContainer = Color(0xFF1E3A8A),
+    error = Color(0xFFDC2626),
     onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
-    background = Color(0xFFF8F9FD),
-    onBackground = Color(0xFF191C20),
-    surface = Color(0xFFF8F9FD),
-    onSurface = Color(0xFF191C20),
-    surfaceVariant = Color(0xFFDFE2EB),
-    onSurfaceVariant = Color(0xFF43474E),
-    outlineVariant = Color(0xFFC3C7CF),
+    errorContainer = Color(0xFFFEE2E2),
+    onErrorContainer = Color(0xFF7F1D1D),
+    background = Color(0xFFFAFAFA),
+    onBackground = Color(0xFF09090B),
+    surface = Color(0xFFFAFAFA),
+    onSurface = Color(0xFF09090B),
+    surfaceVariant = Color(0xFFF4F4F5),
+    onSurfaceVariant = Color(0xFF52525B),
+    outline = Color(0xFFA1A1AA),
+    outlineVariant = Color(0xFFE4E4E7),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF2F3F8),
-    surfaceContainer = Color(0xFFECEEF3),
-    surfaceContainerHigh = Color(0xFFE6E8ED),
-    surfaceContainerHighest = Color(0xFFE1E2E8),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFF4F4F5),
+    surfaceContainerHigh = Color(0xFFECEEF1),
+    surfaceContainerHighest = Color(0xFFE4E4E7),
 )
 
 private val FallbackDarkColorScheme = darkColorScheme(
-    primary = Color(0xFF9ECAFF),
-    onPrimary = Color(0xFF003258),
-    primaryContainer = Color(0xFF00497D),
-    onPrimaryContainer = Color(0xFFD1E4FF),
-    secondary = Color(0xFFBBC7DB),
-    onSecondary = Color(0xFF253140),
-    secondaryContainer = Color(0xFF3B4858),
-    onSecondaryContainer = Color(0xFFD7E3F7),
-    tertiary = Color(0xFFD6BEE4),
-    onTertiary = Color(0xFF3B2948),
-    tertiaryContainer = Color(0xFF523F5F),
-    onTertiaryContainer = Color(0xFFF2DAFF),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF111318),
-    onBackground = Color(0xFFE2E2E9),
-    surface = Color(0xFF111318),
-    onSurface = Color(0xFFE2E2E9),
-    surfaceVariant = Color(0xFF43474E),
-    onSurfaceVariant = Color(0xFFC3C7CF),
-    outlineVariant = Color(0xFF43474E),
-    surfaceContainerLowest = Color(0xFF0C0E13),
-    surfaceContainerLow = Color(0xFF191C20),
-    surfaceContainer = Color(0xFF1D2024),
-    surfaceContainerHigh = Color(0xFF282A2F),
-    surfaceContainerHighest = Color(0xFF33353A),
+    primary = Color(0xFF60A5FA),
+    onPrimary = Color(0xFF0F172A),
+    primaryContainer = Color(0xFF1E3A5F),
+    onPrimaryContainer = Color(0xFFDBEAFE),
+    secondary = Color(0xFF94A3B8),
+    onSecondary = Color(0xFF0F172A),
+    secondaryContainer = Color(0xFF1E293B),
+    onSecondaryContainer = Color(0xFFE2E8F0),
+    tertiary = Color(0xFF22C55E),
+    onTertiary = Color(0xFF052E16),
+    tertiaryContainer = Color(0xFF0F3D22),
+    onTertiaryContainer = Color(0xFFDCFCE7),
+    error = Color(0xFFF87171),
+    onError = Color(0xFF450A0A),
+    errorContainer = Color(0xFF451214),
+    onErrorContainer = Color(0xFFFEE2E2),
+    background = Color(0xFF0F172A),
+    onBackground = Color(0xFFF1F5F9),
+    surface = Color(0xFF0F172A),
+    onSurface = Color(0xFFF1F5F9),
+    surfaceVariant = Color(0xFF1E293B),
+    onSurfaceVariant = Color(0xFF94A3B8),
+    outline = Color(0xFF475569),
+    outlineVariant = Color(0xFF273449),
+    surfaceContainerLowest = Color(0xFF0B1120),
+    surfaceContainerLow = Color(0xFF162032),
+    surfaceContainer = Color(0xFF192134),
+    surfaceContainerHigh = Color(0xFF222D42),
+    surfaceContainerHighest = Color(0xFF2B3850),
 )
 
 private val AmoledMonochromeColorScheme = darkColorScheme(
@@ -197,17 +220,20 @@ fun NextDnsTheme(
     val darkTheme = when (themeMode) {
         AppThemeMode.SYSTEM -> isSystemInDarkTheme()
         AppThemeMode.LIGHT -> false
-        AppThemeMode.DARK, AppThemeMode.AMOLED -> true
+        AppThemeMode.DARK, AppThemeMode.SHIELD_DARK, AppThemeMode.AMOLED -> true
     }
     val isAmoled = themeMode == AppThemeMode.AMOLED
+    val isShieldDark = themeMode == AppThemeMode.SHIELD_DARK
 
     val context = LocalContext.current
-    val colorScheme = if (isAmoled) {
-        AmoledMonochromeColorScheme
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else {
-        if (darkTheme) FallbackDarkColorScheme else FallbackLightColorScheme
+    val colorScheme = when {
+        isAmoled -> AmoledMonochromeColorScheme
+        isShieldDark -> FallbackDarkColorScheme
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> FallbackDarkColorScheme
+        else -> FallbackLightColorScheme
     }
     val semanticColors = if (darkTheme) DarkSemanticColors else LightSemanticColors
 

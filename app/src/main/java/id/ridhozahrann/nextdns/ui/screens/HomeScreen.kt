@@ -2,6 +2,7 @@ package id.ridhozahrann.nextdns.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import id.ridhozahrann.nextdns.core.backup.ProfileConfigDiffSummary
 import id.ridhozahrann.nextdns.core.health.ProfileHealthAuditor
 import id.ridhozahrann.nextdns.core.i18n.AppStrings
@@ -585,9 +587,9 @@ private fun HomeQuerySummary(
         ) {
             Text(
                 text = strings.querySummaryTitle,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.5.sp),
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .weight(1f)
                     .semantics { heading() },
@@ -674,76 +676,114 @@ private fun HomeQuerySummary(
             }
         }
 
-        TonalGroup {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(statsAlpha)
-                    .clickable { onOpenLogs(state.analytics.blockedQueries > 0) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                        val compact = maxWidth < 220.dp || LocalDensity.current.fontScale >= 1.3f
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            maxItemsInEachRow = if (compact) 1 else 3,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
+        // Swiss flat segmented Bento telemetry strip (no nested card-inside-card).
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(statsAlpha)
+                .clip(RoundedCornerShape(NextDnsThemeTokens.cardRadius))
+                .clickable { onOpenLogs(state.analytics.blockedQueries > 0) },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val compact = maxWidth < 260.dp || LocalDensity.current.fontScale >= 1.3f
+                val metrics = listOf(
+                    Triple(
+                        strings.queriesLabel,
+                        formatCompactCount(state.analytics.totalQueries, isEnglish),
+                        MaterialTheme.colorScheme.onSurface,
+                    ),
+                    Triple(
+                        strings.blockedLabel,
+                        formatCompactCount(state.analytics.blockedQueries, isEnglish),
+                        MaterialTheme.colorScheme.error,
+                    ),
+                    Triple(
+                        strings.blockRateLabel,
+                        "${state.analytics.blockedPercent}%",
+                        if (state.analytics.blockedPercent > 0) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    ),
+                )
+                if (compact) {
+                    Column(verticalArrangement = Arrangement.spacedBy(NextDnsThemeTokens.rowGap)) {
+                        metrics.forEachIndexed { index, (label, value, color) ->
+                            val shape = when (index) {
+                                0 -> RoundedCornerShape(
+                                    topStart = NextDnsThemeTokens.cardRadius,
+                                    topEnd = NextDnsThemeTokens.cardRadius,
+                                    bottomStart = NextDnsThemeTokens.innerRadius,
+                                    bottomEnd = NextDnsThemeTokens.innerRadius,
+                                )
+                                metrics.lastIndex -> RoundedCornerShape(
+                                    topStart = NextDnsThemeTokens.innerRadius,
+                                    topEnd = NextDnsThemeTokens.innerRadius,
+                                    bottomStart = NextDnsThemeTokens.cardRadius,
+                                    bottomEnd = NextDnsThemeTokens.cardRadius,
+                                )
+                                else -> RoundedCornerShape(NextDnsThemeTokens.innerRadius)
+                            }
                             HeroStatColumn(
-                                label = strings.queriesLabel,
-                                value = formatCompactCount(state.analytics.totalQueries, isEnglish),
-                                modifier = Modifier.weight(1f),
+                                label = label,
+                                value = value,
+                                valueColor = color,
+                                shape = shape,
+                                modifier = Modifier.fillMaxWidth(),
                             )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(NextDnsThemeTokens.rowGap),
+                    ) {
+                        metrics.forEachIndexed { index, (label, value, color) ->
+                            val shape = when (index) {
+                                0 -> RoundedCornerShape(
+                                    topStart = NextDnsThemeTokens.cardRadius,
+                                    bottomStart = NextDnsThemeTokens.cardRadius,
+                                    topEnd = NextDnsThemeTokens.innerRadius,
+                                    bottomEnd = NextDnsThemeTokens.innerRadius,
+                                )
+                                metrics.lastIndex -> RoundedCornerShape(
+                                    topStart = NextDnsThemeTokens.innerRadius,
+                                    bottomStart = NextDnsThemeTokens.innerRadius,
+                                    topEnd = NextDnsThemeTokens.cardRadius,
+                                    bottomEnd = NextDnsThemeTokens.cardRadius,
+                                )
+                                else -> RoundedCornerShape(NextDnsThemeTokens.innerRadius)
+                            }
                             HeroStatColumn(
-                                label = strings.blockedLabel,
-                                value = formatCompactCount(state.analytics.blockedQueries, isEnglish),
-                                valueColor = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.weight(1f),
-                            )
-                            HeroStatColumn(
-                                label = strings.blockRateLabel,
-                                value = "${state.analytics.blockedPercent}%",
-                                valueColor = if (state.analytics.blockedPercent > 0) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
+                                label = label,
+                                value = value,
+                                valueColor = color,
+                                shape = shape,
                                 modifier = Modifier.weight(1f),
                             )
                         }
                     }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = strings.navLogs,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
                 }
+            }
 
-                if (state.analytics.totalQueries > 0L) {
-                    val blockedFrac = (state.analytics.blockedQueries.toFloat() / state.analytics.totalQueries.toFloat())
-                        .coerceIn(0.02f, 1f)
-                    Row(
+            if (state.analytics.totalQueries > 0L) {
+                val blockedFrac = (state.analytics.blockedQueries.toFloat() / state.analytics.totalQueries.toFloat())
+                    .coerceIn(0.02f, 1f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(semantic.success.copy(alpha = 0.28f)),
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(semantic.success.copy(alpha = 0.35f)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(blockedFrac)
-                                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.85f)),
-                        )
-                    }
+                            .fillMaxHeight()
+                            .fillMaxWidth(blockedFrac)
+                            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.85f)),
+                    )
                 }
             }
         }
@@ -957,32 +997,41 @@ private fun HeroStatColumn(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = RoundedCornerShape(NextDnsThemeTokens.cardRadius),
     valueColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = NextDnsThemeTokens.hairlineBorder,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(
+                alpha = if (NextDnsThemeTokens.isAmoled) 0.52f else 0.40f,
+            ),
+        ),
         tonalElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    letterSpacing = 0.3.sp,
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium.copy(
+                style = MaterialTheme.typography.titleLarge.copy(
                     fontFeatureSettings = NextDnsThemeTokens.tabularNumbersFeature,
                 ),
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 color = valueColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

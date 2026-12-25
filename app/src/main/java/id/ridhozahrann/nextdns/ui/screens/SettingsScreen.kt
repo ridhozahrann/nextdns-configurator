@@ -152,12 +152,11 @@ fun settingsMatchesQuery(query: String, vararg terms: String): Boolean {
 }
 
 private enum class SettingsPage {
-    PROFILE, BACKUP, DEVICE, PREFERENCES, ACCOUNT, APP_LOCK, ADVANCED, ABOUT,
+    PROFILE, BACKUP, DEVICE, PREFERENCES, ACCOUNT, APP_LOCK, ABOUT,
 }
 
 private data class ProfileControlDestination(
     val category: ProfileControlCategory,
-    val advanced: Boolean = false,
 )
 
 @Composable
@@ -301,9 +300,14 @@ fun SettingsScreen(
         settingsQuery,
         strings.sectionPreferences,
         strings.appearanceLabel,
+        strings.showBetaTitle,
         "theme",
         "dark",
         "light",
+        "shield dark",
+        "amoled",
+        "beta",
+        "experimental",
     )
     val showDeviceDns = settingsMatchesQuery(
         settingsQuery,
@@ -324,36 +328,27 @@ fun SettingsScreen(
         strings.controlPrivacy,
         strings.controlParental,
         strings.profileLoggingTitle,
+        strings.controlNextDnsSettings,
+        strings.controlRewrites,
+        strings.nativeTrackingEditorTitle,
+        strings.recreationHeader,
+        strings.logRetentionTitle,
+        strings.logLocationTitle,
+        strings.clearLogsTitle,
         "security",
         "blocklist",
         "parental",
         "query logs",
         "query logging",
         "block page",
-        *profileSearchTerms,
-    )
-    val showAdvanced = settingsMatchesQuery(
-        settingsQuery,
-        strings.sectionAdvancedSettings,
-        strings.advancedSettingsSummary,
-        strings.advancedModeTitle,
-        strings.showBetaTitle,
-        strings.controlRewrites,
-        strings.controlNextDnsSettings,
-        strings.nativeTrackingEditorTitle,
-        strings.recreationHeader,
-        strings.logRetentionTitle,
-        strings.logLocationTitle,
-        strings.clearLogsTitle,
-        "beta",
         "tld",
         "ecs",
         "cname",
         "cache",
         "logs",
-        "experimental",
         "web3",
         "recreation timezone",
+        *profileSearchTerms,
         *advancedSearchTerms,
     )
     val showBackup = settingsMatchesQuery(
@@ -437,7 +432,6 @@ fun SettingsScreen(
     val visibleBackup = sectionVisible(SettingsPage.BACKUP, showBackup)
     val visibleAccount = sectionVisible(SettingsPage.ACCOUNT, showAccount)
     val visibleAppSecurity = sectionVisible(SettingsPage.APP_LOCK, showAppSecurity)
-    val visibleAdvanced = sectionVisible(SettingsPage.ADVANCED, showAdvanced)
     val visibleAbout = sectionVisible(SettingsPage.ABOUT, showAbout)
 
     fun openPage(page: SettingsPage?) {
@@ -447,9 +441,9 @@ fun SettingsScreen(
         coroutineScope.launch { listState.scrollToItem(0) }
     }
 
-    fun openProfileControl(category: ProfileControlCategory, advanced: Boolean = false) {
+    fun openProfileControl(category: ProfileControlCategory) {
         focusManager.clearFocus()
-        activeControl = ProfileControlDestination(category, advanced)
+        activeControl = ProfileControlDestination(category)
     }
 
     LaunchedEffect(openProfileSettingsRequest) {
@@ -480,7 +474,7 @@ fun SettingsScreen(
                     ProfileControlRow(
                         icon = Icons.Rounded.Tune,
                         title = strings.sectionProfileControls,
-                        subtitle = strings.sectionProfileControlsSubtitle,
+                        subtitle = state.activeProfile?.name,
                         onClick = { openPage(SettingsPage.PROFILE) },
                     )
                     GroupDivider()
@@ -497,7 +491,7 @@ fun SettingsScreen(
                     ProfileControlRow(
                         icon = Icons.Rounded.Dns,
                         title = strings.sectionDeviceDns,
-                        subtitle = strings.deviceDnsHint,
+                        subtitle = state.privateDnsDeviceName.takeIf { it.isNotBlank() },
                         onClick = { openPage(SettingsPage.DEVICE) },
                     )
                     GroupDivider()
@@ -511,7 +505,7 @@ fun SettingsScreen(
                     ProfileControlRow(
                         icon = Icons.Rounded.Key,
                         title = strings.sectionAccount,
-                        subtitle = strings.accountsEncryptedNote,
+                        subtitle = state.activeAccount?.label?.takeIf { it.isNotBlank() },
                         onClick = { openPage(SettingsPage.ACCOUNT) },
                     )
                     GroupDivider()
@@ -526,16 +520,8 @@ fun SettingsScreen(
             item(key = "settings_hub_advanced") {
                 TonalGroup {
                     ProfileControlRow(
-                        icon = Icons.Rounded.Code,
-                        title = strings.sectionAdvancedSettings,
-                        subtitle = strings.advancedSettingsSummary,
-                        onClick = { openPage(SettingsPage.ADVANCED) },
-                    )
-                    GroupDivider()
-                    ProfileControlRow(
                         icon = Icons.Rounded.RocketLaunch,
                         title = strings.sectionAboutAndUpdates,
-                        subtitle = strings.aboutPrivacyNote,
                         onClick = { openPage(SettingsPage.ABOUT) },
                     )
                 }
@@ -569,7 +555,7 @@ fun SettingsScreen(
         }
 
         if (isSearching && !visiblePrefs && !visibleDeviceDns && !visibleControls && !visibleBackup &&
-            !visibleAccount && !visibleAppSecurity && !visibleAdvanced && !visibleAbout
+            !visibleAccount && !visibleAppSecurity && !visibleAbout
         ) {
             item(key = "settings_empty_search") {
                 TonalGroup {
@@ -770,9 +756,17 @@ fun SettingsScreen(
 
                     ProfileControlRow(
                         icon = Icons.Rounded.Tune,
-                        title = strings.profileLoggingTitle,
-                        subtitle = strings.profileLoggingSummary,
+                        title = strings.controlNextDnsSettings,
+                        subtitle = strings.advancedLogSettingsSummary,
                         onClick = { openProfileControl(ProfileControlCategory.NEXTDNS_SETTINGS) },
+                    )
+                    GroupDivider()
+
+                    ProfileControlRow(
+                        icon = Icons.Rounded.SwapHoriz,
+                        title = strings.controlRewrites,
+                        subtitle = String.format(Locale.ROOT, strings.rewritesSummaryFormat, state.rewrites.size),
+                        onClick = { openProfileControl(ProfileControlCategory.REWRITES) },
                     )
                 }
             }
@@ -866,79 +860,12 @@ fun SettingsScreen(
                             subtitle = state.themeMode.label(isEnglish),
                             onClick = { showThemeDialog = true },
                         )
-                    }
-                }
-            }
-        }
-
-        if (visibleAdvanced) {
-            item(key = "settings_advanced") {
-                val canOpenAdvancedSecurity = state.isAdvancedMode ||
-                    state.catalog.featuresForSection("security").any {
-                        it.isVisibleInProfileControls(true, state.isAdvancedMode, state.showBetaFeatures)
-                    }
-                val canOpenAdvancedLogs = canEdit || state.isAdvancedMode ||
-                    state.catalog.featuresForSection("settings").any {
-                        it.isVisibleInProfileControls(true, state.isAdvancedMode, state.showBetaFeatures)
-                    }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader(title = strings.sectionAdvancedSettings, subtitle = profileContext)
-                    TonalGroup {
-                        AdvancedSettingsSwitch(
-                            title = strings.advancedModeTitle,
-                            subtitle = strings.advancedModeSubtitle,
-                            checked = state.isAdvancedMode,
-                            onCheckedChange = onSetAdvancedMode,
-                        )
                         GroupDivider()
                         AdvancedSettingsSwitch(
                             title = strings.showBetaTitle,
                             subtitle = strings.showBetaSubtitle,
                             checked = state.showBetaFeatures,
                             onCheckedChange = onSetShowBeta,
-                        )
-                    }
-                    TonalGroup {
-                        ProfileControlRow(
-                            icon = Icons.Rounded.Security,
-                            title = strings.controlSecurity,
-                            subtitle = if (canOpenAdvancedSecurity) strings.advancedSecuritySummary else strings.advancedModeRequired,
-                            enabled = canOpenAdvancedSecurity,
-                            onClick = { openProfileControl(ProfileControlCategory.SECURITY, advanced = true) },
-                        )
-                        GroupDivider()
-                        ProfileControlRow(
-                            icon = Icons.Rounded.PrivacyTip,
-                            title = strings.controlPrivacy,
-                            subtitle = strings.advancedPrivacySummary,
-                            onClick = { openProfileControl(ProfileControlCategory.PRIVACY, advanced = true) },
-                        )
-                        GroupDivider()
-                        ProfileControlRow(
-                            icon = Icons.Rounded.FamilyRestroom,
-                            title = strings.controlParental,
-                            subtitle = strings.advancedParentalSummary,
-                            onClick = { openProfileControl(ProfileControlCategory.PARENTAL, advanced = true) },
-                        )
-                        GroupDivider()
-                        ProfileControlRow(
-                            icon = Icons.Rounded.Tune,
-                            title = strings.advancedLogSettingsTitle,
-                            subtitle = if (canOpenAdvancedLogs) strings.advancedLogSettingsSummary else strings.advancedModeRequired,
-                            enabled = canOpenAdvancedLogs,
-                            onClick = { openProfileControl(ProfileControlCategory.NEXTDNS_SETTINGS, advanced = true) },
-                        )
-                        GroupDivider()
-                        ProfileControlRow(
-                            icon = Icons.Rounded.SwapHoriz,
-                            title = strings.controlRewrites,
-                            subtitle = if (state.isAdvancedMode) {
-                                String.format(Locale.ROOT, strings.rewritesSummaryFormat, state.rewrites.size)
-                            } else {
-                                strings.advancedModeRequired
-                            },
-                            enabled = state.isAdvancedMode,
-                            onClick = { openProfileControl(ProfileControlCategory.REWRITES, advanced = true) },
                         )
                     }
                 }
@@ -1667,7 +1594,6 @@ fun SettingsScreen(
         ProfileControlsSheet(
             category = destination.category,
             state = state,
-            advancedOnly = destination.advanced,
             onToggleSectionBoolean = onToggleSectionBoolean,
             onToggleBlocklist = onToggleBlocklist,
             onToggleNative = onToggleNative,

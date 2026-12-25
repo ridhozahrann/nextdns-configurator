@@ -106,7 +106,7 @@ internal fun AdvancedSettingsSwitch(
 internal fun ProfileControlRow(
     icon: ImageVector,
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
@@ -136,13 +136,15 @@ internal fun ProfileControlRow(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                    alpha = if (enabled) 1f else 0.7f,
-                ),
-            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                        alpha = if (enabled) 1f else 0.7f,
+                    ),
+                )
+            }
         }
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,

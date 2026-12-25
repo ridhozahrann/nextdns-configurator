@@ -79,7 +79,7 @@ class ListsAndSettingsFilterTest {
     }
 
     @Test
-    fun `profile controls separate basic and technical features while preserving opt-ins`() {
+    fun `profile controls show all non-beta features together while gating beta opt-in`() {
         val queryLogs = FeatureMetadata.fromDto(
             FeatureMetadataDto(key = "logs.enabled", section = "settings", isSimple = true),
         )
@@ -87,20 +87,16 @@ class ListsAndSettingsFilterTest {
         val ecs = cacheBoost.copy(key = "performance.ecs", isSimple = false)
         val beta = queryLogs.copy(key = "beta.example", isBeta = true)
 
-        assertTrue(queryLogs.isVisibleInProfileControls(advanced = false, modeEnabled = true, betaEnabled = true))
-        assertFalse(queryLogs.isVisibleInProfileControls(advanced = true, modeEnabled = true, betaEnabled = true))
-        assertFalse(cacheBoost.isVisibleInProfileControls(advanced = false, modeEnabled = true, betaEnabled = true))
-        assertTrue(cacheBoost.isVisibleInProfileControls(advanced = true, modeEnabled = false, betaEnabled = false))
-        assertFalse(ecs.isVisibleInProfileControls(advanced = true, modeEnabled = false, betaEnabled = false))
-        assertTrue(ecs.isVisibleInProfileControls(advanced = true, modeEnabled = true, betaEnabled = false))
-        assertFalse(beta.isVisibleInProfileControls(advanced = false, modeEnabled = false, betaEnabled = true))
-        assertFalse(beta.isVisibleInProfileControls(advanced = true, modeEnabled = true, betaEnabled = false))
-        assertTrue(beta.isVisibleInProfileControls(advanced = true, modeEnabled = false, betaEnabled = true))
-        assertFalse(beta.copy(isSimple = false).isVisibleInProfileControls(advanced = true, modeEnabled = false, betaEnabled = true))
+        assertTrue(queryLogs.isVisibleInProfileControls(betaEnabled = false))
+        assertTrue(cacheBoost.isVisibleInProfileControls(betaEnabled = false))
+        assertTrue(ecs.isVisibleInProfileControls(betaEnabled = false))
+        assertFalse(beta.isVisibleInProfileControls(betaEnabled = false))
+        assertTrue(beta.isVisibleInProfileControls(betaEnabled = true))
+        assertTrue(beta.copy(isSimple = false).isVisibleInProfileControls(betaEnabled = true))
     }
 
     @Test
-    fun `guide details visibility hides technical toggles outside advanced mode`() {
+    fun `guide details visibility shows technical toggles and only gates beta opt-in`() {
         val queryLogs = FeatureMetadata.fromDto(
             FeatureMetadataDto(key = "logs.enabled", section = "settings", isSimple = true),
         )
@@ -108,13 +104,10 @@ class ListsAndSettingsFilterTest {
         val ecs = queryLogs.copy(key = "performance.ecs", isSimple = false)
         val beta = queryLogs.copy(key = "beta.example", isBeta = true)
 
-        assertTrue(queryLogs.isVisibleInCurrentMode(isAdvancedMode = false, betaEnabled = true))
-        assertFalse(cacheBoost.isVisibleInCurrentMode(isAdvancedMode = false, betaEnabled = true))
-        assertTrue(cacheBoost.isVisibleInCurrentMode(isAdvancedMode = true, betaEnabled = true))
-        assertFalse(ecs.isVisibleInCurrentMode(isAdvancedMode = false, betaEnabled = true))
-        assertTrue(ecs.isVisibleInCurrentMode(isAdvancedMode = true, betaEnabled = true))
-        assertFalse(beta.isVisibleInCurrentMode(isAdvancedMode = false, betaEnabled = true))
-        assertTrue(beta.isVisibleInCurrentMode(isAdvancedMode = true, betaEnabled = true))
-        assertFalse(beta.isVisibleInCurrentMode(isAdvancedMode = true, betaEnabled = false))
+        assertTrue(queryLogs.isVisibleInCurrentMode(betaEnabled = false))
+        assertTrue(cacheBoost.isVisibleInCurrentMode(betaEnabled = false))
+        assertTrue(ecs.isVisibleInCurrentMode(betaEnabled = false))
+        assertFalse(beta.isVisibleInCurrentMode(betaEnabled = false))
+        assertTrue(beta.isVisibleInCurrentMode(betaEnabled = true))
     }
 }

@@ -188,18 +188,11 @@ internal fun TroubleshooterSheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = strings.troubleshooterSheetTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = strings.troubleshooterSheetSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = strings.troubleshooterSheetTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
 
             item {
@@ -210,7 +203,6 @@ internal fun TroubleshooterSheet(
                 ) {
                     SectionHeader(
                         title = strings.recentBlockedHeader,
-                        subtitle = if (state.recentBlockedLogs.isNotEmpty()) strings.tapToExpandOrCopyHint else null,
                         modifier = Modifier.weight(1f),
                     )
                     FilledTonalIconButton(onClick = onRefreshRecent, enabled = !state.isLoadingRecentBlocked && !logsDisabled) {
