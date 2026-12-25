@@ -301,6 +301,8 @@ fun ListsScreen(
                             text = if (activeType == DomainListType.DENYLIST) strings.denylistPurpose else strings.allowlistPurpose,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
 

@@ -480,7 +480,7 @@ fun SettingsScreen(
                     ProfileControlRow(
                         icon = Icons.Rounded.Tune,
                         title = strings.sectionProfileControls,
-                        subtitle = strings.sectionProfileControlsSubtitle,
+                        subtitle = state.activeProfile?.name,
                         onClick = { openPage(SettingsPage.PROFILE) },
                     )
                     GroupDivider()
@@ -497,7 +497,7 @@ fun SettingsScreen(
                     ProfileControlRow(
                         icon = Icons.Rounded.Dns,
                         title = strings.sectionDeviceDns,
-                        subtitle = strings.deviceDnsHint,
+                        subtitle = state.privateDnsDeviceName.takeIf { it.isNotBlank() },
                         onClick = { openPage(SettingsPage.DEVICE) },
                     )
                     GroupDivider()
@@ -511,7 +511,7 @@ fun SettingsScreen(
                     ProfileControlRow(
                         icon = Icons.Rounded.Key,
                         title = strings.sectionAccount,
-                        subtitle = strings.accountsEncryptedNote,
+                        subtitle = state.activeAccount?.label?.takeIf { it.isNotBlank() },
                         onClick = { openPage(SettingsPage.ACCOUNT) },
                     )
                     GroupDivider()
@@ -535,7 +535,6 @@ fun SettingsScreen(
                     ProfileControlRow(
                         icon = Icons.Rounded.RocketLaunch,
                         title = strings.sectionAboutAndUpdates,
-                        subtitle = strings.aboutPrivacyNote,
                         onClick = { openPage(SettingsPage.ABOUT) },
                     )
                 }

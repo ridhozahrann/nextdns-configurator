@@ -821,20 +821,14 @@ private fun LogEntryRow(
                         shape = RoundedCornerShape(999.dp),
                         color = dotColor.copy(alpha = 0.14f),
                     ) {
-                        Row(
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = dotColor,
+                            maxLines = 1,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            StatusDot(color = dotColor, modifier = Modifier.size(6.dp))
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = dotColor,
-                                maxLines = 1,
-                            )
-                        }
+                        )
                     }
                     if (timeAndDevice.isNotEmpty()) {
                         Text(

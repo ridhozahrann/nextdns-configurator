@@ -78,6 +78,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -160,9 +161,9 @@ internal fun AnalyticsSummaryGroup(
                 if (isExpanded) {
                     Text(
                         text = strings.querySummaryTitle,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.5.sp),
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
                 } else {
@@ -175,7 +176,7 @@ internal fun AnalyticsSummaryGroup(
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFeatureSettings = NextDnsThemeTokens.tabularNumbersFeature,
                         ),
-                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
