@@ -9,11 +9,12 @@ if [ -z "$apksigner" ]; then
 fi
 
 certificates=$("$apksigner" verify --print-certs "$apk")
-if ! grep -Eq '^Signer #[0-9]+ certificate DN: ' <<< "$certificates"; then
+if ! subjects=$(grep -Ei 'certificate DN:' <<< "$certificates"); then
+  printf '%s\n' "$certificates"
   echo '::error::No signing certificate found in the APK.'
   exit 1
 fi
-if grep -Eiq '^Signer #[0-9]+ certificate DN: (.*, *)?CN=Android Debug(,|$)' <<< "$certificates"; then
+if grep -Eiq '[:,][[:space:]]*CN[[:space:]]*=[[:space:]]*Android Debug[[:space:]]*(,|$)' <<< "$subjects"; then
   echo '::error::An APK signed with an Android debug certificate cannot be published.'
   exit 1
 fi
