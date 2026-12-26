@@ -36,7 +36,7 @@ From the repository root:
 .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 
-To build an R8-minified release APK locally (signed with the debug keystore unless `RELEASE_KEYSTORE_*` environment variables are set):
+To build an R8-minified release APK locally, use the following command. The APK is unsigned unless release signing is configured.
 
 ```bash
 ./gradlew assembleRelease

@@ -128,7 +128,7 @@ internal class DomainListController(
         val profileId = state.activeProfile?.id ?: return
         val sessionId = host.currentProfileSessionId()
         troubleshooterLoadJob?.cancel()
-        if (state.hasLoadedProfileData && !state.settings.valueFor("logs.enabled", fallback = true)) {
+        if (state.logsDisabled) {
             host.uiStateFlow.update {
                 it.copy(recentBlockedLogs = emptyList(), isLoadingRecentBlocked = false, recentBlockedLoadError = null)
             }

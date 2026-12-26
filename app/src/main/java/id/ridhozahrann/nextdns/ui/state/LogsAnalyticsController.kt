@@ -570,7 +570,9 @@ internal class LogsAnalyticsController(
         silent: Boolean = false,
     ) {
         val query = host.uiStateFlow.value
-        if (silent && (query.isLoadingLogs || logsLoadJob?.isActive == true || loadMoreLogsJob?.isActive == true)) {
+        if (silent && (query.logsDisabled || query.isLoadingLogs || logsLoadJob?.isActive == true ||
+                loadMoreLogsJob?.isActive == true)
+        ) {
             return
         }
         if (!silent && query.isLoadingLogs && logsLoadJob?.isActive == true) {

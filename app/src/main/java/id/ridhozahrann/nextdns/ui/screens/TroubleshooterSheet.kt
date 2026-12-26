@@ -94,7 +94,7 @@ internal fun TroubleshooterSheet(
 ) {
     val isEnglish = strings.isEnglish
     val canEdit = state.activeProfile?.canEditSettings != false
-    val logsDisabled = state.hasLoadedProfileData && !state.settings.valueFor("logs.enabled", fallback = true)
+    val logsDisabled = state.logsDisabled
     val focusManager = LocalFocusManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()

@@ -154,6 +154,9 @@ data class AppUiState(
 ) {
     val activeAccount: StoredAccountSummary?
         get() = accounts.firstOrNull { it.id == activeAccountId } ?: accounts.firstOrNull()
+
+    val logsDisabled: Boolean
+        get() = hasLoadedProfileData && !settings.valueFor("logs.enabled", fallback = true)
 }
 
 internal fun encodeDomainChangeId(type: DomainListType, domain: String): String =
