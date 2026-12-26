@@ -146,6 +146,9 @@ fun HomeShell(
     var openProfileSettingsRequest by remember { mutableStateOf(false) }
     var reviewPresetRequested by remember(state.activeAccountId, state.activeProfile?.id) { mutableStateOf(false) }
     var pendingAllowlistRule by remember(state.activeAccountId, state.activeProfile?.id) { mutableStateOf<String?>(null) }
+    var returnToLogsFromAllowlist by rememberSaveable(state.activeAccountId, state.activeProfile?.id) {
+        mutableStateOf(false)
+    }
 
     val tabStates = key(state.activeAccountId, state.activeProfile?.id) { rememberSaveableStateHolder() }
     val homeListState = key(state.activeAccountId, state.activeProfile?.id) { rememberLazyListState() }
@@ -154,14 +157,21 @@ fun HomeShell(
     val settingsListState = key(state.activeAccountId, state.activeProfile?.id) { rememberLazyListState() }
     val topAppBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
+    fun navigateToTab(tab: HomeTab) {
+        returnToLogsFromAllowlist = false
+        if (tab != HomeTab.LISTS) pendingAllowlistRule = null
+        selectedTab = tab
+    }
+
     fun openAllowlistRule(domain: String) {
+        returnToLogsFromAllowlist = selectedTab == HomeTab.LOGS
         pendingAllowlistRule = domain
         viewModel.showAllowlistRule(domain)
         selectedTab = HomeTab.LISTS
     }
 
     BackHandler(enabled = selectedTab != HomeTab.HOME) {
-        selectedTab = HomeTab.HOME
+        navigateToTab(if (selectedTab == HomeTab.LISTS && returnToLogsFromAllowlist) HomeTab.LOGS else HomeTab.HOME)
     }
 
     LaunchedEffect(state.activeAccountId, state.activeProfile?.id) {
@@ -190,7 +200,7 @@ fun HomeShell(
 
     LaunchedEffect(openTroubleshooterRequest, state.isAppLocked) {
         if (openTroubleshooterRequest && !state.isAppLocked) {
-            selectedTab = HomeTab.HOME
+            navigateToTab(HomeTab.HOME)
             viewModel.loadRecentBlockedForTroubleshooter()
             troubleshooterRequestToken++
             onConsumeOpenTroubleshooter()
@@ -378,7 +388,7 @@ fun HomeShell(
                                         targetListState.animateScrollToItem(0)
                                     }
                                 } else {
-                                    selectedTab = tab
+                                    navigateToTab(tab)
                                 }
                             },
                             icon = {
@@ -551,7 +561,7 @@ fun HomeShell(
                                 loadComparisonGuides = viewModel::loadComparisonGuides,
                                 onOpenProfileSettings = {
                                     openProfileSettingsRequest = true
-                                    selectedTab = HomeTab.SETTINGS
+                                    navigateToTab(HomeTab.SETTINGS)
                                 },
                                 onSelectTier = viewModel::setYokoffingTier,
                                 reviewPresetRequested = reviewPresetRequested,
@@ -600,11 +610,11 @@ fun HomeShell(
                                     if (blockedOnly) {
                                         viewModel.setLogStatusFilter(LogStatusFilter.BLOCKED)
                                     }
-                                    selectedTab = HomeTab.LOGS
+                                    navigateToTab(HomeTab.LOGS)
                                 },
                                 onOpenTroubleshooterLogs = { query, deviceId, deviceLabel ->
                                     viewModel.openTroubleshooterLogs(query, deviceId, deviceLabel)
-                                    selectedTab = HomeTab.LOGS
+                                    navigateToTab(HomeTab.LOGS)
                                 },
                                 onViewAllowlistRule = ::openAllowlistRule,
                                 onPreviewSnapshotDiff = viewModel::previewSnapshotDiff,
@@ -674,7 +684,7 @@ fun HomeShell(
                                 onCopyDomain = ::copyToClipboard,
                                 onSearchInLogs = { domain ->
                                     viewModel.openDomainLogs(domain)
-                                    selectedTab = HomeTab.LOGS
+                                    navigateToTab(HomeTab.LOGS)
                                 },
                                 openRuleDomain = pendingAllowlistRule,
                                 onConsumeOpenRule = { pendingAllowlistRule = null },
@@ -888,7 +898,7 @@ fun HomeShell(
             onSelectReference = viewModel::selectProtectionReference,
             onSelectTier = viewModel::setYokoffingTier,
             onCompleteAndReview = {
-                selectedTab = HomeTab.HOME
+                navigateToTab(HomeTab.HOME)
                 reviewPresetRequested = true
                 viewModel.completeOnboardingWizard()
             },

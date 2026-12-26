@@ -1591,12 +1591,13 @@ class MainViewModel(
         val sessionId = profileSessionId
 
         val debounceKey = "$profileId:$section:$key"
-        val baseline = pendingBaselines.getOrPut(debounceKey) { currentSectionBoolValue(section, key) }
+        pendingBaselines.getOrPut(debounceKey) { currentSectionBoolValue(section, key) }
         applySectionBoolInMemory(section, key, newValue)
         markSaving()
 
-        debouncer.run(debounceKey) {
-            pendingBaselines.remove(debounceKey)
+        debouncer.run(debounceKey, serialize = true) {
+            if (!isCurrentSession(profileId, sessionId)) return@run
+            val baseline = pendingBaselines.remove(debounceKey) ?: return@run
             if (newValue == baseline) {
                 clearSavingIfIdle()
                 return@run
@@ -1610,10 +1611,14 @@ class MainViewModel(
                 }
                 if (!isCurrentSession(profileId, sessionId)) return@run
                 if (section == "settings" && key.startsWith("logs.")) invalidateLogData()
-                markSaved()
                 if (!fromUndo) {
                     recordLastChange("section", "$section:$key", newValue, displayTitle ?: key)
                 }
+                if (debounceKey in pendingBaselines) {
+                    pendingBaselines[debounceKey] = newValue
+                    return@run
+                }
+                markSaved()
                 if (!fromUndo && displayTitle != null) {
                     val statusWord = if (isEn()) {
                         if (newValue) "enabled" else "disabled"
@@ -1640,6 +1645,10 @@ class MainViewModel(
                 throw e
             } catch (e: NextDnsException) {
                 if (!isCurrentSession(profileId, sessionId)) return@run
+                if (debounceKey in pendingBaselines) {
+                    pendingBaselines[debounceKey] = baseline
+                    return@run
+                }
                 applySectionBoolInMemory(section, key, baseline)
                 markError()
                 _events.tryEmit(
@@ -1653,6 +1662,10 @@ class MainViewModel(
                 )
             } catch (_: Exception) {
                 if (!isCurrentSession(profileId, sessionId)) return@run
+                if (debounceKey in pendingBaselines) {
+                    pendingBaselines[debounceKey] = baseline
+                    return@run
+                }
                 applySectionBoolInMemory(section, key, baseline)
                 markError()
                 _events.tryEmit(UiEvent.ShowSnackbar(s().saveFailedUnchanged))
