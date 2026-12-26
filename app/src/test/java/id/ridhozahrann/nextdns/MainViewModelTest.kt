@@ -652,6 +652,46 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `a newer toggle stays visible and saves after the in-flight request`() = runTest {
+        val finishFirstPatch = CompletableDeferred<Unit>()
+        val attemptedValues = mutableListOf<Boolean>()
+        val key = "threatIntelligenceFeeds"
+        val repo = object : FakeRepository() {
+            override suspend fun patchSecurity(apiKey: String, profileId: String, updates: Map<String, Boolean>) {
+                val value = updates.getValue(key)
+                attemptedValues.add(value)
+                if (!value) finishFirstPatch.await()
+                super.patchSecurity(apiKey, profileId, updates)
+            }
+        }
+        val vm = MainViewModel(
+            repository = repo,
+            keyStore = InMemoryApiKeyStore("valid-key"),
+            prefsStore = InMemoryPreferencesStore(),
+            catalog = FeatureCatalog.EMPTY,
+            debounceMillis = 100L,
+            dispatcher = testDispatcher,
+        )
+        advanceUntilIdle()
+
+        vm.toggleSectionBoolean("security", key, false)
+        advanceTimeBy(101L)
+        vm.toggleSectionBoolean("security", key, true)
+        advanceTimeBy(101L)
+
+        assertEquals(listOf(false), attemptedValues)
+        assertTrue(vm.uiState.value.security.valueFor(key))
+        assertEquals(SyncStatus.Saving, vm.uiState.value.syncStatus)
+
+        finishFirstPatch.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(mapOf(key to false), mapOf(key to true)), repo.securityPatches)
+        assertTrue(vm.uiState.value.security.valueFor(key))
+        vm.dispose()
+    }
+
+    @Test
     fun `concurrent blocklist failure rolls back only the failing item`() = runTest {
         val repo = FakeRepository()
         val vm = MainViewModel(
@@ -1072,9 +1112,15 @@ class MainViewModelTest {
         assertNull(vm.uiState.value.logReasonFilter)
         assertEquals("Phone", vm.uiState.value.logDeviceFilterLabel)
 
+        val reason = LogReason("oisd", "OISD")
+        vm.setLogReasonFilter(reason)
         vm.showAllowlistRule("media.example.com")
         assertEquals(DomainListType.ALLOWLIST, vm.uiState.value.activeListType)
         assertEquals("media.example.com", vm.uiState.value.listSearchQuery)
+        assertEquals(LogStatusFilter.BLOCKED, vm.uiState.value.logStatusFilter)
+        assertEquals("media.example.com", vm.uiState.value.logSearchQuery)
+        assertEquals("phone", vm.uiState.value.logDeviceFilterId)
+        assertEquals(reason, vm.uiState.value.logReasonFilter)
         assertTrue(repo.addedDomains.isEmpty())
 
         queries.clear()
