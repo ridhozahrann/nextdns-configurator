@@ -1,0 +1,4 @@
+- Save changes to the same profile toggle in order on slow connections.
+- Return from Allowlist to Logs with the same search and filters.
+- Pause Live Logs when profile logging is off.
+- Clarify what profile backups contain and require release signing for public APKs.

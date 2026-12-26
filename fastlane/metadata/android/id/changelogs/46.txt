@@ -1,0 +1,4 @@
+- Simpan perubahan toggle profil secara berurutan saat koneksi lambat.
+- Kembali dari Allowlist ke Logs dengan pencarian dan filter yang sama.
+- Jeda Live Logs saat pencatatan profil dimatikan.
+- Perjelas isi backup profil dan wajibkan sertifikat rilis untuk APK publik.
