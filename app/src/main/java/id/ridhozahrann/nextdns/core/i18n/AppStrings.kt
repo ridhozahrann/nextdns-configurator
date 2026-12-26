@@ -1220,7 +1220,7 @@ interface AppStrings {
             override val viewerAskOwnerHint = "Ask the profile owner for Editor access to save changes."
             override val sectionBackupAndHistory = "Backup & restore"
             override val exportBackupTitle = "Export profile backup (.json)"
-            override val exportBackupSubtitle = "Save all toggles, blocklists, parental rules, and Denylist/Allowlist to a JSON file."
+            override val exportBackupSubtitle = "Save your profile settings and domain lists to a JSON file. Keep it private."
             override val importBackupTitle = "Import backup file (.json)"
             override val importBackupSubtitle = "Apply a saved JSON backup onto the active profile (a rollback snapshot is saved first)."
             override val restoreBackupRowTitle = "Restore backup"

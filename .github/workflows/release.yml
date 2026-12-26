@@ -53,6 +53,22 @@ jobs:
           ./gradlew assembleDebug --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk "NextDNS-Configurator-pr-${{ github.event.pull_request.number }}-test.apk"
 
+      - name: Check release signing guards
+        if: github.event_name == 'pull_request'
+        run: |
+          if output=$(REQUIRE_RELEASE_SIGNING=true ./gradlew assembleRelease --dry-run 2>&1) ||
+            ! grep -Fq 'Incomplete or invalid release signing configuration' <<< "$output"; then
+            printf '%s\n' "$output"
+            echo '::error::Release builds must fail without signing configuration.'
+            exit 1
+          fi
+          if output=$(bash .github/scripts/verify-release-apk.sh app/build/outputs/apk/debug/app-debug.apk 2>&1) ||
+            ! grep -Fq 'Android debug certificate cannot be published' <<< "$output"; then
+            printf '%s\n' "$output"
+            echo '::error::The release verifier must reject the debug certificate.'
+            exit 1
+          fi
+
       - name: Upload PR preview APK artifact
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v7
@@ -83,9 +99,14 @@ jobs:
               exit 1
             fi
           fi
-          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
+            status=$?
+            if [ "$status" -ne 2 ]; then
+              echo '::error::Could not verify whether the release tag already exists.'
+              exit "$status"
+            fi
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -98,48 +119,43 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          if [ -n "$RELEASE_KEYSTORE_BASE64" ] || [ -n "$RELEASE_KEYSTORE_PASSWORD" ] || [ -n "$RELEASE_KEY_ALIAS" ] || [ -n "$RELEASE_KEY_PASSWORD" ]; then
-            if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$RELEASE_KEYSTORE_PASSWORD" ] || [ -z "$RELEASE_KEY_ALIAS" ] || [ -z "$RELEASE_KEY_PASSWORD" ]; then
-              echo "::error::Partial release signing secrets detected. Set ALL FOUR secrets: RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, and RELEASE_KEY_PASSWORD."
-              exit 1
-            fi
-            KEYSTORE_FILE="${RUNNER_TEMP}/release-keystore.jks"
-            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_FILE"
-            if [ ! -s "$KEYSTORE_FILE" ]; then
-              echo "::error::Decoded release keystore file is empty. Check RELEASE_KEYSTORE_BASE64."
-              exit 1
-            fi
-            if ! keytool -list -keystore "$KEYSTORE_FILE" -storepass "$RELEASE_KEYSTORE_PASSWORD" -alias "$RELEASE_KEY_ALIAS" >/dev/null 2>&1; then
-              echo "::error::Failed to verify keystore with RELEASE_KEYSTORE_PASSWORD and RELEASE_KEY_ALIAS."
-              exit 1
-            fi
-            echo "path=${KEYSTORE_FILE}" >> "$GITHUB_OUTPUT"
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
-              echo "::error::Release signing secrets are required for tagged releases (${GITHUB_REF}). Refusing to publish a debug-signed APK."
-              exit 1
-            fi
-            echo "::warning::Release signing secrets are not set; APK will be signed with an ephemeral debug key (requires uninstall before updating). Set RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, and RELEASE_KEY_PASSWORD in repository secrets to enable in-place updates."
-            echo "configured=false" >> "$GITHUB_OUTPUT"
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$RELEASE_KEYSTORE_PASSWORD" ] || [ -z "$RELEASE_KEY_ALIAS" ] || [ -z "$RELEASE_KEY_PASSWORD" ]; then
+            echo '::error::Release signing requires RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, and RELEASE_KEY_PASSWORD.'
+            exit 1
           fi
+          KEYSTORE_FILE="${RUNNER_TEMP}/release-keystore.jks"
+          umask 077
+          if ! printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_FILE" || [ ! -s "$KEYSTORE_FILE" ]; then
+            echo '::error::Could not decode the release keystore. Check RELEASE_KEYSTORE_BASE64.'
+            exit 1
+          fi
+          if ! keytool -list -keystore "$KEYSTORE_FILE" -storepass:env RELEASE_KEYSTORE_PASSWORD -alias "$RELEASE_KEY_ALIAS" >/dev/null 2>&1; then
+            echo '::error::Failed to verify the keystore with RELEASE_KEYSTORE_PASSWORD and RELEASE_KEY_ALIAS.'
+            exit 1
+          fi
+          echo "path=${KEYSTORE_FILE}" >> "$GITHUB_OUTPUT"
 
       - name: Build release APK
-        if: github.event_name != 'pull_request' && (steps.version.outputs.exists == 'false' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+        if: steps.keystore.outputs.path != ''
         env:
           RELEASE_KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-          REQUIRE_RELEASE_SIGNING: ${{ steps.keystore.outputs.configured }}
+          REQUIRE_RELEASE_SIGNING: 'true'
         run: ./gradlew assembleRelease --stacktrace
 
+      - name: Verify release APK signature
+        id: verify_release
+        if: steps.keystore.outputs.path != ''
+        run: bash .github/scripts/verify-release-apk.sh app/build/outputs/apk/release/app-release.apk
+
       - name: Clean up temporary keystore
-        if: always() && steps.keystore.outputs.path != ''
-        run: rm -f "${{ steps.keystore.outputs.path }}"
+        if: always() && steps.keystore.outcome != 'skipped'
+        run: rm -f "${RUNNER_TEMP}/release-keystore.jks"
 
       - name: Publish GitHub Release
-        if: github.event_name != 'pull_request' && (steps.version.outputs.exists == 'false' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+        if: steps.verify_release.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

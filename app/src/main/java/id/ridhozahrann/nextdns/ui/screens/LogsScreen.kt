@@ -125,7 +125,8 @@ fun LogsScreen(
     val isEnglish = strings.isEnglish
     val semantic = NextDnsThemeTokens.semantic
     val canEdit = state.activeProfile?.canEditSettings != false
-    var liveMode by rememberSaveable { mutableStateOf(false) }
+    var liveModeRequested by rememberSaveable { mutableStateOf(false) }
+    val liveMode = liveModeRequested && !state.logsDisabled
     var inspectedLogEntry by remember(state.activeProfile?.id) { mutableStateOf<DnsLogEntry?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val focusManager = LocalFocusManager.current
@@ -203,7 +204,7 @@ fun LogsScreen(
                 verticalArrangement = Arrangement.Top,
             ) {
 
-            if (state.hasLoadedProfileData && !state.settings.valueFor("logs.enabled", fallback = true)) {
+            if (state.logsDisabled) {
                 item(key = "logs_disabled_banner") {
                     TonalGroup(modifier = Modifier.padding(bottom = 12.dp)) {
                         Column(
@@ -632,7 +633,8 @@ fun LogsScreen(
                         }
                         FilterChip(
                             selected = liveMode,
-                            onClick = { liveMode = !liveMode },
+                            onClick = { liveModeRequested = !liveModeRequested },
+                            enabled = !state.logsDisabled,
                             modifier = Modifier.semantics {
                                 stateDescription = if (liveMode) {
                                     "${strings.liveLogToggle} ${state.liveLogRefreshInterval.localizedLabel(isEnglish)}"

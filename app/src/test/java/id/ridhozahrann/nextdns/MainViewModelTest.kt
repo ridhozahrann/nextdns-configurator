@@ -2192,6 +2192,40 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `disabled logging pauses live refresh while manual refresh can load history`() = runTest {
+        var logRequests = 0
+        val repo = object : FakeRepository() {
+            override suspend fun getLogs(
+                apiKey: String, profileId: String, status: String?, search: String?, device: String?,
+                cursor: String?, limit: Int, locale: String?,
+            ): LogsPage {
+                logRequests++
+                return super.getLogs(apiKey, profileId, status, search, device, cursor, limit, locale)
+            }
+        }.apply {
+            initialSettings = SettingsConfig(boolToggles = mapOf("logs.enabled" to false))
+        }
+        val vm = MainViewModel(repo, InMemoryApiKeyStore("valid-key"), InMemoryPreferencesStore(),
+            FeatureCatalog.EMPTY, dispatcher = testDispatcher)
+        advanceUntilIdle()
+
+        vm.reloadLogs(silent = true)
+        advanceUntilIdle()
+        assertEquals(0, logRequests)
+
+        vm.reloadLogs()
+        advanceUntilIdle()
+        assertEquals(1, logRequests)
+
+        vm.toggleSectionBoolean("settings", "logs.enabled", true)
+        advanceUntilIdle()
+        vm.reloadLogs(silent = true)
+        advanceUntilIdle()
+        assertEquals(2, logRequests)
+        vm.dispose()
+    }
+
+    @Test
     fun `logs retain distinct query types and clients while deduplicating exact overlaps`() = runTest {
         val original = DnsLogEntry("media.example", "allowed", "2026-12-01T00:00:00Z",
             clientIp = "192.0.2.1", queryType = "A")

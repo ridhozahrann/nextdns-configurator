@@ -188,13 +188,13 @@ For an R8-minified release build:
 ./gradlew assembleRelease
 ```
 
-The release APK is written to `app/build/outputs/apk/release/app-release.apk`.
+Find `app-release-unsigned.apk` or `app-release.apk` under `app/build/outputs/apk/release/`, depending on your signing configuration.
 
 For Windows commands, project structure, and testing conventions, see the [Contributing Guide](CONTRIBUTING.md). For distribution packaging, see [F-Droid / IzzyOnDroid metadata](docs/fdroid-izzyondroid.md).
 
 ### Persistent Release Keystore Signing (In-Place Updates)
 
-By default, local builds fall back to Android's debug keystore. To sign GitHub Actions releases with a **consistent certificate** so Android updates install cleanly over previous versions without uninstalling:
+Local release builds are unsigned unless release signing is configured. GitHub Actions requires all four signing secrets before it can publish an APK. Use a consistent release certificate so Android can install updates over previous versions.
 
 1. Generate a keystore once locally (keep the `.jks` file and passwords backed up safely; never commit it to Git):
    ```bash
